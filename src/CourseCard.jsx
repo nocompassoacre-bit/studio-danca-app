@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar, Clock, Hourglass, User, ArrowUpRight,
   Sparkles, Flame, Music, Award, Sun
@@ -191,6 +192,7 @@ function formatarDiasEspecificos(datasAulas) {
 }
 
 export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
+  const navigate = useNavigate();
   const tema = obterTemaEstilo(curso);
   const IconeModalidade = obterIconeModalidade(curso);
   const diasEspecificosTexto = formatarDiasEspecificos(curso.datasAulas);
@@ -199,6 +201,8 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
     const callback = onInscrever || onSelect || onClick;
     if (callback) {
       callback(curso);
+    } else if (curso?.id) {
+      navigate(`/inscricao/curso/${curso.id}`);
     }
   };
 
