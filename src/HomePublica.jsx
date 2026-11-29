@@ -52,7 +52,7 @@ export default function HomePublica() {
 
         const listaEventos = snapEventos.docs
           .map((doc) => ({ id: doc.id, ...doc.data() }))
-          .filter((ev) => ev.ativo !== false)
+          .filter((ev) => ev.ativo !== false && !ev.apenasEquipeBolsistas)
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
         setCursos(listaCursos);
@@ -73,6 +73,14 @@ export default function HomePublica() {
   const handleComprarOuConfirmarEvento = (evento) => {
     setEventoDetalhes(null);
     navigate(`/inscricao/evento/${evento.id}`);
+  };
+
+  const obterPrecoInteira = (ev) =>
+    Number(ev?.valorInteira ?? ev?.valorIngresso ?? ev?.valor ?? 0);
+
+  const obterPrecoMeia = (ev) => {
+    const inteira = obterPrecoInteira(ev);
+    return Number(ev?.valorMeia ?? (inteira > 0 ? inteira / 2 : 0));
   };
 
   const cardsAcesso = [
@@ -238,18 +246,18 @@ export default function HomePublica() {
       </section>
 
       {/* SEÇÃO 2: EVENTOS, BAILES & ESPETÁCULOS */}
-      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-20 pt-4 border-t border-zinc-800/70">
+      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#E5C17B] flex items-center gap-2">
-              <Ticket size={14} /> Programação Cultural & Ingressos
+              <Ticket size={14} /> Bilheteria & Programação Cultural
             </span>
             <h2 className="text-3xl md:text-4xl font-bold uppercase font-condensed mt-1">
               Eventos, Bailes & Espetáculos
             </h2>
           </div>
           <p className="text-xs text-zinc-400 max-w-md">
-            Confira os próximos bailes, workshops e apresentações do No Compasso. Garanta seu ingresso ou confirme sua presença antecipadamente.
+            Confira os próximos bailes, workshops e apresentações do No Compasso. Veja os detalhes, compre seu ingresso ou confirme presença online.
           </p>
         </div>
 
@@ -265,8 +273,9 @@ export default function HomePublica() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {eventos.map((ev) => {
-              const valorNumerico = Number(ev.valor || ev.valorIngresso || 0);
-              const ehGratuito = valorNumerico <= 0;
+              const precoInt = obterPrecoInteira(ev);
+              const ehGratuito = precoInt <= 0;
+              const imagemEvento = ev.cardUrl || ev.bannerUrl;
 
               return (
                 <div
@@ -283,11 +292,11 @@ export default function HomePublica() {
                     </span>
                   </div>
 
-                  {/* Banner opcional se existir no cadastro do evento */}
-                  {ev.bannerUrl && (
-                    <div className="h-40 w-full overflow-hidden bg-zinc-900">
+                  {/* Arte/Card do evento se cadastrado */}
+                  {imagemEvento && (
+                    <div className="h-44 w-full overflow-hidden bg-zinc-950">
                       <img
-                        src={ev.bannerUrl}
+                        src={imagemEvento}
                         alt={ev.titulo}
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
@@ -319,7 +328,7 @@ export default function HomePublica() {
                           <Clock size={14} className="text-[#E5C17B] shrink-0" />
                           <span>
                             <strong className="text-zinc-400">Horário:</strong>{' '}
-                            {ev.horaInicio || '20:00'} às {ev.horarioFim || '23:59'}
+                            {ev.horaInicio || '20:00'} às {ev.horarioFim || ev.horaFim || '23:59'}
                           </span>
                         </p>
 
@@ -337,12 +346,12 @@ export default function HomePublica() {
                       <div className="flex items-end justify-between">
                         <div>
                           <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                            {ehGratuito ? 'Entrada' : 'Ingresso / Lote Atual'}
+                            {ehGratuito ? 'Entrada' : 'Ingresso Inteira'}
                           </span>
                           <span className="text-2xl font-bold font-condensed text-white">
                             {ehGratuito
                               ? 'Gratuito'
-                              : `R$ ${valorNumerico.toFixed(2).replace('.', ',')}`}
+                              : `R$ ${precoInt.toFixed(2).replace('.', ',')}`}
                           </span>
                         </div>
 
@@ -382,8 +391,8 @@ export default function HomePublica() {
       {/* MODAL DE DETALHES DO EVENTO */}
       {eventoDetalhes && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl text-white">
-            <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-6 py-4 flex items-center justify-between">
+          <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
+            <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <span className="text-xs font-bold uppercase tracking-widest text-[#FDE68A] flex items-center gap-1.5">
                 <Ticket size={15} /> Detalhes do Evento
               </span>
@@ -396,10 +405,10 @@ export default function HomePublica() {
               </button>
             </div>
 
-            {eventoDetalhes.bannerUrl && (
-              <div className="h-48 w-full bg-zinc-900">
+            {(eventoDetalhes.cardUrl || eventoDetalhes.bannerUrl) && (
+              <div className="h-52 w-full bg-zinc-950">
                 <img
-                  src={eventoDetalhes.bannerUrl}
+                  src={eventoDetalhes.cardUrl || eventoDetalhes.bannerUrl}
                   alt={eventoDetalhes.titulo}
                   className="w-full h-full object-cover"
                 />
@@ -431,7 +440,7 @@ export default function HomePublica() {
                     <span className="block text-[10px] uppercase text-zinc-500">Horário</span>
                     <strong>
                       {eventoDetalhes.horaInicio || '20:00'} às{' '}
-                      {eventoDetalhes.horarioFim || '23:59'}
+                      {eventoDetalhes.horarioFim || eventoDetalhes.horaFim || '23:59'}
                     </strong>
                   </div>
                 </div>
@@ -461,17 +470,22 @@ export default function HomePublica() {
               <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-4">
                 <div>
                   <span className="block text-[10px] font-bold uppercase text-zinc-400">
-                    Valor
+                    Ingressos
                   </span>
-                  <strong className="text-2xl font-condensed text-white">
-                    {Number(eventoDetalhes.valor || eventoDetalhes.valorIngresso || 0) <= 0
-                      ? 'Entrada Gratuita'
-                      : `R$ ${Number(
-                          eventoDetalhes.valor || eventoDetalhes.valorIngresso
-                        )
-                          .toFixed(2)
-                          .replace('.', ',')}`}
-                  </strong>
+                  {obterPrecoInteira(eventoDetalhes) <= 0 ? (
+                    <strong className="text-2xl font-condensed text-white">
+                      Entrada Gratuita
+                    </strong>
+                  ) : (
+                    <div className="text-xs text-zinc-300">
+                      <strong className="text-xl font-condensed text-white block">
+                        Inteira: R$ {obterPrecoInteira(eventoDetalhes).toFixed(2).replace('.', ',')}
+                      </strong>
+                      <span>
+                        Meia: R$ {obterPrecoMeia(eventoDetalhes).toFixed(2).replace('.', ',')}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-2">
@@ -491,7 +505,7 @@ export default function HomePublica() {
                     onClick={() => handleComprarOuConfirmarEvento(eventoDetalhes)}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
                   >
-                    {Number(eventoDetalhes.valor || eventoDetalhes.valorIngresso || 0) <= 0
+                    {obterPrecoInteira(eventoDetalhes) <= 0
                       ? 'Confirmar Presença'
                       : 'Comprar Ingresso'}{' '}
                     <ArrowUpRight size={15} />
