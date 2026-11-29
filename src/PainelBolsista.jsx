@@ -279,28 +279,30 @@ export default function PainelBolsista() {
         (b.dataAvaliacao || '').localeCompare(a.dataAvaliacao || '')
       );
       const todosCursos = extrair(resultados[3]).filter((c) => c.ativo !== false);
-      const minhasMatriculas = extrair(resultados[4]);
-      const todosEventos = extrair(resultados[5]);
+      const minhasMatriculas = extrair(resultados[4]).filter(
+        (m) => m.status !== 'cancelada' && m.status !== 'inativa'
+      );
+      const todosEventos = extrair(resultados[5]).filter((ev) => ev.ativo !== false);
       const listaMsgs = extrair(resultados[6]).sort((a, b) =>
         (b.dataEnvio || '').localeCompare(a.dataEnvio || '')
       );
 
-      // 1. Turmas vinculadas
+      // 1. Turmas SOMENTE em que o bolsista está matriculado ou escalado explicitamente
       const idsMatriculados = new Set(minhasMatriculas.map((m) => m.cursoId));
       const cursosVinculados = todosCursos.filter(
         (c) =>
           idsMatriculados.has(c.id) ||
           (Array.isArray(c.bolsistasIds) && c.bolsistasIds.includes(user.uid))
       );
-      const listaTurmasBase =
-        cursosVinculados.length > 0 ? cursosVinculados : todosCursos;
 
-      setTurmasParaMensagem(listaTurmasBase);
-      if (listaTurmasBase.length > 0 && !cursoMensagemId) {
-        setCursoMensagemId(listaTurmasBase[0].id);
+      // Para mensagens, mantém todas as turmas caso precise avisar algum professor
+      const baseMensagens = cursosVinculados.length > 0 ? cursosVinculados : todosCursos;
+      setTurmasParaMensagem(baseMensagens);
+      if (baseMensagens.length > 0 && !cursoMensagemId) {
+        setCursoMensagemId(baseMensagens[0].id);
       }
 
-      const itensTurmas = listaTurmasBase.map((c) => ({
+      const itensTurmas = cursosVinculados.map((c) => ({
         key: `curso_${c.id}`,
         id: c.id,
         categoria: 'turma',
@@ -317,30 +319,42 @@ export default function PainelBolsista() {
         frente: c.frente,
       }));
 
-      // 2. Eventos/Espetáculos em que o bolsista foi escalado
-      const eventosEscalados = todosEventos.filter(
-        (ev) => Array.isArray(ev.bolsistasIds) && ev.bolsistasIds.includes(user.uid)
-      );
+      // 2. Eventos escalados para este bolsista OU eventos gerais (sem escala restrita)
+      const eventosPermitidos = todosEventos.filter((ev) => {
+        const temListaEscalados =
+          Array.isArray(ev.bolsistasIds) && ev.bolsistasIds.length > 0;
+        const ehEventoGeral =
+          ev.geral === true ||
+          ev.tipoPublico === 'geral' ||
+          !temListaEscalados;
+        const estaEscalado =
+          temListaEscalados && ev.bolsistasIds.includes(user.uid);
 
-      const itensEventos = eventosEscalados.map((ev) => {
+        return estaEscalado || ehEventoGeral;
+      });
+
+      const itensEventos = eventosPermitidos.map((ev) => {
         const dataIsoEv = ev.data?.includes('/')
           ? ev.data.split('/').reverse().join('-')
           : ev.data || '';
+        const estaEscalado =
+          Array.isArray(ev.bolsistasIds) && ev.bolsistasIds.includes(user.uid);
+
         return {
           key: `evento_${ev.id}`,
           id: ev.id,
           categoria: 'evento',
-          titulo: `🎭 Evento: ${ev.titulo}`,
-          subtitulo: `${dataIsoEv.split('-').reverse().join('/')} • ${ev.horaInicio} às ${ev.horaFim} • ${ev.local}`,
+          titulo: `🎭 ${estaEscalado ? 'Evento Escalado' : 'Evento Geral'}: ${ev.titulo}`,
+          subtitulo: `${dataIsoEv.split('-').reverse().join('/')} • ${ev.horaInicio} às ${ev.horarioFim} • ${ev.local || 'Studio No Compasso'}`,
           dataInfo: dataIsoEv,
           dataEspecifica: dataIsoEv,
           horaInicio: ev.horaInicio,
           horarioFim: ev.horarioFim,
-          localNome: ev.local || 'Local do Evento',
+          localNome: ev.local || 'No Compasso Studio de Dança',
           lat: typeof ev.lat === 'number' ? ev.lat : STUDIO_LAT,
           lng: typeof ev.lng === 'number' ? ev.lng : STUDIO_LNG,
           professoresNomes: 'Coordenação Geral',
-          frente: 'Evento / Espetáculo',
+          frente: estaEscalado ? 'Evento Escalado' : 'Evento Geral',
         };
       });
 
@@ -522,7 +536,7 @@ export default function PainelBolsista() {
 
   const avaliacaoJanela = useMemo(() => {
     if (!atividadeAtual) {
-      return { liberado: false, motivo: 'Nenhuma turma ou evento vinculado.' };
+      return { liberado: false, motivo: 'Nenhuma turma escalada ou evento disponível.' };
     }
 
     const ehHoje =
@@ -835,18 +849,23 @@ export default function PainelBolsista() {
                 <form onSubmit={handleRegistrarPresenca} className="space-y-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                      Turma ou Evento Escalado
+                      Evento ou Turma Escalada
                     </label>
                     <select
                       value={atividadeSelecionadaKey}
                       onChange={(e) => setAtividadeSelecionadaKey(e.target.value)}
-                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-semibold"
+                      disabled={atividadesDisponiveis.length === 0}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-semibold disabled:bg-zinc-100"
                     >
-                      {atividadesDisponiveis.map((a) => (
-                        <option key={a.key} value={a.key}>
-                          {a.titulo} ({a.subtitulo})
-                        </option>
-                      ))}
+                      {atividadesDisponiveis.length === 0 ? (
+                        <option value="">Nenhum evento ou turma escalada no momento</option>
+                      ) : (
+                        atividadesDisponiveis.map((a) => (
+                          <option key={a.key} value={a.key}>
+                            {a.titulo} ({a.subtitulo})
+                          </option>
+                        ))
+                      )}
                     </select>
                   </div>
 
@@ -1216,30 +1235,36 @@ export default function PainelBolsista() {
 
             <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
               <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-                <Calendar size={18} className="text-[#D81B60]" /> Minha Agenda de Turmas & Eventos ({atividadesDisponiveis.length})
+                <Calendar size={18} className="text-[#D81B60]" /> Minha Agenda de Eventos & Turmas ({atividadesDisponiveis.length})
               </h3>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {atividadesDisponiveis.map((c) => (
-                  <div
-                    key={c.key}
-                    className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1"
-                  >
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        c.categoria === 'evento'
-                          ? 'bg-amber-200 text-amber-950'
-                          : 'bg-[#4A041C] text-white'
-                      }`}
+              {atividadesDisponiveis.length === 0 ? (
+                <p className="text-sm text-zinc-400 py-6 text-center">
+                  Nenhum evento ou turma escalada no momento.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {atividadesDisponiveis.map((c) => (
+                    <div
+                      key={c.key}
+                      className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-1"
                     >
-                      {c.frente || 'Dança de Salão'}
-                    </span>
-                    <h4 className="font-bold text-zinc-900 text-sm pt-1">{c.titulo}</h4>
-                    <p className="text-xs text-zinc-600">{c.subtitulo}</p>
-                    <p className="text-[11px] text-zinc-500">📍 {c.localNome}</p>
-                  </div>
-                ))}
-              </div>
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                          c.categoria === 'evento'
+                            ? 'bg-amber-200 text-amber-950'
+                            : 'bg-[#4A041C] text-white'
+                        }`}
+                      >
+                        {c.frente || 'Dança de Salão'}
+                      </span>
+                      <h4 className="font-bold text-zinc-900 text-sm pt-1">{c.titulo}</h4>
+                      <p className="text-xs text-zinc-600">{c.subtitulo}</p>
+                      <p className="text-[11px] text-zinc-500">📍 {c.localNome}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}
