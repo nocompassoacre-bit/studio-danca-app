@@ -54,6 +54,21 @@ function limparCpf(v) {
   return (v || '').replace(/\D/g, '');
 }
 
+function formatarCpf(v) {
+  const nums = limparCpf(v).slice(0, 11);
+  return nums
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
+function formatarWhatsapp(v) {
+  const nums = (v || '').replace(/\D/g, '').slice(0, 11);
+  if (nums.length <= 2) return nums;
+  if (nums.length <= 7) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
+  return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
+}
+
 function verificarAulaProximaHoje(curso, agora) {
   if (!curso || !curso.dataInfo || !curso.horaInicio) return null;
 
@@ -145,8 +160,8 @@ export default function PainelAluno() {
 
   // Modal de Inscrição Rápida Logada (Individual ou Casal)
   const [cursoModalInscricao, setCursoModalInscricao] = useState(null);
-  const [modalidadeRapida, setModalidadeRapida] = useState('individual'); // 'individual' | 'casal'
-  const [etapaModal, setEtapaModal] = useState('confirmar'); // 'confirmar' | 'pagamento'
+  const [modalidadeRapida, setModalidadeRapida] = useState('individual');
+  const [etapaModal, setEtapaModal] = useState('confirmar');
   const [parceiroEncontradoModal, setParceiroEncontradoModal] = useState(null);
   const [nomeDupla, setNomeDupla] = useState('');
   const [cpfDupla, setCpfDupla] = useState('');
@@ -173,7 +188,6 @@ export default function PainelAluno() {
     if (!user?.uid) return;
     setCarregando(true);
     try {
-      // Verifica retorno aprovado do Mercado Pago na área do aluno
       const mpStatus = searchParams.get('mp_status');
       const refFinId = searchParams.get('ref');
       if (mpStatus === 'approved' && refFinId) {
@@ -292,7 +306,7 @@ export default function PainelAluno() {
         setParceiroEncontradoModal(achado);
         setNomeDupla(achado.nome || '');
         setEmailDupla(achado.email || '');
-        setWhatsDupla(achado.telefoneRaw || achado.telefone || '');
+        setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
         setNascDupla(achado.dataNascimento || '');
         return;
       }
@@ -307,7 +321,7 @@ export default function PainelAluno() {
         setParceiroEncontradoModal(achado);
         setNomeDupla(achado.nome || '');
         setEmailDupla(achado.email || '');
-        setWhatsDupla(achado.telefoneRaw || achado.telefone || '');
+        setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
         setNascDupla(achado.dataNascimento || '');
         return;
       }
@@ -333,7 +347,7 @@ export default function PainelAluno() {
       nome: nomeDupla,
       email: emailDupla.trim().toLowerCase(),
       telefone: whatsDupla,
-      telefoneRaw: whatsDupla,
+      telefoneRaw: whatsDupla.replace(/\D/g, ''),
       dataNascimento: nascDupla,
       cpf: cpfDupla,
       endereco: userData?.endereco || '',
@@ -348,6 +362,17 @@ export default function PainelAluno() {
 
   const handleConfirmarEtapaModal = (e) => {
     e.preventDefault();
+    if (modalidadeRapida === 'casal') {
+      if (limparCpf(cpfDupla).length !== 11) {
+        alert('Informe um CPF válido com 11 números para sua dupla.');
+        return;
+      }
+      if ((whatsDupla || '').replace(/\D/g, '').length < 10) {
+        alert('Informe um WhatsApp válido com DDD para sua dupla.');
+        return;
+      }
+    }
+
     if (valorModalCalculado === 0) {
       concluirInscricaoLogada(true);
     } else {
@@ -445,7 +470,6 @@ export default function PainelAluno() {
       const parceiroId = await garantirIdParceiroModal();
       const nomeTitular = userData?.nome || user.email;
 
-      // Matrícula do aluno logado
       await addDoc(collection(db, 'matriculas'), {
         alunoId: user.uid,
         alunoNome: nomeTitular,
@@ -461,7 +485,6 @@ export default function PainelAluno() {
         status: 'ativa',
       });
 
-      // Matrícula da dupla se for casal
       if (modalidadeRapida === 'casal' && parceiroId) {
         await addDoc(collection(db, 'matriculas'), {
           alunoId: parceiroId,
@@ -956,7 +979,17 @@ export default function PainelAluno() {
                             <img
                               src={turma.cardUrl}
                               alt={turma.titulo}
-                              className="w-full h-36 object-cover"
+                              className={
+                                turma.cardPosicao === 'contain'
+                                  ? 'w-full h-44 object-contain bg-zinc-950'
+                                  : `w-full h-40 object-cover ${
+                                      turma.cardPosicao === 'top'
+                                        ? 'object-top'
+                                        : turma.cardPosicao === 'bottom'
+                                        ? 'object-bottom'
+                                        : 'object-center'
+                                    }`
+                              }
                             />
                           )}
                           <div className="p-5 space-y-3">
@@ -995,6 +1028,19 @@ export default function PainelAluno() {
                                 <UserCheck size={15} className="text-[#D81B60]" />
                                 Professor(a): <strong>{turma.professoresNomes}</strong>
                               </p>
+
+                              {Array.isArray(turma.datasAulas) && turma.datasAulas.length > 0 && (
+                                <div className="pt-1.5 border-t border-zinc-200 flex flex-wrap gap-1">
+                                  {turma.datasAulas.map((dt) => (
+                                    <span
+                                      key={dt}
+                                      className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-[10px] font-bold text-zinc-700"
+                                    >
+                                      {dt.split('-').reverse().join('/')}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
                             </div>
 
                             {!turma.isBolsistaNaTurma && Number(turma.valor || 0) > 0 && (
@@ -1077,7 +1123,17 @@ export default function PainelAluno() {
                             <img
                               src={ativ.cardUrl}
                               alt={ativ.titulo}
-                              className="w-full h-44 object-cover"
+                              className={
+                                ativ.cardPosicao === 'contain'
+                                  ? 'w-full h-52 object-contain bg-zinc-950'
+                                  : `w-full h-44 object-cover ${
+                                      ativ.cardPosicao === 'top'
+                                        ? 'object-top'
+                                        : ativ.cardPosicao === 'bottom'
+                                        ? 'object-bottom'
+                                        : 'object-center'
+                                    }`
+                              }
                             />
                           )}
                           <div className="p-5 space-y-2.5">
@@ -1346,7 +1402,7 @@ export default function PainelAluno() {
       </main>
 
       {/* ===================================================================== */}
-      {/* MODAL DE INSCRIÇÃO RÁPIDA (SEM REDIGITAR DADOS + OPÇÃO CASAL)          */}
+      {/* MODAL DE INSCRIÇÃO RÁPIDA (COM MÁSCARAS FIXAS NA DUPLA)                 */}
       {/* ===================================================================== */}
       {cursoModalInscricao && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
@@ -1444,13 +1500,16 @@ export default function PainelAluno() {
                     <div className="grid grid-cols-2 gap-2">
                       <input
                         type="text"
+                        inputMode="numeric"
+                        maxLength={14}
                         required
-                        placeholder="CPF da dupla"
+                        placeholder="000.000.000-00"
                         value={cpfDupla}
                         onChange={(e) => {
-                          setCpfDupla(e.target.value);
-                          if (limparCpf(e.target.value).length === 11) {
-                            buscarParceiroNoSistema(e.target.value, emailDupla);
+                          const formatado = formatarCpf(e.target.value);
+                          setCpfDupla(formatado);
+                          if (limparCpf(formatado).length === 11) {
+                            buscarParceiroNoSistema(formatado, emailDupla);
                           }
                         }}
                         className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-xs"
@@ -1477,11 +1536,13 @@ export default function PainelAluno() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <input
-                        type="text"
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={15}
                         required
-                        placeholder="WhatsApp (68) 99999-9999"
+                        placeholder="(68) 99999-9999"
                         value={whatsDupla}
-                        onChange={(e) => setWhatsDupla(e.target.value)}
+                        onChange={(e) => setWhatsDupla(formatarWhatsapp(e.target.value))}
                         className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-xs"
                       />
                       <input
