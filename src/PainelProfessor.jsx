@@ -150,6 +150,23 @@ export default function PainelProfessor() {
     setSubAba('chamada');
     setAlunoFiltroId('');
 
+    const hojeIso = new Date().toISOString().split('T')[0];
+    const datasProgramadas = Array.isArray(curso.datasAulas)
+      ? [...curso.datasAulas].sort()
+      : [];
+
+    // Escolhe hoje se estiver na lista, ou a próxima data agendada, ou a última do cronograma
+    let dataInicial = hojeIso;
+    if (datasProgramadas.length > 0) {
+      if (datasProgramadas.includes(hojeIso)) {
+        dataInicial = hojeIso;
+      } else {
+        const proxima = datasProgramadas.find((d) => d >= hojeIso);
+        dataInicial = proxima || datasProgramadas[datasProgramadas.length - 1];
+      }
+    }
+    setDataChamada(dataInicial);
+
     try {
       const [matSnap, planSnap, listaPresencas] = await Promise.all([
         getDocs(query(collection(db, 'matriculas'), where('cursoId', '==', curso.id))),
@@ -166,7 +183,7 @@ export default function PainelProfessor() {
 
       const mapaPresenca = {};
       listaPresencas
-        .filter((p) => p.data === dataChamada)
+        .filter((p) => p.data === dataInicial)
         .forEach((p) => {
           mapaPresenca[p.userId] = { id: p.id, status: p.status };
         });
@@ -192,6 +209,16 @@ export default function PainelProfessor() {
       ...prev,
       [alunoId]: { ...(prev[alunoId] || {}), status },
     }));
+  };
+
+  const marcarTodosPresentes = () => {
+    setPresencasHoje((prev) => {
+      const novo = { ...prev };
+      inscritos.forEach((al) => {
+        novo[al.alunoId] = { ...(novo[al.alunoId] || {}), status: 'presente' };
+      });
+      return novo;
+    });
   };
 
   const handleSalvarChamada = async () => {
@@ -351,9 +378,12 @@ export default function PainelProfessor() {
   // =========================================================================
   // CÁLCULOS DE PANORAMA GERAL, POR DATA E POR ALUNO
   // =========================================================================
-  const datasUnicasOrdenadas = [...new Set(todasPresencasTurma.map((p) => p.data))].sort(
-    (a, b) => b.localeCompare(a)
-  );
+  const datasProgramadasTurma = Array.isArray(cursoSelecionado?.datasAulas)
+    ? [...cursoSelecionado.datasAulas].sort()
+    : [];
+
+  const datasComChamadaSet = new Set(todasPresencasTurma.map((p) => p.data));
+  const datasUnicasOrdenadas = [...datasComChamadaSet].sort((a, b) => b.localeCompare(a));
 
   const totalRegistrosPresentes = todasPresencasTurma.filter((p) => p.status === 'presente').length;
   const taxaGeralTurma =
@@ -437,7 +467,6 @@ export default function PainelProfessor() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 pt-6 space-y-6">
-        {/* Navegação Principal (Minhas Turmas vs Avaliação de Bolsistas se autorizado) */}
         {!cursoSelecionado && (
           <div className="flex flex-wrap gap-2">
             <button
@@ -489,7 +518,6 @@ export default function PainelProfessor() {
               </div>
             ) : (
               <>
-                {/* Seletor de Bolsista + Resumo de Desempenho */}
                 <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
                   <div className="lg:col-span-5">
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
@@ -530,9 +558,7 @@ export default function PainelProfessor() {
                   </div>
                 </div>
 
-                {/* Coluna 1: Lançar Presença em Atividades | Coluna 2: Avaliar Critérios + Parecer */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  {/* Lançar Presença nas Atividades */}
                   <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-4 h-fit">
                     <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
                       <CheckSquare size={18} className="text-[#D81B60]" /> Lançar Presença em Atividade
@@ -599,7 +625,6 @@ export default function PainelProfessor() {
                       </button>
                     </form>
 
-                    {/* Histórico recente de atividades do bolsista */}
                     <div className="pt-4 border-t border-zinc-100 space-y-2">
                       <span className="block text-xs font-bold uppercase text-zinc-500">
                         Últimas Atividades ({atividadesDoBolsista.length})
@@ -637,7 +662,6 @@ export default function PainelProfessor() {
                     </div>
                   </div>
 
-                  {/* Avaliar Desempenho + Anotação Restrita aos Administradores */}
                   <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-5">
                     <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
                       <Star size={18} className="text-[#D81B60]" /> Avaliar Desempenho de {bolsistaAtivo?.nome}
@@ -704,7 +728,6 @@ export default function PainelProfessor() {
                       </button>
                     </form>
 
-                    {/* Histórico de avaliações anteriores */}
                     <div className="pt-4 border-t border-zinc-100 space-y-3">
                       <span className="block text-xs font-bold uppercase text-zinc-500">
                         Histórico de Avaliações Registradas ({avaliacoesDoBolsista.length})
@@ -792,6 +815,11 @@ export default function PainelProfessor() {
                         <p className="flex items-center gap-1.5">
                           <Clock size={14} className="text-[#D81B60]" /> {curso.horaInicio || '19:00'} às {curso.horarioFim || '21:00'}
                         </p>
+                        {Array.isArray(curso.datasAulas) && curso.datasAulas.length > 0 && (
+                          <p className="text-[11px] font-bold text-[#4A041C] pt-1">
+                            🗓️ {curso.datasAulas.length} encontro(s) agendado(s)
+                          </p>
+                        )}
                       </div>
                     </div>
 
@@ -806,7 +834,6 @@ export default function PainelProfessor() {
               </div>
             )}
 
-            {/* Caixa de Mensagens dos Alunos */}
             <div className="bg-white rounded-2xl border border-zinc-200 p-6 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
@@ -929,10 +956,12 @@ export default function PainelProfessor() {
                     <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
                       <Users size={20} className="text-[#D81B60]" /> Frequência da Aula
                     </h3>
-                    <p className="text-xs text-zinc-500">Marque Presente ou Falta para cada participante da turma.</p>
+                    <p className="text-xs text-zinc-500">
+                      Selecione um dos encontros agendados ou escolha a data no calendário.
+                    </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="text-xs font-bold uppercase text-zinc-600">Data da Aula:</label>
                     <input
                       type="date"
@@ -943,10 +972,60 @@ export default function PainelProfessor() {
                   </div>
                 </div>
 
+                {/* BARRA DE ATALHO DAS DATAS OFICIAIS AGENDADAS PARA A TURMA */}
+                {datasProgramadasTurma.length > 0 && (
+                  <div className="p-3.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                        <Calendar size={14} className="text-[#D81B60]" />
+                        Cronograma Oficial de Encontros ({datasProgramadasTurma.length})
+                      </span>
+                      <span className="text-[10px] font-semibold text-zinc-500">
+                        ✓ = Chamada salva
+                      </span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {datasProgramadasTurma.map((dt, idx) => {
+                        const selecionada = dataChamada === dt;
+                        const jaFeita = datasComChamadaSet.has(dt);
+
+                        return (
+                          <button
+                            key={dt}
+                            type="button"
+                            onClick={() => setDataChamada(dt)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition flex items-center gap-1.5 ${
+                              selecionada
+                                ? 'bg-[#4A041C] text-white border-[#4A041C] shadow-xs'
+                                : jaFeita
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                : 'bg-white text-zinc-700 border-zinc-300 hover:border-[#D81B60]'
+                            }`}
+                          >
+                            <span>Aula {idx + 1}: {dt.split('-').reverse().join('/')}</span>
+                            {jaFeita && <span>✓</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 {inscritos.length === 0 ? (
                   <p className="text-sm text-zinc-400 py-8 text-center">Nenhum aluno matriculado nesta turma ainda.</p>
                 ) : (
                   <>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={marcarTodosPresentes}
+                        className="text-[11px] font-bold uppercase text-emerald-700 hover:underline"
+                      >
+                        ✓ Marcar todos como Presentes
+                      </button>
+                    </div>
+
                     <div className="divide-y divide-zinc-100">
                       {inscritos.map((aluno) => {
                         const statusAtual = presencasHoje[aluno.alunoId]?.status || '';
@@ -1008,9 +1087,13 @@ export default function PainelProfessor() {
               <div className="space-y-6">
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-xs">
-                    <span className="text-[11px] font-bold uppercase text-zinc-500">Aulas com Chamada</span>
+                    <span className="text-[11px] font-bold uppercase text-zinc-500">Aulas Realizadas / Previstas</span>
                     <p className="text-3xl font-bold font-condensed text-[#4A041C] mt-1">
-                      {datasUnicasOrdenadas.length} <span className="text-sm font-normal text-zinc-500">dia(s)</span>
+                      {datasUnicasOrdenadas.length}
+                      {datasProgramadasTurma.length > 0 && (
+                        <span className="text-lg text-zinc-400"> / {datasProgramadasTurma.length}</span>
+                      )}{' '}
+                      <span className="text-sm font-normal text-zinc-500">dia(s)</span>
                     </p>
                   </div>
                   <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-xs">
