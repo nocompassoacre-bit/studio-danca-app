@@ -30,21 +30,36 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 
-const CHAVE_PIX_STUDIO = '20936547000100'; // Substitua pela chave PIX real do studio
+const CHAVE_PIX_STUDIO = '20936547000100';
 
-function limparCpf(v) {
+function limparDigitos(v) {
   return (v || '').replace(/\D/g, '');
 }
 
+function formatarCpf(v) {
+  const nums = limparDigitos(v).slice(0, 11);
+  return nums
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
+function formatarWhatsapp(v) {
+  const nums = limparDigitos(v).slice(0, 11);
+  if (nums.length <= 2) return nums;
+  if (nums.length <= 7) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
+  return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
+}
+
 async function buscarUsuarioExistente(cpfDigitado, emailDigitado) {
-  const cpfLimpo = limparCpf(cpfDigitado);
+  const cpfLimpo = limparDigitos(cpfDigitado);
   const emailLimpo = (emailDigitado || '').trim().toLowerCase();
 
   if (cpfLimpo.length === 11) {
     const snapTodos = await getDocs(collection(db, 'users'));
     const porCpf = snapTodos.docs
       .map((d) => ({ id: d.id, ...d.data() }))
-      .find((u) => limparCpf(u.cpf) === cpfLimpo);
+      .find((u) => limparDigitos(u.cpf) === cpfLimpo);
     if (porCpf) return porCpf;
   }
 
@@ -67,15 +82,12 @@ export default function InscricaoPublica() {
   const [vendasExistentes, setVendasExistentes] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
-  // Etapa: 'dados' -> 'pagamento' -> 'comprovante'
   const [etapa, setEtapa] = useState('dados');
   const [pixCopiado, setPixCopiado] = useState(false);
   const [gerandoLinkMp, setGerandoLinkMp] = useState(false);
 
-  // Modalidade para Cursos: 'individual' | 'casal'
   const [modalidadeInscricao, setModalidadeInscricao] = useState('individual');
 
-  // Seleção de Sessão e Ingressos (para eventos)
   const [sessaoSelecionadaId, setSessaoSelecionadaId] = useState('');
   const [qtdInteira, setQtdInteira] = useState(1);
   const [qtdMeia, setQtdMeia] = useState(0);
@@ -89,7 +101,7 @@ export default function InscricaoPublica() {
   const [cpf, setCpf] = useState('');
   const [endereco, setEndereco] = useState('');
 
-  // Dados do(a) Parceiro(a) (quando modalidade === 'casal')
+  // Dados do(a) Parceiro(a)
   const [parceiroExistente, setParceiroExistente] = useState(null);
   const [nomeParceiro, setNomeParceiro] = useState('');
   const [cpfParceiro, setCpfParceiro] = useState('');
@@ -97,7 +109,7 @@ export default function InscricaoPublica() {
   const [dataNascimentoParceiro, setDataNascimentoParceiro] = useState('');
   const [emailParceiro, setEmailParceiro] = useState('');
 
-  const [metodoPagamento, setMetodoPagamento] = useState('Mercado Pago');
+  const [metodoPagamento] = useState('Mercado Pago');
   const [idTransacao, setIdTransacao] = useState('');
 
   const [processando, setProcessando] = useState(false);
@@ -136,7 +148,6 @@ export default function InscricaoPublica() {
           }
         }
 
-        // Verifica retorno automático aprovado do Mercado Pago
         const mpStatus = searchParams.get('mp_status');
         const refFinId = searchParams.get('ref');
         if (mpStatus === 'approved' && refFinId) {
@@ -152,7 +163,6 @@ export default function InscricaoPublica() {
                 metodo: 'Mercado Pago (Aprovado Online)',
               });
 
-              // Efetiva matrícula(s) no retorno aprovado
               if (finData.cursoId && finData.alunoId) {
                 await addDoc(collection(db, 'matriculas'), {
                   alunoId: finData.alunoId,
@@ -217,7 +227,6 @@ export default function InscricaoPublica() {
     carregarItem();
   }, [tipo, id, searchParams]);
 
-  // Reconhecimento automático do aluno principal pelo CPF ou E-mail
   const verificarAlunoPrincipal = async (novoCpf, novoEmail) => {
     const encontrado = await buscarUsuarioExistente(novoCpf, novoEmail);
     if (encontrado) {
@@ -225,17 +234,16 @@ export default function InscricaoPublica() {
       if (encontrado.nome) setNome(encontrado.nome);
       if (encontrado.email) setEmail(encontrado.email);
       if (encontrado.telefoneRaw || encontrado.telefone) {
-        setTelefone(encontrado.telefoneRaw || encontrado.telefone);
+        setTelefone(formatarWhatsapp(encontrado.telefoneRaw || encontrado.telefone));
       }
       if (encontrado.dataNascimento) setDataNascimento(encontrado.dataNascimento);
-      if (encontrado.cpf) setCpf(encontrado.cpf);
+      if (encontrado.cpf) setCpf(formatarCpf(encontrado.cpf));
       if (encontrado.endereco) setEndereco(encontrado.endereco);
     } else {
       setAlunoExistente(null);
     }
   };
 
-  // Reconhecimento automático do(a) parceiro(a) pelo CPF ou E-mail
   const verificarParceiro = async (novoCpf, novoEmail) => {
     const encontrado = await buscarUsuarioExistente(novoCpf, novoEmail);
     if (encontrado) {
@@ -243,10 +251,10 @@ export default function InscricaoPublica() {
       if (encontrado.nome) setNomeParceiro(encontrado.nome);
       if (encontrado.email) setEmailParceiro(encontrado.email);
       if (encontrado.telefoneRaw || encontrado.telefone) {
-        setTelefoneParceiro(encontrado.telefoneRaw || encontrado.telefone);
+        setTelefoneParceiro(formatarWhatsapp(encontrado.telefoneRaw || encontrado.telefone));
       }
       if (encontrado.dataNascimento) setDataNascimentoParceiro(encontrado.dataNascimento);
-      if (encontrado.cpf) setCpfParceiro(encontrado.cpf);
+      if (encontrado.cpf) setCpfParceiro(formatarCpf(encontrado.cpf));
     } else {
       setParceiroExistente(null);
     }
@@ -311,14 +319,13 @@ export default function InscricaoPublica() {
       : precoCursoIndividual;
 
   const garantirCadastrosAlunos = async () => {
-    // 1. Titular
     let titularId = alunoExistente?.id;
     if (!titularId) {
       const refTitular = await addDoc(collection(db, 'users'), {
         nome,
         email: email.trim().toLowerCase(),
         telefone,
-        telefoneRaw: telefone,
+        telefoneRaw: limparDigitos(telefone),
         dataNascimento,
         cpf,
         endereco,
@@ -331,7 +338,6 @@ export default function InscricaoPublica() {
       titularId = refTitular.id;
     }
 
-    // 2. Parceiro(a) se for casal
     let parceiroId = null;
     if (tipo === 'curso' && modalidadeInscricao === 'casal') {
       parceiroId = parceiroExistente?.id;
@@ -340,7 +346,7 @@ export default function InscricaoPublica() {
           nome: nomeParceiro,
           email: (emailParceiro || '').trim().toLowerCase(),
           telefone: telefoneParceiro,
-          telefoneRaw: telefoneParceiro,
+          telefoneRaw: limparDigitos(telefoneParceiro),
           dataNascimento: dataNascimentoParceiro,
           cpf: cpfParceiro,
           endereco,
@@ -359,6 +365,25 @@ export default function InscricaoPublica() {
 
   const avancarParaPagamento = (e) => {
     e.preventDefault();
+    if (limparDigitos(cpf).length !== 11) {
+      alert('Informe um CPF válido com 11 números.');
+      return;
+    }
+    if (limparDigitos(telefone).length < 10) {
+      alert('Informe um WhatsApp válido com DDD.');
+      return;
+    }
+    if (tipo === 'curso' && modalidadeInscricao === 'casal') {
+      if (limparDigitos(cpfParceiro).length !== 11) {
+        alert('Informe um CPF válido com 11 números para o(a) parceiro(a).');
+        return;
+      }
+      if (limparDigitos(telefoneParceiro).length < 10) {
+        alert('Informe um WhatsApp válido com DDD para o(a) parceiro(a).');
+        return;
+      }
+    }
+
     if (tipo === 'evento') {
       if (totalIngressosSelecionados <= 0) {
         alert('Selecione pelo menos 1 ingresso (Inteira ou Meia).');
@@ -481,7 +506,6 @@ export default function InscricaoPublica() {
       const { titularId, parceiroId } = await garantirCadastrosAlunos();
       const isCasal = tipo === 'curso' && modalidadeInscricao === 'casal';
 
-      // Matrícula do Titular
       await addDoc(collection(db, 'matriculas'), {
         alunoId: titularId,
         alunoNome: nome,
@@ -497,7 +521,6 @@ export default function InscricaoPublica() {
         status: 'ativa',
       });
 
-      // Matrícula do(a) Parceiro(a) se for Casal
       if (isCasal && parceiroId) {
         await addDoc(collection(db, 'matriculas'), {
           alunoId: parceiroId,
@@ -593,6 +616,17 @@ export default function InscricaoPublica() {
     );
   }
 
+  const estiloCard =
+    item.cardPosicao === 'contain'
+      ? 'w-full h-auto max-h-[460px] object-contain bg-zinc-950'
+      : `w-full max-h-96 object-cover ${
+          item.cardPosicao === 'top'
+            ? 'object-top'
+            : item.cardPosicao === 'bottom'
+            ? 'object-bottom'
+            : 'object-center'
+        }`;
+
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-zinc-900 py-8 px-4">
       <div className="max-w-xl mx-auto">
@@ -653,7 +687,7 @@ export default function InscricaoPublica() {
         {etapa !== 'comprovante' && (
           <div className="bg-white rounded-3xl border border-zinc-200 shadow-xl overflow-hidden">
             {item.cardUrl && (
-              <img src={item.cardUrl} alt={item.titulo} className="w-full max-h-80 object-cover" />
+              <img src={item.cardUrl} alt={item.titulo} className={estiloCard} />
             )}
             <div className="bg-[#4A041C] p-6 text-white">
               <span className="inline-block px-2.5 py-0.5 rounded bg-[#D81B60] text-[10px] font-bold uppercase tracking-widest mb-2">
@@ -678,11 +712,26 @@ export default function InscricaoPublica() {
                   </>
                 )}
               </div>
+
+              {Array.isArray(item.datasAulas) && item.datasAulas.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-white/15 flex flex-wrap items-center gap-1.5">
+                  <span className="text-[10px] font-bold uppercase text-pink-200 mr-1">
+                    Datas dos Encontros:
+                  </span>
+                  {item.datasAulas.map((dt) => (
+                    <span
+                      key={dt}
+                      className="px-2 py-0.5 rounded-md bg-white/15 text-[11px] font-bold"
+                    >
+                      {dt.split('-').reverse().join('/')}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             {etapa === 'dados' && (
               <form onSubmit={avancarParaPagamento} className="p-6 sm:p-8 space-y-4">
-                {/* SELETOR INDIVIDUAL vs CASAL PARA CURSOS */}
                 {tipo === 'curso' && (
                   <div className="p-3.5 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
                     <p className="text-xs font-bold uppercase text-[#4A041C]">
@@ -726,7 +775,6 @@ export default function InscricaoPublica() {
                   </div>
                 )}
 
-                {/* SELETOR DE DIA E INGRESSOS INTEIRA/MEIA PARA EVENTOS */}
                 {tipo === 'evento' && (
                   <div className="p-4 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-3">
                     <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
@@ -803,13 +851,16 @@ export default function InscricaoPublica() {
                     </label>
                     <input
                       type="text"
+                      inputMode="numeric"
+                      maxLength={14}
                       required
                       placeholder="000.000.000-00"
                       value={cpf}
                       onChange={(e) => {
-                        setCpf(e.target.value);
-                        if (limparCpf(e.target.value).length === 11) {
-                          verificarAlunoPrincipal(e.target.value, email);
+                        const formatado = formatarCpf(e.target.value);
+                        setCpf(formatado);
+                        if (limparDigitos(formatado).length === 11) {
+                          verificarAlunoPrincipal(formatado, email);
                         }
                       }}
                       className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
@@ -820,6 +871,7 @@ export default function InscricaoPublica() {
                     <input
                       type="email"
                       required
+                      placeholder="seuemail@exemplo.com"
                       value={email}
                       onBlur={() => verificarAlunoPrincipal(cpf, email)}
                       onChange={(e) => setEmail(e.target.value)}
@@ -843,11 +895,13 @@ export default function InscricaoPublica() {
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">WhatsApp</label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={15}
                       required
                       placeholder="(68) 99999-9999"
                       value={telefone}
-                      onChange={(e) => setTelefone(e.target.value)}
+                      onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
                       className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
                     />
                   </div>
@@ -875,7 +929,7 @@ export default function InscricaoPublica() {
                   />
                 </div>
 
-                {/* DADOS DO(A) PARCEIRO(A) SE FOR MODALIDADE CASAL */}
+                {/* DADOS DO(A) PARCEIRO(A) COM MÁSCARAS FIXAS */}
                 {tipo === 'curso' && modalidadeInscricao === 'casal' && (
                   <div className="p-4 rounded-2xl bg-zinc-50 border-2 border-[#D81B60]/40 space-y-3">
                     <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
@@ -898,13 +952,16 @@ export default function InscricaoPublica() {
                         </label>
                         <input
                           type="text"
+                          inputMode="numeric"
+                          maxLength={14}
                           required
                           placeholder="000.000.000-00"
                           value={cpfParceiro}
                           onChange={(e) => {
-                            setCpfParceiro(e.target.value);
-                            if (limparCpf(e.target.value).length === 11) {
-                              verificarParceiro(e.target.value, emailParceiro);
+                            const formatado = formatarCpf(e.target.value);
+                            setCpfParceiro(formatado);
+                            if (limparDigitos(formatado).length === 11) {
+                              verificarParceiro(formatado, emailParceiro);
                             }
                           }}
                           className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm"
@@ -917,6 +974,7 @@ export default function InscricaoPublica() {
                         <input
                           type="email"
                           required
+                          placeholder="email@exemplo.com"
                           value={emailParceiro}
                           onBlur={() => verificarParceiro(cpfParceiro, emailParceiro)}
                           onChange={(e) => setEmailParceiro(e.target.value)}
@@ -944,11 +1002,13 @@ export default function InscricaoPublica() {
                           WhatsApp do(a) Parceiro(a)
                         </label>
                         <input
-                          type="text"
+                          type="tel"
+                          inputMode="numeric"
+                          maxLength={15}
                           required
                           placeholder="(68) 99999-9999"
                           value={telefoneParceiro}
-                          onChange={(e) => setTelefoneParceiro(e.target.value)}
+                          onChange={(e) => setTelefoneParceiro(formatarWhatsapp(e.target.value))}
                           className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm"
                         />
                       </div>
@@ -1008,7 +1068,6 @@ export default function InscricaoPublica() {
                   </button>
                 </div>
 
-                {/* BOTÃO OFICIAL CHECKOUT MERCADO PAGO */}
                 <div className="p-4 rounded-2xl bg-sky-50 border border-sky-300 space-y-2.5">
                   <p className="text-xs font-bold uppercase text-sky-950">
                     Opção 1: Checkout Automático Mercado Pago (PIX ou Cartão)
@@ -1026,7 +1085,6 @@ export default function InscricaoPublica() {
                   </button>
                 </div>
 
-                {/* OPÇÃO 2: PIX DIRETO COM COMPROVANTE */}
                 <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
                   <p className="text-xs font-bold uppercase text-[#4A041C]">
                     Opção 2: Transferência PIX Direta
