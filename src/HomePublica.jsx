@@ -1,27 +1,67 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { User, GraduationCap, Presentation, Users, ArrowRight, MessageCircle, Sparkles } from 'lucide-react';
+import {
+  User,
+  GraduationCap,
+  Presentation,
+  Users,
+  ArrowRight,
+  MessageCircle,
+  Sparkles,
+  Calendar,
+  Clock,
+  MapPin,
+  Ticket,
+  Info,
+  X,
+  CheckCircle2,
+  ArrowUpRight,
+} from 'lucide-react';
 import { db } from './firebase';
 import LoginModal from './LoginModal';
 import CourseCard from './CourseCard';
 
+function formatarDataEventoBr(dataStr) {
+  if (!dataStr) return 'Data a definir';
+  if (dataStr.includes('/')) return dataStr;
+  const partes = dataStr.split('-');
+  return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : dataStr;
+}
+
 export default function HomePublica() {
+  const navigate = useNavigate();
   const [perfilSelecionado, setPerfilSelecionado] = useState(null);
   const [cursos, setCursos] = useState([]);
+  const [eventos, setEventos] = useState([]);
   const [filtro, setFiltro] = useState('todos'); // 'todos' | 'Dança de Salão' | 'Ballet' | 'ferias'
+  const [eventoDetalhes, setEventoDetalhes] = useState(null);
 
   useEffect(() => {
-    const carregarCursos = async () => {
+    const carregarDadosPublicos = async () => {
       try {
-        const q = query(collection(db, 'cursos'), where('ativo', '==', true));
-        const snap = await getDocs(q);
-        const lista = snap.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
-        setCursos(lista);
+        const [snapCursos, snapEventos] = await Promise.all([
+          getDocs(query(collection(db, 'cursos'), where('ativo', '==', true))),
+          getDocs(collection(db, 'eventos')),
+        ]);
+
+        const listaCursos = snapCursos.docs.map((doc) => ({
+          id: doc.id,
+          ...doc.data(),
+        }));
+
+        const listaEventos = snapEventos.docs
+          .map((doc) => ({ id: doc.id, ...doc.data() }))
+          .filter((ev) => ev.ativo !== false)
+          .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+
+        setCursos(listaCursos);
+        setEventos(listaEventos);
       } catch (error) {
-        console.error('Erro ao buscar cursos:', error);
+        console.error('Erro ao buscar cursos e eventos:', error);
       }
     };
-    carregarCursos();
+    carregarDadosPublicos();
   }, []);
 
   const cursosFiltrados = cursos.filter((c) => {
@@ -29,6 +69,11 @@ export default function HomePublica() {
     if (filtro === 'ferias') return c.tipo === 'ferias';
     return (c.frente || 'Dança de Salão') === filtro;
   });
+
+  const handleComprarOuConfirmarEvento = (evento) => {
+    setEventoDetalhes(null);
+    navigate(`/inscricao/evento/${evento.id}`);
+  };
 
   const cardsAcesso = [
     {
@@ -140,6 +185,7 @@ export default function HomePublica() {
         </footer>
       </section>
 
+      {/* SEÇÃO 1: TURMAS FIXAS & CURSOS ESPECIAIS */}
       <section id="cursos" className="max-w-6xl mx-auto px-6 py-16">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
@@ -190,6 +236,272 @@ export default function HomePublica() {
           </div>
         )}
       </section>
+
+      {/* SEÇÃO 2: EVENTOS, BAILES & ESPETÁCULOS */}
+      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-20 pt-4 border-t border-zinc-800/70">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#E5C17B] flex items-center gap-2">
+              <Ticket size={14} /> Programação Cultural & Ingressos
+            </span>
+            <h2 className="text-3xl md:text-4xl font-bold uppercase font-condensed mt-1">
+              Eventos, Bailes & Espetáculos
+            </h2>
+          </div>
+          <p className="text-xs text-zinc-400 max-w-md">
+            Confira os próximos bailes, workshops e apresentações do No Compasso. Garanta seu ingresso ou confirme sua presença antecipadamente.
+          </p>
+        </div>
+
+        {eventos.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-800 bg-[#16161B] p-10 text-center text-zinc-400">
+            <p className="text-base font-semibold text-zinc-200">
+              Nenhum evento aberto no momento.
+            </p>
+            <p className="text-xs mt-1">
+              Em breve divulgaremos nossos próximos bailes, vivências e espetáculos!
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {eventos.map((ev) => {
+              const valorNumerico = Number(ev.valor || ev.valorIngresso || 0);
+              const ehGratuito = valorNumerico <= 0;
+
+              return (
+                <div
+                  key={ev.id}
+                  className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-xl"
+                >
+                  {/* Faixa superior temática */}
+                  <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-5 py-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#FDE68A]">
+                      <Ticket size={14} /> {ev.tipo || 'Evento Especial'}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-black/40 text-white border border-white/15">
+                      {formatarDataEventoBr(ev.data)}
+                    </span>
+                  </div>
+
+                  {/* Banner opcional se existir no cadastro do evento */}
+                  {ev.bannerUrl && (
+                    <div className="h-40 w-full overflow-hidden bg-zinc-900">
+                      <img
+                        src={ev.bannerUrl}
+                        alt={ev.titulo}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                    </div>
+                  )}
+
+                  <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
+                    <div>
+                      <h3 className="text-2xl font-bold uppercase font-condensed text-white tracking-wide group-hover:text-[#E5C17B] transition">
+                        {ev.titulo}
+                      </h3>
+
+                      {ev.descricao && (
+                        <p className="mt-2 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                          {ev.descricao}
+                        </p>
+                      )}
+
+                      <div className="mt-4 space-y-2 text-xs text-zinc-300">
+                        <p className="flex items-center gap-2">
+                          <Calendar size={14} className="text-[#E5C17B] shrink-0" />
+                          <span>
+                            <strong className="text-zinc-400">Data:</strong>{' '}
+                            {formatarDataEventoBr(ev.data)}
+                          </span>
+                        </p>
+
+                        <p className="flex items-center gap-2">
+                          <Clock size={14} className="text-[#E5C17B] shrink-0" />
+                          <span>
+                            <strong className="text-zinc-400">Horário:</strong>{' '}
+                            {ev.horaInicio || '20:00'} às {ev.horarioFim || '23:59'}
+                          </span>
+                        </p>
+
+                        <p className="flex items-center gap-2">
+                          <MapPin size={14} className="text-[#E5C17B] shrink-0" />
+                          <span className="truncate">
+                            <strong className="text-zinc-400">Local:</strong>{' '}
+                            {ev.local || 'No Compasso Studio de Dança'}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            {ehGratuito ? 'Entrada' : 'Ingresso / Lote Atual'}
+                          </span>
+                          <span className="text-2xl font-bold font-condensed text-white">
+                            {ehGratuito
+                              ? 'Gratuito'
+                              : `R$ ${valorNumerico.toFixed(2).replace('.', ',')}`}
+                          </span>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => setEventoDetalhes(ev)}
+                          className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
+                        >
+                          <Info size={14} /> Ver Detalhes
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleComprarOuConfirmarEvento(ev)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                      >
+                        {ehGratuito ? (
+                          <>
+                            <CheckCircle2 size={15} /> Confirmar Presença
+                          </>
+                        ) : (
+                          <>
+                            <Ticket size={15} /> Comprar Ingresso <ArrowUpRight size={15} />
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* MODAL DE DETALHES DO EVENTO */}
+      {eventoDetalhes && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl text-white">
+            <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-6 py-4 flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#FDE68A] flex items-center gap-1.5">
+                <Ticket size={15} /> Detalhes do Evento
+              </span>
+              <button
+                type="button"
+                onClick={() => setEventoDetalhes(null)}
+                className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-white transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {eventoDetalhes.bannerUrl && (
+              <div className="h-48 w-full bg-zinc-900">
+                <img
+                  src={eventoDetalhes.bannerUrl}
+                  alt={eventoDetalhes.titulo}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            <div className="p-6 space-y-4">
+              <div>
+                <h3 className="text-2xl font-bold uppercase font-condensed text-white">
+                  {eventoDetalhes.titulo}
+                </h3>
+                <p className="text-xs text-[#E5C17B] font-semibold mt-0.5">
+                  {eventoDetalhes.tipo || 'Evento No Compasso'}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#121217] p-4 rounded-xl border border-zinc-800 text-xs">
+                <div className="flex items-center gap-2">
+                  <Calendar size={15} className="text-[#E5C17B] shrink-0" />
+                  <div>
+                    <span className="block text-[10px] uppercase text-zinc-500">Data</span>
+                    <strong>{formatarDataEventoBr(eventoDetalhes.data)}</strong>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <Clock size={15} className="text-[#E5C17B] shrink-0" />
+                  <div>
+                    <span className="block text-[10px] uppercase text-zinc-500">Horário</span>
+                    <strong>
+                      {eventoDetalhes.horaInicio || '20:00'} às{' '}
+                      {eventoDetalhes.horarioFim || '23:59'}
+                    </strong>
+                  </div>
+                </div>
+
+                <div className="sm:col-span-2 flex items-center gap-2 pt-1 border-t border-zinc-800/80">
+                  <MapPin size={15} className="text-[#E5C17B] shrink-0" />
+                  <div>
+                    <span className="block text-[10px] uppercase text-zinc-500">Local</span>
+                    <strong>
+                      {eventoDetalhes.local || 'No Compasso Studio de Dança (Estr. das Placas, 1909)'}
+                    </strong>
+                  </div>
+                </div>
+              </div>
+
+              {eventoDetalhes.descricao && (
+                <div className="space-y-1">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                    Sobre o Evento / Programação
+                  </span>
+                  <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
+                    {eventoDetalhes.descricao}
+                  </p>
+                </div>
+              )}
+
+              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-4">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-zinc-400">
+                    Valor
+                  </span>
+                  <strong className="text-2xl font-condensed text-white">
+                    {Number(eventoDetalhes.valor || eventoDetalhes.valorIngresso || 0) <= 0
+                      ? 'Entrada Gratuita'
+                      : `R$ ${Number(
+                          eventoDetalhes.valor || eventoDetalhes.valorIngresso
+                        )
+                          .toFixed(2)
+                          .replace('.', ',')}`}
+                  </strong>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <a
+                    href={`https://wa.me/55689933619?text=${encodeURIComponent(
+                      `Olá! Gostaria de mais informações sobre o evento "${eventoDetalhes.titulo}" (${formatarDataEventoBr(eventoDetalhes.data)}).`
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-3.5 py-2.5 rounded-xl border border-zinc-700 hover:border-emerald-500 text-xs font-bold uppercase text-zinc-300 hover:text-emerald-400 transition"
+                  >
+                    Dúvidas
+                  </a>
+
+                  <button
+                    type="button"
+                    onClick={() => handleComprarOuConfirmarEvento(eventoDetalhes)}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                  >
+                    {Number(eventoDetalhes.valor || eventoDetalhes.valorIngresso || 0) <= 0
+                      ? 'Confirmar Presença'
+                      : 'Comprar Ingresso'}{' '}
+                    <ArrowUpRight size={15} />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <LoginModal
         perfil={perfilSelecionado}
