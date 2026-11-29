@@ -5,7 +5,7 @@ import {
 import {
   ArrowLeft, Users, FileText, BookOpen, Mail,
   CheckCircle2, Clock, Trash2, UserPlus, Save, Plus,
-  Bold, Italic, Underline, Link2, Paperclip, Smile, Send, Eye, X, Image as ImageIcon
+  Bold, Italic, Underline, Link2, Paperclip, Smile, Send, Eye, X, Image as ImageIcon, Calendar
 } from 'lucide-react';
 import { db } from './firebase';
 
@@ -26,6 +26,10 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
   const [ementa, setEmenta] = useState(curso.ementa || '');
   const [profId, setProfId] = useState(curso.profId || '');
   const [diaVencimentoCurso, setDiaVencimentoCurso] = useState(curso.diaVencimento || 5);
+  const [datasAulasEdit, setDatasAulasEdit] = useState(
+    Array.isArray(curso.datasAulas) ? [...curso.datasAulas].sort() : []
+  );
+  const [novaDataEdit, setNovaDataEdit] = useState('');
   const [salvandoEmenta, setSalvandoEmenta] = useState(false);
 
   const [tipoPlano, setTipoPlano] = useState('turma');
@@ -71,6 +75,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
 
   useEffect(() => {
     carregarDadosTurma();
+    setDatasAulasEdit(Array.isArray(curso.datasAulas) ? [...curso.datasAulas].sort() : []);
   }, [curso.id]);
 
   useEffect(() => {
@@ -118,7 +123,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     { pago: 0, aPagar: 0 }
   );
 
-  // Comprime qualquer imagem pesada (PNG/JPG > 4MB) automaticamente no navegador
   const comprimirImagem = (file, maxWidth = 760, quality = 0.85) => {
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -161,7 +165,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     }
   };
 
-  // Insere imagem no corpo e envia como inline (cid:) direto pelo Brevo
   const handleInserirImagemNoCorpo = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -219,7 +222,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     e.target.value = '';
   };
 
-  // Prepara o HTML trocando dataUrl por cid: para o Gmail abrir a imagem no corpo
   const prepararHtmlParaEnvio = (htmlBruto) => {
     let htmlProcessado = htmlBruto;
     imagensEmbutidas.forEach((img) => {
@@ -327,7 +329,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     setEnviandoEmails(true);
     let enviados = 0;
 
-    // Junta anexos normais + imagens embutidas no corpo usadas no HTML
     const inlineUsadas = imagensEmbutidas
       .filter((img) => htmlCorpoEmail.includes(img.dataUrl))
       .map((img) => ({ name: img.nome, content: img.base64 }));
@@ -470,18 +471,33 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     }
   };
 
+  const adicionarDataAulaEdit = () => {
+    if (!novaDataEdit) return;
+    if (!datasAulasEdit.includes(novaDataEdit)) {
+      setDatasAulasEdit((prev) => [...prev, novaDataEdit].sort());
+    }
+    setNovaDataEdit('');
+  };
+
+  const removerDataAulaEdit = (dt) => {
+    setDatasAulasEdit((prev) => prev.filter((item) => item !== dt));
+  };
+
   const handleSalvarEmentaEProf = async (e) => {
     e.preventDefault();
     setSalvandoEmenta(true);
     const profObj = profs.find((p) => p.id === profId);
+    const datasOrdenadas = [...datasAulasEdit].sort();
+
     try {
       await updateDoc(doc(db, 'cursos', curso.id), {
         ementa,
         profId,
         professoresNomes: profObj ? profObj.nome : 'Equipe No Compasso',
         diaVencimento: Number(diaVencimentoCurso) || 5,
+        datasAulas: datasOrdenadas,
       });
-      alert('Ementa, professor e dia de vencimento atualizados com sucesso!');
+      alert('Configurações, calendário de aulas e ementa atualizados com sucesso!');
       recarregarGeral();
     } catch (err) {
       alert('Erro ao salvar: ' + err.message);
@@ -513,7 +529,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho do Curso */}
       <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
         <button
           onClick={onVoltar}
@@ -556,7 +571,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
           </div>
         </div>
 
-        {/* Sub-abas */}
         <div className="flex gap-2 mt-6 pt-4 border-t border-zinc-100 overflow-x-auto">
           <button
             onClick={() => setSubAba('inscritos')}
@@ -580,7 +594,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
               subAba === 'ementa' ? 'bg-[#D81B60] text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
             }`}
           >
-            <BookOpen size={15} /> Ementa & Professores
+            <BookOpen size={15} /> Ementa, Datas & Prof.
           </button>
           <button
             onClick={() => setSubAba('planos')}
@@ -927,11 +941,11 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
         </div>
       )}
 
-      {/* SUB-ABA: EMENTA E PROFESSORES */}
+      {/* SUB-ABA: EMENTA, DATAS DOS ENCONTROS E PROFESSORES */}
       {subAba === 'ementa' && (
         <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm max-w-3xl">
           <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] mb-4">
-            Ementa Programática & Professores Responsáveis
+            Ementa Programática, Datas das Aulas & Professor
           </h3>
 
           <form onSubmit={handleSalvarEmentaEProf} className="space-y-4">
@@ -967,6 +981,55 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
               </div>
             </div>
 
+            {/* EDITOR DE DATAS EXATAS DAS AULAS (PARA CHAMADA DE PRESENÇA) */}
+            <div className="p-4 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-3">
+              <label className="block text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                <Calendar size={15} className="text-[#D81B60]" />
+                Datas Exatas dos Encontros ({datasAulasEdit.length})
+              </label>
+
+              <div className="flex gap-2">
+                <input
+                  type="date"
+                  value={novaDataEdit}
+                  onChange={(e) => setNovaDataEdit(e.target.value)}
+                  className="flex-1 rounded-xl border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={adicionarDataAulaEdit}
+                  className="inline-flex items-center gap-1 rounded-xl bg-[#4A041C] px-4 py-2 text-xs font-bold uppercase text-white hover:bg-[#D81B60]"
+                >
+                  <Plus size={14} /> Adicionar Data
+                </button>
+              </div>
+
+              {datasAulasEdit.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {datasAulasEdit.map((dt, idx) => (
+                    <span
+                      key={dt}
+                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white border border-[#D81B60]/40 text-xs font-bold text-[#4A041C]"
+                    >
+                      <span>Aula {idx + 1}: {dt.split('-').reverse().join('/')}</span>
+                      <button
+                        type="button"
+                        onClick={() => removerDataAulaEdit(dt)}
+                        className="text-zinc-400 hover:text-red-600"
+                        title="Remover data"
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-xs text-zinc-500">
+                  Nenhuma data específica cadastrada. Adicione os dias das aulas acima para aparecerem na lista de chamada do professor e no portal do aluno.
+                </p>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
                 Ementa do Curso (Objetivos, Conteúdo Técnico, Pré-requisitos)
@@ -985,7 +1048,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
               disabled={salvandoEmenta}
               className="flex items-center gap-2 rounded-xl bg-[#4A041C] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#2D0210]"
             >
-              <Save size={15} /> {salvandoEmenta ? 'Salvando...' : 'Salvar Ementa & Professor'}
+              <Save size={15} /> {salvandoEmenta ? 'Salvando...' : 'Salvar Ementa, Datas & Professor'}
             </button>
           </form>
         </div>
