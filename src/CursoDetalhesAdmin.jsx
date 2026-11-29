@@ -76,6 +76,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
   useEffect(() => {
     carregarDadosTurma();
     setDatasAulasEdit(Array.isArray(curso.datasAulas) ? [...curso.datasAulas].sort() : []);
+    setProfId(curso.profId || '');
   }, [curso.id]);
 
   useEffect(() => {
@@ -417,7 +418,10 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
 
     const hoje = new Date().toISOString().split('T')[0];
     const papeis = Array.isArray(pessoa.roles) ? pessoa.roles : [pessoa.role];
-    const papelNaTurma = papeis.includes('bolsista') ? 'bolsista' : 'aluno';
+    const papelNaTurma =
+      papeis.includes('bolsista') || statusFinAdd === 'bolsista_isento'
+        ? 'bolsista'
+        : 'aluno';
 
     try {
       await addDoc(collection(db, 'matriculas'), {
@@ -453,6 +457,19 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
       recarregarGeral();
     } catch (err) {
       alert('Erro ao adicionar: ' + err.message);
+    }
+  };
+
+  // Permite alternar entre Aluno e Bolsista Escalado diretamente na lista da turma
+  const handleAlternarCategoriaMatricula = async (item) => {
+    const novaCategoria = item.roleParticipante === 'bolsista' ? 'aluno' : 'bolsista';
+    try {
+      await updateDoc(doc(db, 'matriculas', item.id), {
+        roleParticipante: novaCategoria,
+      });
+      await carregarDadosTurma();
+    } catch (err) {
+      alert('Erro ao atualizar categoria: ' + err.message);
     }
   };
 
@@ -493,11 +510,12 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
       await updateDoc(doc(db, 'cursos', curso.id), {
         ementa,
         profId,
+        professoresIds: profId ? [profId] : [],
         professoresNomes: profObj ? profObj.nome : 'Equipe No Compasso',
         diaVencimento: Number(diaVencimentoCurso) || 5,
         datasAulas: datasOrdenadas,
       });
-      alert('Configurações, calendário de aulas e ementa atualizados com sucesso!');
+      alert('Configurações, calendário de aulas e professor escalado atualizados com sucesso!');
       recarregarGeral();
     } catch (err) {
       alert('Erro ao salvar: ' + err.message);
@@ -838,7 +856,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
                   onChange={(e) => setStatusFinAdd(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 >
-                  <option value="bolsista_isento">Bolsista / Isento (R$ 0,00)</option>
+                  <option value="bolsista_isento">Bolsista Escalado / Isento (R$ 0,00)</option>
                   <option value="pago_balcao">Pago Integralmente (R$ {curso.valor})</option>
                   <option value="pendente">A Pagar / Pendente (R$ {curso.valor})</option>
                 </select>
@@ -868,7 +886,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
                   <thead>
                     <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
                       <th className="py-2.5 px-2">Participante</th>
-                      <th className="py-2.5 px-2">Categoria</th>
+                      <th className="py-2.5 px-2">Categoria (Clique p/ alterar)</th>
                       <th className="py-2.5 px-2">Situação Financeira</th>
                       <th className="py-2.5 px-2 text-right">Ações</th>
                     </tr>
@@ -888,11 +906,18 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
                           )}
                         </td>
                         <td className="py-3 px-2">
-                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                            item.roleParticipante === 'bolsista' ? 'bg-cyan-100 text-cyan-800' : 'bg-zinc-100 text-zinc-700'
-                          }`}>
-                            {item.roleParticipante || 'aluno'}
-                          </span>
+                          <button
+                            type="button"
+                            onClick={() => handleAlternarCategoriaMatricula(item)}
+                            title="Clique para alternar entre Aluno e Bolsista Escalado"
+                            className={`px-2.5 py-0.5 rounded text-[10px] font-bold uppercase transition ${
+                              item.roleParticipante === 'bolsista'
+                                ? 'bg-cyan-100 text-cyan-800 hover:bg-cyan-200'
+                                : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {item.roleParticipante === 'bolsista' ? 'Bolsista Escalado' : 'aluno'}
+                          </button>
                         </td>
                         <td className="py-3 px-2">
                           {item.roleParticipante === 'bolsista' && item.totalPago === 0 && item.totalAPagar === 0 ? (
@@ -959,7 +984,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
                   onChange={(e) => setProfId(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 >
-                  <option value="">Equipe No Compasso</option>
+                  <option value="">Equipe No Compasso (Sem professor específico)</option>
                   {profs.map((p) => (
                     <option key={p.id} value={p.id}>{p.nome}</option>
                   ))}
@@ -981,7 +1006,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
               </div>
             </div>
 
-            {/* EDITOR DE DATAS EXATAS DAS AULAS (PARA CHAMADA DE PRESENÇA) */}
             <div className="p-4 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-3">
               <label className="block text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
                 <Calendar size={15} className="text-[#D81B60]" />
