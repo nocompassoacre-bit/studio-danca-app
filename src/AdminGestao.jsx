@@ -5,7 +5,7 @@ import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/
 import {
   UserPlus, Trash2, BookOpen, Calendar, Sparkles, Link2, Check,
   FolderOpen, Edit3, X, ShieldAlert, Search, Image as ImageIcon, Award, Lock,
-  Clock, TrendingUp, CheckSquare, Star, Save, Eye, EyeOff, KeyRound, Mail, MapPin, Users
+  Clock, TrendingUp, CheckSquare, Star, Save, Eye, EyeOff, KeyRound, Mail, MapPin, Users, Plus
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -47,6 +47,43 @@ const PAPEIS_DISPONIVEIS = [
   { id: 'admin', label: 'Admin / Coord.', cor: 'bg-amber-100 text-amber-800 border-amber-300' },
 ];
 
+const DIAS_SEMANA_INDICES = [
+  { idx: 0, chaves: ['dom', 'domingo'] },
+  { idx: 1, chaves: ['seg', 'segunda'] },
+  { idx: 2, chaves: ['ter', 'terca', 'terça'] },
+  { idx: 3, chaves: ['qua', 'quarta'] },
+  { idx: 4, chaves: ['qui', 'quinta'] },
+  { idx: 5, chaves: ['sex', 'sexta'] },
+  { idx: 6, chaves: ['sab', 'sáb', 'sabado', 'sábado'] },
+];
+
+function gerarProximasDatasPorTexto(textoDias, qtdEncontros = 4) {
+  const norm = (textoDias || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const diasAlvo = DIAS_SEMANA_INDICES.filter((d) =>
+    d.chaves.some((c) => norm.includes(c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))
+  ).map((d) => d.idx);
+
+  if (diasAlvo.length === 0) return [];
+
+  const datas = [];
+  const cursor = new Date();
+  cursor.setHours(12, 0, 0, 0);
+
+  let seguranca = 0;
+  while (datas.length < qtdEncontros && seguranca < 120) {
+    if (diasAlvo.includes(cursor.getDay())) {
+      datas.push(cursor.toISOString().split('T')[0]);
+    }
+    cursor.setDate(cursor.getDate() + 1);
+    seguranca++;
+  }
+  return datas;
+}
+
 function calcularIdade(dataNasc) {
   if (!dataNasc) return null;
   const hoje = new Date();
@@ -61,6 +98,21 @@ function calcularIdade(dataNasc) {
 
 function limparCpf(valor) {
   return (valor || '').replace(/\D/g, '');
+}
+
+function formatarCpf(v) {
+  const nums = limparCpf(v).slice(0, 11);
+  return nums
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d)/, '$1.$2')
+    .replace(/(\d{3})(\d{1,2})$/, '$1-$2');
+}
+
+function formatarWhatsapp(v) {
+  const nums = (v || '').replace(/\D/g, '').slice(0, 11);
+  if (nums.length <= 2) return nums;
+  if (nums.length <= 7) return `(${nums.slice(0, 2)}) ${nums.slice(2)}`;
+  return `(${nums.slice(0, 2)}) ${nums.slice(2, 7)}-${nums.slice(7)}`;
 }
 
 function calcularVigenciaBolsa(dataInicio, vigenciaMeses, dataFimExplicita) {
@@ -124,7 +176,7 @@ function processarImagemCard(file, callback) {
       canvas.height = img.height * scale;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
       callback(dataUrl);
     };
     img.src = event.target.result;
@@ -202,14 +254,18 @@ export default function AdminGestao({
   const [tipoCurso, setTipoCurso] = useState('fixo');
   const [estilo, setEstilo] = useState('Forró');
   const [valorCurso, setValorCurso] = useState('');
+  const [valorCasalCurso, setValorCasalCurso] = useState('');
   const [dataInfo, setDataInfo] = useState('');
   const [horaInicio, setHoraInicio] = useState('19:30');
   const [horarioFim, setHorarioFim] = useState('21:00');
   const [duracaoAula, setDuracaoAula] = useState('1h30');
   const [duracaoTotal, setDuracaoTotal] = useState('Mensal');
+  const [datasAulas, setDatasAulas] = useState([]);
+  const [novaDataAula, setNovaDataAula] = useState('');
   const [profIdSelecionado, setProfIdSelecionado] = useState('');
   const [ementaInicial, setEmentaInicial] = useState('');
   const [cardCursoUrl, setCardCursoUrl] = useState('');
+  const [cardPosicao, setCardPosicao] = useState('contain'); // 'contain' | 'top' | 'center' | 'bottom'
 
   // Estados para Cadastro de Eventos, Bilheteria Multi-Dias e Escala de Bolsistas
   const [tituloEvento, setTituloEvento] = useState('');
@@ -323,9 +379,9 @@ export default function AdminGestao({
     setEmail(u.email || '');
     setSenha('');
     setNovaSenhaAdmin('');
-    setTelefone(u.telefoneRaw || u.telefone || '');
+    setTelefone(formatarWhatsapp(u.telefoneRaw || u.telefone || ''));
     setDataNascimento(u.dataNascimento || '');
-    setCpf(u.cpf || '');
+    setCpf(formatarCpf(u.cpf || ''));
     setEndereco(u.endereco || '');
     setContatoEmergencia(u.contatoEmergencia || '');
     setDataEntradaBolsa(u.dataEntradaBolsa || new Date().toISOString().split('T')[0]);
@@ -333,7 +389,7 @@ export default function AdminGestao({
     setDataFimBolsaCustom(u.dataFimBolsa || '');
     setTipoResponsavel(u.tipoResponsavel || 'Mãe');
     setNomeResponsavel(u.nomeResponsavel || '');
-    setTelefoneSecundarioAluno(u.telefoneSecundarioAluno || '');
+    setTelefoneSecundarioAluno(formatarWhatsapp(u.telefoneSecundarioAluno || ''));
     setEmailSecundarioAluno(u.emailSecundarioAluno || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -394,8 +450,9 @@ export default function AdminGestao({
   };
 
   const handleCpfChange = (valorDigitado) => {
-    setCpf(valorDigitado);
-    const limpo = limparCpf(valorDigitado);
+    const formatado = formatarCpf(valorDigitado);
+    setCpf(formatado);
+    const limpo = limparCpf(formatado);
     if (limpo.length === 11 && !usuarioEditandoId) {
       const existente = usuarios.find((u) => limparCpf(u.cpf) === limpo);
       if (existente) {
@@ -514,10 +571,36 @@ export default function AdminGestao({
     setTimeout(() => setCopiadoId(null), 2500);
   };
 
+  const adicionarDataAulaManual = () => {
+    if (!novaDataAula) return;
+    if (!datasAulas.includes(novaDataAula)) {
+      setDatasAulas((prev) => [...prev, novaDataAula].sort());
+    }
+    setNovaDataAula('');
+  };
+
+  const removerDataAula = (dt) => {
+    setDatasAulas((prev) => prev.filter((item) => item !== dt));
+  };
+
+  const handleGerarDatasAutomaticas = () => {
+    const matchNum = (duracaoTotal || '').match(/(\d+)/);
+    const qtd = matchNum ? Math.min(24, Math.max(1, Number(matchNum[1]))) : 4;
+    const geradas = gerarProximasDatasPorTexto(dataInfo, qtd);
+    if (geradas.length === 0) {
+      alert('Preencha primeiro o campo "Data / Dias da Semana" (ex: Sábado ou Ter e Qui).');
+      return;
+    }
+    const combinadas = Array.from(new Set([...datasAulas, ...geradas])).sort();
+    setDatasAulas(combinadas);
+  };
+
   const handleCriarCurso = async (e) => {
     e.preventDefault();
     const profObj = profs.find((p) => p.id === profIdSelecionado);
     const modObj = MODALIDADES_CURSO.find((m) => m.id === tipoCurso);
+    const datasOrdenadas = [...datasAulas].sort();
+
     try {
       await addDoc(collection(db, 'cursos'), {
         frente,
@@ -526,7 +609,9 @@ export default function AdminGestao({
         tipoLabel: modObj ? modObj.label : 'Turma',
         estilo,
         valor: Number(valorCurso),
+        valorCasal: valorCasalCurso !== '' ? Number(valorCasalCurso) : 0,
         dataInfo,
+        datasAulas: datasOrdenadas,
         horaInicio,
         horarioFim,
         duracaoAula,
@@ -535,15 +620,20 @@ export default function AdminGestao({
         professoresNomes: profObj ? profObj.nome : 'Equipe No Compasso',
         ementa: ementaInicial,
         cardUrl: cardCursoUrl,
+        cardPosicao,
         inscricaoAberta: true,
         ativo: true,
         criadoEm: new Date().toISOString(),
       });
       setTituloCurso('');
       setValorCurso('');
+      setValorCasalCurso('');
       setDataInfo('');
+      setDatasAulas([]);
+      setNovaDataAula('');
       setEmentaInicial('');
       setCardCursoUrl('');
+      setCardPosicao('contain');
       alert('Curso lançado com sucesso!');
       recarregar();
     } catch (err) {
@@ -830,6 +920,8 @@ export default function AdminGestao({
               <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">CPF (Busca automática)</label>
               <input
                 type="text"
+                inputMode="numeric"
+                maxLength={14}
                 name="cadastro_cpf_novo"
                 autoComplete="off"
                 value={cpf}
@@ -910,10 +1002,12 @@ export default function AdminGestao({
                     WhatsApp do Responsável (Principal)
                   </label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={15}
                     required
                     value={telefone}
-                    onChange={(e) => setTelefone(e.target.value)}
+                    onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
                     placeholder="(68) 99999-9999"
                     className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                   />
@@ -943,9 +1037,11 @@ export default function AdminGestao({
                       WhatsApp do Aluno (Opcional)
                     </label>
                     <input
-                      type="text"
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={15}
                       value={telefoneSecundarioAluno}
-                      onChange={(e) => setTelefoneSecundarioAluno(e.target.value)}
+                      onChange={(e) => setTelefoneSecundarioAluno(formatarWhatsapp(e.target.value))}
                       placeholder="Será salvo (Aluno)"
                       className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                     />
@@ -971,12 +1067,14 @@ export default function AdminGestao({
                 <div>
                   <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">WhatsApp</label>
                   <input
-                    type="text"
+                    type="tel"
+                    inputMode="numeric"
+                    maxLength={15}
                     name="cadastro_whats_novo"
                     autoComplete="off"
                     required
                     value={telefone}
-                    onChange={(e) => setTelefone(e.target.value)}
+                    onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
                     placeholder="(68) 99999-9999"
                     className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
                   />
@@ -1256,9 +1354,6 @@ export default function AdminGestao({
       </div>
     );
   }
-
-  // =========================================================================
-  // ABA NOVA: BOLSISTAS, VIGÊNCIA, PRESENÇAS, INSIGHTS & PARECERES (ADMIN)
 
   // =========================================================================
   // ABA NOVA: BOLSISTAS, VIGÊNCIA, PRESENÇAS, INSIGHTS & PARECERES (ADMIN)
@@ -1732,6 +1827,17 @@ export default function AdminGestao({
       filtroFrente === 'todas' ? true : (c.frente || 'Dança de Salão') === filtroFrente
     );
 
+    const estiloPreviewCard =
+      cardPosicao === 'contain'
+        ? 'w-full h-auto max-h-60 object-contain bg-zinc-950'
+        : `w-full h-44 object-cover ${
+            cardPosicao === 'top'
+              ? 'object-top'
+              : cardPosicao === 'bottom'
+              ? 'object-bottom'
+              : 'object-center'
+          }`;
+
     return (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm h-fit">
@@ -1807,40 +1913,82 @@ export default function AdminGestao({
               </label>
 
               {cardCursoUrl && (
-                <div className="relative mt-2 rounded-xl overflow-hidden border border-zinc-200">
-                  <img src={cardCursoUrl} alt="Prévia do Card" className="w-full h-36 object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => setCardCursoUrl('')}
-                    className="absolute top-2 right-2 bg-black/70 text-white p-1 rounded-full hover:bg-red-600"
-                    title="Remover imagem"
-                  >
-                    <X size={14} />
-                  </button>
+                <div className="mt-2 space-y-2">
+                  <div className="relative rounded-xl overflow-hidden border border-zinc-300">
+                    <img src={cardCursoUrl} alt="Prévia do Card" className={estiloPreviewCard} />
+                    <button
+                      type="button"
+                      onClick={() => setCardCursoUrl('')}
+                      className="absolute top-2 right-2 bg-black/75 text-white p-1 rounded-full hover:bg-red-600"
+                      title="Remover imagem"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+
+                  {/* CONTROLE DE ENQUADRAMENTO DO CARD */}
+                  <div className="p-2 rounded-xl bg-zinc-50 border border-zinc-200">
+                    <span className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                      Enquadramento do Card na Página:
+                    </span>
+                    <div className="grid grid-cols-4 gap-1">
+                      {[
+                        { id: 'contain', label: 'Inteiro' },
+                        { id: 'top', label: 'Topo' },
+                        { id: 'center', label: 'Centro' },
+                        { id: 'bottom', label: 'Base' },
+                      ].map((pos) => (
+                        <button
+                          key={pos.id}
+                          type="button"
+                          onClick={() => setCardPosicao(pos.id)}
+                          className={`py-1 rounded-lg text-[10px] font-bold uppercase border transition ${
+                            cardPosicao === pos.id
+                              ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                              : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-100'
+                          }`}
+                        >
+                          {pos.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
 
+            <div>
+              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Estilo / Nível</label>
+              <input
+                type="text"
+                required
+                value={estilo}
+                onChange={(e) => setEstilo(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+              />
+            </div>
+
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Estilo / Nível</label>
-                <input
-                  type="text"
-                  required
-                  value={estilo}
-                  onChange={(e) => setEstilo(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor (R$)</label>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Indiv. (R$)</label>
                 <input
                   type="number"
                   step="0.01"
                   required
-                  placeholder="120.00"
+                  placeholder="110.00"
                   value={valorCurso}
                   onChange={(e) => setValorCurso(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Casal (Opcional)</label>
+                <input
+                  type="number"
+                  step="0.01"
+                  placeholder="200.00"
+                  value={valorCasalCurso}
+                  onChange={(e) => setValorCasalCurso(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 />
               </div>
@@ -1865,7 +2013,7 @@ export default function AdminGestao({
               <input
                 type="text"
                 required
-                placeholder="Ex: Ter e Qui"
+                placeholder="Ex: Sábado ou Ter e Qui"
                 value={dataInfo}
                 onChange={(e) => setDataInfo(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
@@ -1914,6 +2062,64 @@ export default function AdminGestao({
                   className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
                 />
               </div>
+            </div>
+
+            {/* SELETOR FÁCIL DE DATAS DOS ENCONTROS (PARA CHAMADA DE PRESENÇA) */}
+            <div className="p-3.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                  <Calendar size={14} className="text-[#D81B60]" />
+                  Datas Exatas das Aulas ({datasAulas.length})
+                </label>
+                <button
+                  type="button"
+                  onClick={handleGerarDatasAutomaticas}
+                  className="text-[10px] font-bold uppercase text-[#D81B60] hover:underline"
+                >
+                  Auto-preencher dias
+                </button>
+              </div>
+
+              <div className="flex gap-1.5">
+                <input
+                  type="date"
+                  value={novaDataAula}
+                  onChange={(e) => setNovaDataAula(e.target.value)}
+                  className="flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={adicionarDataAulaManual}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-3 py-2 text-xs font-bold text-white hover:bg-[#D81B60]"
+                >
+                  <Plus size={14} /> Marcar
+                </button>
+              </div>
+
+              {datasAulas.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {datasAulas.map((dt) => (
+                    <span
+                      key={dt}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#D81B60]/40 text-[11px] font-bold text-[#4A041C]"
+                    >
+                      {dt.split('-').reverse().join('/')}
+                      <button
+                        type="button"
+                        onClick={() => removerDataAula(dt)}
+                        className="text-zinc-400 hover:text-red-600"
+                        title="Remover data"
+                      >
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-zinc-500">
+                  Selecione no calendário acima todos os dias em que haverá aula para liberar a chamada nos dias corretos.
+                </p>
+              )}
             </div>
 
             <div>
@@ -1983,6 +2189,11 @@ export default function AdminGestao({
                     <p className="text-xs text-zinc-600 mt-1">
                       {c.estilo} • Prof: <strong>{c.professoresNomes}</strong> • {c.dataInfo} ({c.horaInicio || '19:00'} às {c.horarioFim || '21:00'}) • <strong>R$ {c.valor}</strong>
                     </p>
+                    {Array.isArray(c.datasAulas) && c.datasAulas.length > 0 && (
+                      <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
+                        📅 Encontros: {c.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')}
+                      </p>
+                    )}
                   </div>
                 </div>
 
