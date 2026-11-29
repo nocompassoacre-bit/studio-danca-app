@@ -5,7 +5,7 @@ import {
 import {
   BookOpen, Users, CheckSquare, FileText, MessageSquare,
   Calendar, Clock, Plus, Save, CheckCircle2, XCircle, Send, LogOut, ArrowLeft,
-  BarChart3, UserCheck, Edit3, Award, Star, ShieldAlert, Lock
+  BarChart3, UserCheck, Edit3, Award, Star, ShieldAlert, Lock, AlertCircle
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -41,14 +41,17 @@ export default function PainelProfessor() {
   const [respostaTexto, setRespostaTexto] = useState({});
 
   // =========================================================================
-  // ESTADOS DA ABA EXCLUSIVA DE BOLSISTAS (AUTORIZADA PELA COORDENAÇÃO)
+  // ESTADOS DA ABA EXCLUSIVA DE BOLSISTAS (SOMENTE ESCALADOS NOS CURSOS DO PROF)
   // =========================================================================
   const [bolsistasLista, setBolsistasLista] = useState([]);
+  const [mapaBolsistasPorCurso, setMapaBolsistasPorCurso] = useState({}); // { [cursoId]: Set(alunoId) }
+  const [cursoBolsistaFiltroId, setCursoBolsistaFiltroId] = useState('todos');
   const [bolsistaSelecionadoId, setBolsistaSelecionadoId] = useState('');
   const [avaliacoesBolsistas, setAvaliacoesBolsistas] = useState([]);
   const [atividadesBolsistas, setAtividadesBolsistas] = useState([]);
 
   // Formulário de lançamento de presença/atividade do bolsista
+  const [cursoAtivBolsistaId, setCursoAtivBolsistaId] = useState('');
   const [dataAtivBolsista, setDataAtivBolsista] = useState(new Date().toISOString().split('T')[0]);
   const [tipoAtivBolsista, setTipoAtivBolsista] = useState('Apoio em Turma');
   const [descricaoAtivBolsista, setDescricaoAtivBolsista] = useState('');
@@ -76,8 +79,11 @@ export default function PainelProfessor() {
       ]);
 
       const todosCursos = cursosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      // Filtra ESTRITAMENTE os cursos em que este professor está escalado
       const minhasTurmas = todosCursos.filter(
-        (c) => c.profId === user.uid || !c.profId
+        (c) =>
+          c.profId === user.uid ||
+          (Array.isArray(c.professoresIds) && c.professoresIds.includes(user.uid))
       );
       const idsMinhasTurmas = new Set(minhasTurmas.map((t) => t.id));
 
@@ -93,8 +99,12 @@ export default function PainelProfessor() {
       setCursos(minhasTurmas);
       setMensagens(minhasMsgs);
 
+      if (minhasTurmas.length > 0 && !cursoAtivBolsistaId) {
+        setCursoAtivBolsistaId(minhasTurmas[0].id);
+      }
+
       if (temAutorizacaoBolsistas) {
-        await carregarModuloBolsistas();
+        await carregarModuloBolsistas(minhasTurmas);
       }
     } catch (err) {
       console.error('Erro ao carregar painel do professor:', err);
@@ -103,27 +113,67 @@ export default function PainelProfessor() {
     }
   };
 
-  const carregarModuloBolsistas = async () => {
+  const carregarModuloBolsistas = async (turmasDoProf = cursos) => {
     try {
-      const [usersSnap, avalSnap, ativSnap] = await Promise.all([
+      const idsTurmasProf = new Set(turmasDoProf.map((t) => t.id));
+
+      if (idsTurmasProf.size === 0) {
+        setBolsistasLista([]);
+        setMapaBolsistasPorCurso({});
+        setAvaliacoesBolsistas([]);
+        setAtividadesBolsistas([]);
+        return;
+      }
+
+      const [usersSnap, matSnap, avalSnap, ativSnap] = await Promise.all([
         getDocs(collection(db, 'users')),
+        getDocs(query(collection(db, 'matriculas'), where('status', '==', 'ativa'))),
         getDocs(collection(db, 'avaliacoes_bolsistas')),
         getDocs(collection(db, 'presencas_bolsistas')),
       ]);
 
-      const todosUsuarios = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const apenasBolsistas = todosUsuarios.filter((u) => {
-        const roles = Array.isArray(u.roles) ? u.roles : [u.role];
-        return roles.includes('bolsista');
+      // Identifica APENAS os bolsistas escalados nos cursos deste professor
+      const idsBolsistasEscalados = new Set();
+      const mapaPorCurso = {};
+
+      matSnap.docs.forEach((d) => {
+        const m = d.data();
+        if (idsTurmasProf.has(m.cursoId) && m.roleParticipante === 'bolsista') {
+          idsBolsistasEscalados.add(m.alunoId);
+          if (!mapaPorCurso[m.cursoId]) {
+            mapaPorCurso[m.cursoId] = new Set();
+          }
+          mapaPorCurso[m.cursoId].add(m.alunoId);
+        }
       });
 
-      setBolsistasLista(apenasBolsistas);
-      if (apenasBolsistas.length > 0 && !bolsistaSelecionadoId) {
-        setBolsistaSelecionadoId(apenasBolsistas[0].id);
+      setMapaBolsistasPorCurso(mapaPorCurso);
+
+      const todosUsuarios = usersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const apenasBolsistasEscalados = todosUsuarios.filter((u) =>
+        idsBolsistasEscalados.has(u.id)
+      );
+
+      setBolsistasLista(apenasBolsistasEscalados);
+      if (
+        apenasBolsistasEscalados.length > 0 &&
+        (!bolsistaSelecionadoId || !idsBolsistasEscalados.has(bolsistaSelecionadoId))
+      ) {
+        setBolsistaSelecionadoId(apenasBolsistasEscalados[0].id);
+      } else if (apenasBolsistasEscalados.length === 0) {
+        setBolsistaSelecionadoId('');
       }
 
-      setAvaliacoesBolsistas(avalSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
-      setAtividadesBolsistas(ativSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setAvaliacoesBolsistas(
+        avalSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((av) => idsBolsistasEscalados.has(av.bolsistaId))
+      );
+      setAtividadesBolsistas(
+        ativSnap.docs
+          .map((d) => ({ id: d.id, ...d.data() }))
+          .filter((at) => idsBolsistasEscalados.has(at.bolsistaId))
+      );
     } catch (err) {
       console.error('Erro ao carregar dados dos bolsistas:', err);
     }
@@ -134,6 +184,26 @@ export default function PainelProfessor() {
       carregarDadosIniciais();
     }
   }, [user?.uid, temAutorizacaoBolsistas]);
+
+  // Filtra bolsistas conforme o curso selecionado na aba de Bolsistas
+  const bolsistasFiltradosPorCurso = bolsistasLista.filter((b) => {
+    if (cursoBolsistaFiltroId === 'todos') return true;
+    return mapaBolsistasPorCurso[cursoBolsistaFiltroId]?.has(b.id);
+  });
+
+  // Mantém o bolsista selecionado válido ao trocar o filtro de curso
+  useEffect(() => {
+    if (bolsistasFiltradosPorCurso.length === 0) {
+      setBolsistaSelecionadoId('');
+      return;
+    }
+    const existeNaLista = bolsistasFiltradosPorCurso.some(
+      (b) => b.id === bolsistaSelecionadoId
+    );
+    if (!existeNaLista) {
+      setBolsistaSelecionadoId(bolsistasFiltradosPorCurso[0].id);
+    }
+  }, [cursoBolsistaFiltroId, bolsistasLista]);
 
   const carregarHistoricoPresencas = async (cursoId) => {
     const presSnap = await getDocs(
@@ -155,7 +225,6 @@ export default function PainelProfessor() {
       ? [...curso.datasAulas].sort()
       : [];
 
-    // Escolhe hoje se estiver na lista, ou a próxima data agendada, ou a última do cronograma
     let dataInicial = hojeIso;
     if (datasProgramadas.length > 0) {
       if (datasProgramadas.includes(hojeIso)) {
@@ -313,17 +382,23 @@ export default function PainelProfessor() {
   };
 
   // =========================================================================
-  // HANDLERS DA AVALIAÇÃO E PRESENÇA DE BOLSISTAS
+  // HANDLERS DA AVALIAÇÃO E PRESENÇA DE BOLSISTAS ESCALADOS
   // =========================================================================
   const handleRegistrarAtividadeBolsista = async (e) => {
     e.preventDefault();
-    const bolsistaObj = bolsistasLista.find((b) => b.id === bolsistaSelecionadoId);
+    const bolsistaObj = bolsistasFiltradosPorCurso.find((b) => b.id === bolsistaSelecionadoId);
     if (!bolsistaObj) return;
+
+    const cursoVinculadoId =
+      cursoBolsistaFiltroId !== 'todos' ? cursoBolsistaFiltroId : cursoAtivBolsistaId;
+    const cursoObj = cursos.find((c) => c.id === cursoVinculadoId);
 
     try {
       await addDoc(collection(db, 'presencas_bolsistas'), {
         bolsistaId: bolsistaObj.id,
         bolsistaNome: bolsistaObj.nome,
+        cursoId: cursoObj?.id || '',
+        cursoTitulo: cursoObj?.titulo || '',
         data: dataAtivBolsista,
         tipoAtividade: tipoAtivBolsista,
         descricao: descricaoAtivBolsista,
@@ -333,7 +408,7 @@ export default function PainelProfessor() {
         criadoEm: new Date().toISOString(),
       });
       setDescricaoAtivBolsista('');
-      await carregarModuloBolsistas();
+      await carregarModuloBolsistas(cursos);
       alert('Presença/atividade do bolsista registrada com sucesso!');
     } catch (err) {
       alert('Erro ao registrar presença do bolsista: ' + err.message);
@@ -342,8 +417,12 @@ export default function PainelProfessor() {
 
   const handleSalvarAvaliacaoBolsista = async (e) => {
     e.preventDefault();
-    const bolsistaObj = bolsistasLista.find((b) => b.id === bolsistaSelecionadoId);
+    const bolsistaObj = bolsistasFiltradosPorCurso.find((b) => b.id === bolsistaSelecionadoId);
     if (!bolsistaObj) return;
+
+    const cursoVinculadoId =
+      cursoBolsistaFiltroId !== 'todos' ? cursoBolsistaFiltroId : cursoAtivBolsistaId;
+    const cursoObj = cursos.find((c) => c.id === cursoVinculadoId);
 
     setSalvandoAvaliacao(true);
     const mediaGeral = Number(
@@ -354,6 +433,8 @@ export default function PainelProfessor() {
       await addDoc(collection(db, 'avaliacoes_bolsistas'), {
         bolsistaId: bolsistaObj.id,
         bolsistaNome: bolsistaObj.nome,
+        cursoId: cursoObj?.id || '',
+        cursoTitulo: cursoObj?.titulo || '',
         assiduidade: Number(notaAssiduidade),
         participacao: Number(notaParticipacao),
         pontualidade: Number(notaPontualidade),
@@ -366,7 +447,7 @@ export default function PainelProfessor() {
         dataAvaliacao: new Date().toISOString(),
       });
       setAnotacaoAdmin('');
-      await carregarModuloBolsistas();
+      await carregarModuloBolsistas(cursos);
       alert('Avaliação de desempenho registrada! A anotação foi gravada com sua assinatura para a Coordenação.');
     } catch (err) {
       alert('Erro ao salvar avaliação: ' + err.message);
@@ -411,7 +492,8 @@ export default function PainelProfessor() {
   const alunoSelecionadoDetalhes =
     resumoPorAluno.find((a) => a.alunoId === alunoFiltroId) || resumoPorAluno[0] || null;
 
-  const bolsistaAtivo = bolsistasLista.find((b) => b.id === bolsistaSelecionadoId) || null;
+  const bolsistaAtivo =
+    bolsistasFiltradosPorCurso.find((b) => b.id === bolsistaSelecionadoId) || null;
   const atividadesDoBolsista = atividadesBolsistas
     .filter((a) => a.bolsistaId === bolsistaSelecionadoId)
     .sort((a, b) => b.data.localeCompare(a.data));
@@ -477,7 +559,7 @@ export default function PainelProfessor() {
                   : 'bg-white text-zinc-700 border border-zinc-200 hover:bg-zinc-100'
               }`}
             >
-              <BookOpen size={16} /> Minhas Turmas & Diário
+              <BookOpen size={16} /> Minhas Turmas & Diário ({cursos.length})
             </button>
 
             {temAutorizacaoBolsistas && (
@@ -489,54 +571,81 @@ export default function PainelProfessor() {
                     : 'bg-white text-[#4A041C] border border-[#D81B60]/40 hover:bg-pink-50'
                 }`}
               >
-                <Award size={16} /> Avaliação & Frequência de Bolsistas
+                <Award size={16} /> Avaliação & Frequência de Bolsistas ({bolsistasLista.length})
               </button>
             )}
           </div>
         )}
 
         {/* ===================================================================== */}
-        {/* ABA EXCLUSIVA: GESTÃO E AVALIAÇÃO DE BOLSISTAS (PERFIL AUTORIZADO)    */}
+        {/* ABA EXCLUSIVA: GESTÃO E AVALIAÇÃO DE BOLSISTAS ESCALADOS NOS CURSOS   */}
         {/* ===================================================================== */}
         {abaPrincipal === 'bolsistas' && temAutorizacaoBolsistas && !cursoSelecionado && (
           <div className="space-y-6">
             <div className="bg-gradient-to-r from-[#2D0210] via-[#4A041C] to-[#880E4F] rounded-2xl p-6 text-white shadow-md">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15 text-[#E5C17B] text-[10px] font-bold uppercase tracking-wider mb-2">
-                <ShieldAlert size={12} /> Acesso Autorizado pela Coordenação
+                <ShieldAlert size={12} /> Bolsistas Escalados nas Suas Turmas
               </div>
               <h2 className="text-2xl sm:text-3xl font-bold uppercase font-condensed">
                 Acompanhamento & Avaliação de Bolsistas
               </h2>
               <p className="text-xs sm:text-sm text-pink-100 mt-1">
-                Lance presenças nas atividades do estúdio, avalie desempenho e registre pareceres técnicos assinados (visíveis apenas para a Coordenação Geral).
+                Exibindo exclusivamente os bolsistas vinculados às turmas em que você é professor(a) escalado(a).
               </p>
             </div>
 
-            {bolsistasLista.length === 0 ? (
+            {cursos.length === 0 ? (
               <div className="bg-white p-8 rounded-2xl border border-zinc-200 text-center text-sm text-zinc-500">
-                Nenhum usuário com perfil de Bolsista cadastrado no sistema ainda.
+                Você ainda não está escalado em nenhuma turma para avaliar bolsistas.
+              </div>
+            ) : bolsistasLista.length === 0 ? (
+              <div className="bg-white p-8 rounded-2xl border border-zinc-200 text-center text-sm text-zinc-500">
+                Nenhum bolsista está escalado nas suas turmas no momento.
               </div>
             ) : (
               <>
                 <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
-                  <div className="lg:col-span-5">
+                  <div className="lg:col-span-3">
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
-                      Selecione o(a) Bolsista
+                      Filtrar por Minha Turma
                     </label>
                     <select
-                      value={bolsistaSelecionadoId}
-                      onChange={(e) => setBolsistaSelecionadoId(e.target.value)}
-                      className="w-full rounded-xl border border-zinc-300 p-3 text-sm font-bold text-[#4A041C]"
+                      value={cursoBolsistaFiltroId}
+                      onChange={(e) => setCursoBolsistaFiltroId(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-3 text-sm font-semibold text-zinc-800"
                     >
-                      {bolsistasLista.map((b) => (
-                        <option key={b.id} value={b.id}>
-                          {b.nome}
+                      <option value="todos">Todas as minhas turmas ({cursos.length})</option>
+                      {cursos.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.titulo}
                         </option>
                       ))}
                     </select>
                   </div>
 
-                  <div className="lg:col-span-7 grid grid-cols-3 gap-3">
+                  <div className="lg:col-span-3">
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
+                      Bolsista Escalado(a)
+                    </label>
+                    <select
+                      value={bolsistaSelecionadoId}
+                      onChange={(e) => setBolsistaSelecionadoId(e.target.value)}
+                      disabled={bolsistasFiltradosPorCurso.length === 0}
+                      className="w-full rounded-xl border border-zinc-300 p-3 text-sm font-bold text-[#4A041C]"
+                    >
+                      {bolsistasFiltradosPorCurso.length === 0 ? (
+                        <option value="">Nenhum bolsista nesta turma</option>
+                      ) : (
+                        bolsistasFiltradosPorCurso.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.nome}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+
+                  <div className="lg:col-span-6 grid grid-cols-3 gap-3">
                     <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
                       <span className="block text-[10px] font-bold uppercase text-zinc-500">Frequência Atividades</span>
                       <span className="text-2xl font-bold font-condensed text-emerald-700">
@@ -558,213 +667,246 @@ export default function PainelProfessor() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                  <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-4 h-fit">
-                    <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-                      <CheckSquare size={18} className="text-[#D81B60]" /> Lançar Presença em Atividade
-                    </h3>
+                {bolsistasFiltradosPorCurso.length === 0 ? (
+                  <div className="bg-white p-8 rounded-2xl border border-zinc-200 text-center text-sm text-zinc-500">
+                    Nenhum bolsista está escalado especificamente nesta turma. Selecione outra turma ou escolha "Todas as minhas turmas".
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-4 h-fit">
+                      <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+                        <CheckSquare size={18} className="text-[#D81B60]" /> Lançar Presença em Atividade
+                      </h3>
 
-                    <form onSubmit={handleRegistrarAtividadeBolsista} className="space-y-3">
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data</label>
-                          <input
-                            type="date"
-                            required
-                            value={dataAtivBolsista}
-                            onChange={(e) => setDataAtivBolsista(e.target.value)}
-                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-semibold"
-                          />
+                      <form onSubmit={handleRegistrarAtividadeBolsista} className="space-y-3">
+                        {cursoBolsistaFiltroId === 'todos' && (
+                          <div>
+                            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                              Turma Referência
+                            </label>
+                            <select
+                              value={cursoAtivBolsistaId}
+                              onChange={(e) => setCursoAtivBolsistaId(e.target.value)}
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-semibold"
+                            >
+                              {cursos
+                                .filter((c) => mapaBolsistasPorCurso[c.id]?.has(bolsistaSelecionadoId))
+                                .map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.titulo}
+                                  </option>
+                                ))}
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data</label>
+                            <input
+                              type="date"
+                              required
+                              value={dataAtivBolsista}
+                              onChange={(e) => setDataAtivBolsista(e.target.value)}
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-semibold"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Situação</label>
+                            <select
+                              value={statusAtivBolsista}
+                              onChange={(e) => setStatusAtivBolsista(e.target.value)}
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-bold"
+                            >
+                              <option value="presente">✅ Presente</option>
+                              <option value="falta">❌ Falta</option>
+                              <option value="justificada">⚠️ Falta Justificada</option>
+                            </select>
+                          </div>
                         </div>
+
                         <div>
-                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Situação</label>
+                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Tipo de Atividade</label>
                           <select
-                            value={statusAtivBolsista}
-                            onChange={(e) => setStatusAtivBolsista(e.target.value)}
-                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-bold"
+                            value={tipoAtivBolsista}
+                            onChange={(e) => setTipoAtivBolsista(e.target.value)}
+                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
                           >
-                            <option value="presente">✅ Presente</option>
-                            <option value="falta">❌ Falta</option>
-                            <option value="justificada">⚠️ Falta Justificada</option>
+                            <option value="Apoio em Turma">Apoio / Monitoria em Turma</option>
+                            <option value="Treino / Ensaio Técnico">Treino / Ensaio Técnico</option>
+                            <option value="Baile / Evento do Studio">Baile / Evento do Studio</option>
+                            <option value="Reunião Pedagógica">Reunião Pedagógica</option>
                           </select>
                         </div>
-                      </div>
 
-                      <div>
-                        <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Tipo de Atividade</label>
-                        <select
-                          value={tipoAtivBolsista}
-                          onChange={(e) => setTipoAtivBolsista(e.target.value)}
-                          className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                        <div>
+                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                            Observação da Atividade (Opcional)
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="Ex: Auxiliou na turma de Forró Iniciante..."
+                            value={descricaoAtivBolsista}
+                            onChange={(e) => setDescricaoAtivBolsista(e.target.value)}
+                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          className="w-full rounded-xl bg-[#4A041C] py-3 text-xs font-bold uppercase text-white hover:bg-[#D81B60] transition"
                         >
-                          <option value="Apoio em Turma">Apoio / Monitoria em Turma</option>
-                          <option value="Treino / Ensaio Técnico">Treino / Ensaio Técnico</option>
-                          <option value="Baile / Evento do Studio">Baile / Evento do Studio</option>
-                          <option value="Reunião Pedagógica">Reunião Pedagógica</option>
-                        </select>
-                      </div>
+                          Registrar Presença do Bolsista
+                        </button>
+                      </form>
 
-                      <div>
-                        <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                          Observação da Atividade (Opcional)
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ex: Auxiliou na turma de Forró Iniciante..."
-                          value={descricaoAtivBolsista}
-                          onChange={(e) => setDescricaoAtivBolsista(e.target.value)}
-                          className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        className="w-full rounded-xl bg-[#4A041C] py-3 text-xs font-bold uppercase text-white hover:bg-[#D81B60] transition"
-                      >
-                        Registrar Presença do Bolsista
-                      </button>
-                    </form>
-
-                    <div className="pt-4 border-t border-zinc-100 space-y-2">
-                      <span className="block text-xs font-bold uppercase text-zinc-500">
-                        Últimas Atividades ({atividadesDoBolsista.length})
-                      </span>
-                      {atividadesDoBolsista.length === 0 ? (
-                        <p className="text-xs text-zinc-400">Nenhuma atividade lançada ainda.</p>
-                      ) : (
-                        <div className="space-y-2 max-h-56 overflow-y-auto">
-                          {atividadesDoBolsista.map((at) => (
-                            <div key={at.id} className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
-                              <div className="flex items-center justify-between font-bold">
-                                <span className="text-[#4A041C]">
-                                  {at.data.split('-').reverse().join('/')} • {at.tipoAtividade}
-                                </span>
-                                <span
-                                  className={
-                                    at.status === 'presente'
-                                      ? 'text-emerald-700'
-                                      : at.status === 'falta'
-                                      ? 'text-red-600'
-                                      : 'text-amber-700'
-                                  }
-                                >
-                                  {at.status.toUpperCase()}
-                                </span>
-                              </div>
-                              {at.descricao && <p className="text-zinc-600 mt-1">{at.descricao}</p>}
-                              <span className="block text-[10px] text-zinc-400 mt-1">
-                                Lançado por: {at.lancadoPorNome}
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-5">
-                    <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-                      <Star size={18} className="text-[#D81B60]" /> Avaliar Desempenho de {bolsistaAtivo?.nome}
-                    </h3>
-
-                    <form onSubmit={handleSalvarAvaliacaoBolsista} className="space-y-4">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        {[
-                          { label: 'Assiduidade', val: notaAssiduidade, set: setNotaAssiduidade },
-                          { label: 'Participação & Proatividade', val: notaParticipacao, set: setNotaParticipacao },
-                          { label: 'Pontualidade', val: notaPontualidade, set: setNotaPontualidade },
-                          { label: 'Comprometimento & Postura', val: notaPostura, set: setNotaPostura },
-                        ].map((crit) => (
-                          <div key={crit.label} className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
-                            <div className="flex justify-between text-xs font-bold text-zinc-700 mb-2">
-                              <span>{crit.label}</span>
-                              <span className="text-[#D81B60]">{crit.val} / 5</span>
-                            </div>
-                            <div className="flex gap-1.5">
-                              {[1, 2, 3, 4, 5].map((num) => (
-                                <button
-                                  type="button"
-                                  key={num}
-                                  onClick={() => crit.set(num)}
-                                  className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition ${
-                                    crit.val >= num
-                                      ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                                      : 'bg-white text-zinc-500 border-zinc-300'
-                                  }`}
-                                >
-                                  {num}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-
-                      <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
-                        <label className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-900">
-                          <Lock size={14} className="text-amber-700" />
-                          Anotação / Parecer Técnico (Visível APENAS para a Coordenação Geral)
-                        </label>
-                        <p className="text-[11px] text-amber-800">
-                          Esta observação ficará registrada com o seu nome (<strong>{nomeProfessor}</strong>) e poderá ser lida exclusivamente pelos administradores do estúdio.
-                        </p>
-                        <textarea
-                          rows="3"
-                          required
-                          placeholder="Descreva a evolução, postura em aula, pontos fortes ou pontos de atenção do bolsista..."
-                          value={anotacaoAdmin}
-                          onChange={(e) => setAnotacaoAdmin(e.target.value)}
-                          className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm text-zinc-900"
-                        />
-                      </div>
-
-                      <button
-                        type="submit"
-                        disabled={salvandoAvaliacao}
-                        className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#4A041C] to-[#D81B60] py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm hover:brightness-110"
-                      >
-                        <Save size={16} />
-                        {salvandoAvaliacao ? 'Registrando Avaliação...' : 'Salvar Avaliação & Anotação Assinada'}
-                      </button>
-                    </form>
-
-                    <div className="pt-4 border-t border-zinc-100 space-y-3">
-                      <span className="block text-xs font-bold uppercase text-zinc-500">
-                        Histórico de Avaliações Registradas ({avaliacoesDoBolsista.length})
-                      </span>
-
-                      {avaliacoesDoBolsista.length === 0 ? (
-                        <p className="text-xs text-zinc-400">Nenhuma avaliação registrada para este bolsista ainda.</p>
-                      ) : (
-                        <div className="space-y-3 max-h-72 overflow-y-auto">
-                          {avaliacoesDoBolsista.map((av) => (
-                            <div key={av.id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <span className="font-bold text-[#4A041C]">
-                                  Avaliador: {av.avaliadorNome}
-                                </span>
-                                <span className="px-2.5 py-0.5 rounded-full bg-[#D81B60] text-white font-bold">
-                                  Média: {av.mediaGeral} / 5
-                                </span>
-                              </div>
-                              <div className="flex flex-wrap gap-2 text-[11px] text-zinc-600">
-                                <span>Assiduidade: <strong>{av.assiduidade}</strong></span> •
-                                <span>Participação: <strong>{av.participacao}</strong></span> •
-                                <span>Pontualidade: <strong>{av.pontualidade}</strong></span> •
-                                <span>Postura: <strong>{av.postura}</strong></span>
-                              </div>
-                              {av.anotacaoRestritaAdmin && (
-                                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950">
-                                  <strong>Parecer restrito à Coordenação:</strong> {av.anotacaoRestritaAdmin}
+                      <div className="pt-4 border-t border-zinc-100 space-y-2">
+                        <span className="block text-xs font-bold uppercase text-zinc-500">
+                          Últimas Atividades ({atividadesDoBolsista.length})
+                        </span>
+                        {atividadesDoBolsista.length === 0 ? (
+                          <p className="text-xs text-zinc-400">Nenhuma atividade lançada ainda.</p>
+                        ) : (
+                          <div className="space-y-2 max-h-56 overflow-y-auto">
+                            {atividadesDoBolsista.map((at) => (
+                              <div key={at.id} className="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200 text-xs">
+                                <div className="flex items-center justify-between font-bold">
+                                  <span className="text-[#4A041C]">
+                                    {at.data.split('-').reverse().join('/')} • {at.tipoAtividade}
+                                  </span>
+                                  <span
+                                    className={
+                                      at.status === 'presente'
+                                        ? 'text-emerald-700'
+                                        : at.status === 'falta'
+                                        ? 'text-red-600'
+                                        : 'text-amber-700'
+                                    }
+                                  >
+                                    {at.status.toUpperCase()}
+                                  </span>
                                 </div>
-                              )}
+                                {at.cursoTitulo && (
+                                  <span className="block text-[11px] font-semibold text-[#D81B60] mt-0.5">
+                                    Turma: {at.cursoTitulo}
+                                  </span>
+                                )}
+                                {at.descricao && <p className="text-zinc-600 mt-1">{at.descricao}</p>}
+                                <span className="block text-[10px] text-zinc-400 mt-1">
+                                  Lançado por: {at.lancadoPorNome}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-zinc-200 shadow-xs space-y-5">
+                      <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+                        <Star size={18} className="text-[#D81B60]" /> Avaliar Desempenho de {bolsistaAtivo?.nome}
+                      </h3>
+
+                      <form onSubmit={handleSalvarAvaliacaoBolsista} className="space-y-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          {[
+                            { label: 'Assiduidade', val: notaAssiduidade, set: setNotaAssiduidade },
+                            { label: 'Participação & Proatividade', val: notaParticipacao, set: setNotaParticipacao },
+                            { label: 'Pontualidade', val: notaPontualidade, set: setNotaPontualidade },
+                            { label: 'Comprometimento & Postura', val: notaPostura, set: setNotaPostura },
+                          ].map((crit) => (
+                            <div key={crit.label} className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200">
+                              <div className="flex justify-between text-xs font-bold text-zinc-700 mb-2">
+                                <span>{crit.label}</span>
+                                <span className="text-[#D81B60]">{crit.val} / 5</span>
+                              </div>
+                              <div className="flex gap-1.5">
+                                {[1, 2, 3, 4, 5].map((num) => (
+                                  <button
+                                    type="button"
+                                    key={num}
+                                    onClick={() => crit.set(num)}
+                                    className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition ${
+                                      crit.val >= num
+                                        ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                                        : 'bg-white text-zinc-500 border-zinc-300'
+                                    }`}
+                                  >
+                                    {num}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           ))}
                         </div>
-                      )}
+
+                        <div className="p-4 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
+                          <label className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-900">
+                            <Lock size={14} className="text-amber-700" />
+                            Anotação / Parecer Técnico (Visível APENAS para a Coordenação Geral)
+                          </label>
+                          <p className="text-[11px] text-amber-800">
+                            Esta observação ficará registrada com o seu nome (<strong>{nomeProfessor}</strong>) e poderá ser lida exclusivamente pelos administradores do estúdio.
+                          </p>
+                          <textarea
+                            rows="3"
+                            required
+                            placeholder="Descreva a evolução, postura em aula, pontos fortes ou pontos de atenção do bolsista..."
+                            value={anotacaoAdmin}
+                            onChange={(e) => setAnotacaoAdmin(e.target.value)}
+                            className="w-full rounded-xl border border-amber-300 bg-white p-3 text-sm text-zinc-900"
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={salvandoAvaliacao}
+                          className="w-full flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#4A041C] to-[#D81B60] py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm hover:brightness-110"
+                        >
+                          <Save size={16} />
+                          {salvandoAvaliacao ? 'Registrando Avaliação...' : 'Salvar Avaliação & Anotação Assinada'}
+                        </button>
+                      </form>
+
+                      <div className="pt-4 border-t border-zinc-100 space-y-3">
+                        <span className="block text-xs font-bold uppercase text-zinc-500">
+                          Histórico de Avaliações Registradas ({avaliacoesDoBolsista.length})
+                        </span>
+
+                        {avaliacoesDoBolsista.length === 0 ? (
+                          <p className="text-xs text-zinc-400">Nenhuma avaliação registrada para este bolsista ainda.</p>
+                        ) : (
+                          <div className="space-y-3 max-h-72 overflow-y-auto">
+                            {avaliacoesDoBolsista.map((av) => (
+                              <div key={av.id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2">
+                                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                                  <span className="font-bold text-[#4A041C]">
+                                    Avaliador: {av.avaliadorNome}
+                                    {av.cursoTitulo ? ` • ${av.cursoTitulo}` : ''}
+                                  </span>
+                                  <span className="px-2.5 py-0.5 rounded-full bg-[#D81B60] text-white font-bold">
+                                    Média: {av.mediaGeral} / 5
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap gap-2 text-[11px] text-zinc-600">
+                                  <span>Assiduidade: <strong>{av.assiduidade}</strong></span> •
+                                  <span>Participação: <strong>{av.participacao}</strong></span> •
+                                  <span>Pontualidade: <strong>{av.pontualidade}</strong></span> •
+                                  <span>Postura: <strong>{av.postura}</strong></span>
+                                </div>
+                                {av.anotacaoRestritaAdmin && (
+                                  <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-950">
+                                    <strong>Parecer restrito à Coordenação:</strong> {av.anotacaoRestritaAdmin}
+                                  </div>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
               </>
             )}
           </div>
@@ -783,12 +925,22 @@ export default function PainelProfessor() {
                 Minhas Turmas & Diário de Classe
               </h2>
               <p className="text-xs sm:text-sm text-pink-100 mt-1">
-                Selecione uma turma abaixo para fazer a chamada, consultar o panorama de frequência ou registrar planos de aula.
+                Exibindo exclusivamente as turmas em que você está escalado(a) como professor(a).
               </p>
             </div>
 
             {carregando ? (
               <p className="text-sm text-zinc-500">Carregando suas turmas...</p>
+            ) : cursos.length === 0 ? (
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-8 text-center space-y-2">
+                <AlertCircle className="w-10 h-10 text-amber-600 mx-auto" />
+                <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                  Nenhuma turma vinculada ao seu perfil
+                </h3>
+                <p className="text-xs sm:text-sm text-zinc-600 max-w-lg mx-auto">
+                  Você ainda não está escalado como professor responsável em nenhum curso. Solicite à coordenação para vincular seu nome às suas turmas.
+                </p>
+              </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
                 {cursos.map((curso) => (
@@ -972,7 +1124,6 @@ export default function PainelProfessor() {
                   </div>
                 </div>
 
-                {/* BARRA DE ATALHO DAS DATAS OFICIAIS AGENDADAS PARA A TURMA */}
                 {datasProgramadasTurma.length > 0 && (
                   <div className="p-3.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
                     <div className="flex items-center justify-between">
@@ -1036,7 +1187,11 @@ export default function PainelProfessor() {
                           >
                             <div>
                               <span className="font-semibold text-sm text-zinc-900">{aluno.alunoNome}</span>
-                              <span className="ml-2 px-2 py-0.5 rounded bg-zinc-100 text-zinc-600 text-[10px] font-bold uppercase">
+                              <span className={`ml-2 px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                aluno.roleParticipante === 'bolsista'
+                                  ? 'bg-cyan-100 text-cyan-800'
+                                  : 'bg-zinc-100 text-zinc-600'
+                              }`}>
                                 {aluno.roleParticipante || 'aluno'}
                               </span>
                             </div>
