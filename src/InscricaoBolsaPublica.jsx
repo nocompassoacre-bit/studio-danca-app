@@ -567,6 +567,7 @@ export default function InscricaoBolsaPublica() {
     const assunto = `${
       isAtualizacao ? 'Inscrição Atualizada' : 'Comprovante de Inscrição'
     } (${dadosComprovante.protocolo}) — ${dadosComprovante.editalTitulo}`;
+
     const corpoTexto = `Olá, ${dadosComprovante.nome}!
 
 ${
@@ -585,13 +586,24 @@ Data e Horário: ${dadosComprovante.dataAvaliacaoPresencial}
 Local: Studio de Dança No Compasso (Estrada das Placas, 1909 — Rio Branco/AC).
 Lembrete: O não comparecimento elimina automaticamente o candidato do processo seletivo.
 
-Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão reservados e serão habilitados somente após a aprovação pela banca avaliadora.
-
-Atenciosamente,
-Direção — Studio de Dança No Compasso
-WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
+Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão reservados e serão habilitados somente após a aprovação pela banca avaliadora.`;
 
     try {
+      const resp = await fetch('/api/enviar-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: dadosComprovante.email,
+          subject: assunto,
+          badge: isAtualizacao ? 'Atualização de Cadastro' : 'Comprovante Oficial de Inscrição',
+          tituloDestaque: dadosComprovante.editalTitulo,
+          protocolo: dadosComprovante.protocolo,
+          text: corpoTexto,
+        }),
+      });
+
+      const retorno = await resp.json().catch(() => ({}));
+
       await addDoc(collection(db, 'comunicados_email'), {
         tipo: isAtualizacao ? 'atualizacao_bolsa' : 'comprovante_bolsa',
         destinatarioEmail: dadosComprovante.email,
@@ -599,21 +611,14 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         protocolo: dadosComprovante.protocolo,
         assunto,
         mensagem: corpoTexto,
-        statusEnvio: 'enviado',
+        statusEnvio: resp.ok ? 'enviado' : 'falha',
+        erroDetalhe: resp.ok ? '' : retorno.error || '',
         criadoEm: new Date().toISOString(),
       });
 
-      await fetch('/api/enviar-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to: dadosComprovante.email,
-          subject: assunto,
-          text: corpoTexto,
-        }),
-      }).catch(() => {});
-
-      setEmailComprovanteEnviado(true);
+      if (resp.ok) {
+        setEmailComprovanteEnviado(true);
+      }
     } catch (e) {
       console.warn('Aviso ao registrar e-mail de comprovante:', e);
     }
