@@ -4,7 +4,11 @@ import {
   doc,
   getDoc,
   addDoc,
+  updateDoc,
   collection,
+  getDocs,
+  query,
+  where,
 } from 'firebase/firestore';
 import {
   FileText,
@@ -25,6 +29,8 @@ import {
   Eye,
   EyeOff,
   Mail,
+  Edit3,
+  KeyRound,
 } from 'lucide-react';
 import { db } from './firebase';
 
@@ -140,8 +146,12 @@ const DIAS_UTEIS_OPCOES = [
   'Sexta-feira (18h às 21h)',
 ];
 
+function limparDigitos(v) {
+  return (v || '').replace(/\D/g, '');
+}
+
 function aplicarMascaraCpf(valor) {
-  const nums = (valor || '').replace(/\D/g, '').slice(0, 11);
+  const nums = limparDigitos(valor).slice(0, 11);
   return nums
     .replace(/(\d{3})(\d)/, '$1.$2')
     .replace(/(\d{3})(\d)/, '$1.$2')
@@ -149,7 +159,7 @@ function aplicarMascaraCpf(valor) {
 }
 
 function aplicarMascaraTelefone(valor) {
-  const nums = (valor || '').replace(/\D/g, '').slice(0, 11);
+  const nums = limparDigitos(valor).slice(0, 11);
   if (nums.length <= 10) {
     return nums
       .replace(/(\d{2})(\d)/, '($1) $2')
@@ -192,6 +202,27 @@ function processarFotoPerfil(file, callback) {
   reader.readAsDataURL(file);
 }
 
+async function buscarInscricaoExistenteNoEdital(editalIdAtual, cpfInformado, emailInformado = '') {
+  const cpfLimpo = limparDigitos(cpfInformado);
+  const emailLimpo = (emailInformado || '').trim().toLowerCase();
+
+  const qEdital = query(
+    collection(db, 'solicitacoes_bolsa'),
+    where('editalId', '==', editalIdAtual)
+  );
+  const snap = await getDocs(qEdital);
+
+  return snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .find((sol) => {
+      const mesmoCpf =
+        cpfLimpo.length === 11 && limparDigitos(sol.cpf) === cpfLimpo;
+      const mesmoEmail =
+        emailLimpo && (sol.email || '').trim().toLowerCase() === emailLimpo;
+      return mesmoCpf || mesmoEmail;
+    });
+}
+
 export default function InscricaoBolsaPublica() {
   const { editalId } = useParams();
   const navigate = useNavigate();
@@ -199,6 +230,11 @@ export default function InscricaoBolsaPublica() {
   const [statusEdital, setStatusEdital] = useState('carregando');
   const [edital, setEdital] = useState(null);
   const [etapa, setEtapa] = useState(1);
+
+  // Modo de edição quando candidato já tem cadastro neste edital aberto
+  const [inscricaoEmEdicao, setInscricaoEmEdicao] = useState(null); // doc completo após desbloqueio
+  const [inscricaoPendenteDesbloqueio, setInscricaoPendenteDesbloqueio] = useState(null);
+  const [chaveValidacaoEdicao, setChaveValidacaoEdicao] = useState(''); // data nasc ou senha
 
   // SEÇÃO 1: Termos de ciência do Edital
   const [aceiteLeituraEdital, setAceiteLeituraEdital] = useState(false);
@@ -224,7 +260,7 @@ export default function InscricaoBolsaPublica() {
   const [diasUteisDisponiveis, setDiasUteisDisponiveis] = useState([]);
   const [estilosInteresse, setEstilosInteresse] = useState(['Forró']);
 
-  // SEÇÃO 4: Confirmações & Credencial (ativada apenas se aprovado)
+  // SEÇÃO 4: Confirmações & Credencial
   const [autorizacaoUsoImagem, setAutorizacaoUsoImagem] = useState(false);
   const [cienciaDivergenciaEliminacao, setCienciaDivergenciaEliminacao] = useState(false);
   const [cienciaFaltaEliminacao, setCienciaFaltaEliminacao] = useState(false);
@@ -232,6 +268,7 @@ export default function InscricaoBolsaPublica() {
   const [confirmarSenhaAcesso, setConfirmarSenhaAcesso] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
 
+  const [verificandoCpf, setVerificandoCpf] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [erroEtapa, setErroEtapa] = useState('');
   const [protocoloGerado, setProtocoloGerado] = useState('');
@@ -301,6 +338,128 @@ export default function InscricaoBolsaPublica() {
     );
   };
 
+  // Preenche todos os estados com os dados já salvos para edição
+  const carregarDadosParaEdicao = (sol) => {
+    setInscricaoEmEdicao(sol);
+    setInscricaoPendenteDesbloqueio(null);
+    setErroEtapa('');
+
+    setNome(sol.nome || '');
+    setCpf(aplicarMascaraCpf(sol.cpf || ''));
+    setDataNascimento(sol.dataNascimento || '');
+    setTelefone(aplicarMascaraTelefone(sol.telefone || ''));
+    setEmail(sol.email || '');
+    setInstagram(sol.instagram || '');
+    setEndereco(sol.endereco || '');
+    setFotoPerfilUrl(sol.fotoPerfilUrl || '');
+    setNomeResponsavelLegal(sol.nomeResponsavelLegal || '');
+    setTelefoneResponsavelLegal(
+      aplicarMascaraTelefone(sol.telefoneResponsavelLegal || '')
+    );
+
+    setDisponibilidadeSabado(sol.disponibilidadeSabado !== false);
+    setDiasUteisDisponiveis(
+      Array.isArray(sol.diasUteisDisponiveis) ? sol.diasUteisDisponiveis : []
+    );
+    setEstilosInteresse(
+      Array.isArray(sol.estilosInteresse) && sol.estilosInteresse.length > 0
+        ? sol.estilosInteresse
+        : ['Forró']
+    );
+
+    // Restaura respostas das perguntas
+    const mapaRestaurado = { ...respostasPerguntas };
+    const outrosRestaurados = {};
+
+    perguntasAtivas.forEach((p) => {
+      const det = Array.isArray(sol.perguntasDetalhadas)
+        ? sol.perguntasDetalhadas.find((d) => d.id === p.id)
+        : null;
+      const valorBruto = det?.resposta || sol[p.id] || '';
+      if (valorBruto.toLowerCase().startsWith('outro:')) {
+        const partes = valorBruto.split(':');
+        mapaRestaurado[p.id] = partes[0].trim();
+        outrosRestaurados[p.id] = partes.slice(1).join(':').trim();
+      } else if (valorBruto && !valorBruto.startsWith('Não se aplica')) {
+        mapaRestaurado[p.id] = valorBruto;
+      }
+    });
+    setRespostasPerguntas(mapaRestaurado);
+    setOutrosEspecificar(outrosRestaurados);
+
+    setAutorizacaoUsoImagem(true);
+    setCienciaDivergenciaEliminacao(true);
+    setCienciaFaltaEliminacao(true);
+    setSenhaAcesso(sol.senhaInicialEscolhida || '');
+    setConfirmarSenhaAcesso(sol.senhaInicialEscolhida || '');
+  };
+
+  // Detecta CPF já cadastrado assim que os 11 dígitos são digitados
+  const handleAlterarCpf = async (valorDigitado) => {
+    const formatado = aplicarMascaraCpf(valorDigitado);
+    setCpf(formatado);
+
+    const nums = limparDigitos(formatado);
+    if (nums.length < 11) {
+      setInscricaoPendenteDesbloqueio(null);
+      return;
+    }
+
+    if (inscricaoEmEdicao && limparDigitos(inscricaoEmEdicao.cpf) === nums) {
+      return;
+    }
+
+    setVerificandoCpf(true);
+    setErroEtapa('');
+    try {
+      const encontrada = await buscarInscricaoExistenteNoEdital(edital.id, formatado);
+      if (encontrada) {
+        if (encontrada.status !== 'pendente') {
+          setErroEtapa(
+            `Esta inscrição (${encontrada.protocolo}) já foi avaliada pela coordenação (${
+              encontrada.status === 'aprovado' ? 'Aprovada' : 'Encerrada'
+            }) e não pode mais ser alterada.`
+          );
+          setInscricaoPendenteDesbloqueio(null);
+        } else {
+          setInscricaoPendenteDesbloqueio(encontrada);
+          setChaveValidacaoEdicao('');
+        }
+      } else {
+        setInscricaoPendenteDesbloqueio(null);
+      }
+    } catch (err) {
+      console.error('Erro ao consultar CPF:', err);
+    } finally {
+      setVerificandoCpf(false);
+    }
+  };
+
+  const handleConfirmarDesbloqueioEdicao = () => {
+    if (!inscricaoPendenteDesbloqueio) return;
+    const digitado = chaveValidacaoEdicao.trim();
+    if (!digitado) {
+      setErroEtapa('Informe sua Data de Nascimento ou a Senha cadastrada para liberar a edição.');
+      return;
+    }
+
+    const bateDataNasc =
+      inscricaoPendenteDesbloqueio.dataNascimento &&
+      digitado === inscricaoPendenteDesbloqueio.dataNascimento;
+    const bateSenha =
+      inscricaoPendenteDesbloqueio.senhaInicialEscolhida &&
+      digitado === inscricaoPendenteDesbloqueio.senhaInicialEscolhida;
+
+    if (!bateDataNasc && !bateSenha) {
+      setErroEtapa(
+        'Data de nascimento ou senha não confere com o cadastro. Verifique e tente novamente.'
+      );
+      return;
+    }
+
+    carregarDadosParaEdicao(inscricaoPendenteDesbloqueio);
+  };
+
   const avancarParaEtapa2 = () => {
     setErroEtapa('');
     if (!aceiteLeituraEdital || !aceiteHorariosObrigatorios || !aceiteFrentesDuplas) {
@@ -311,9 +470,21 @@ export default function InscricaoBolsaPublica() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const avancarParaEtapa3 = (e) => {
+  const avancarParaEtapa3 = async (e) => {
     e.preventDefault();
     setErroEtapa('');
+
+    if (limparDigitos(cpf).length !== 11) {
+      setErroEtapa('Informe um CPF válido com 11 dígitos.');
+      return;
+    }
+
+    if (inscricaoPendenteDesbloqueio && !inscricaoEmEdicao) {
+      setErroEtapa(
+        'Já existe uma inscrição para este CPF. Confirme sua data de nascimento ou senha na caixa acima para editar suas informações.'
+      );
+      return;
+    }
 
     if (isMenorDe15) {
       setErroEtapa('Conforme o edital, a idade mínima para participar da seleção é de 15 anos.');
@@ -328,8 +499,31 @@ export default function InscricaoBolsaPublica() {
       return;
     }
 
-    setEtapa(3);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setVerificandoCpf(true);
+    try {
+      const duplicada = await buscarInscricaoExistenteNoEdital(edital.id, cpf, email);
+      if (duplicada && duplicada.id !== inscricaoEmEdicao?.id) {
+        if (duplicada.status !== 'pendente') {
+          setErroEtapa(
+            `Esta inscrição (${duplicada.protocolo}) já foi avaliada e não pode mais ser alterada.`
+          );
+          return;
+        }
+        setInscricaoPendenteDesbloqueio(duplicada);
+        setErroEtapa(
+          `Encontramos sua inscrição (${duplicada.protocolo}). Confirme sua data de nascimento ou senha acima para editar seus dados.`
+        );
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+
+      setEtapa(3);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      setErroEtapa('Erro ao validar cadastro: ' + err.message);
+    } finally {
+      setVerificandoCpf(false);
+    }
   };
 
   const avancarParaEtapa4 = (e) => {
@@ -369,11 +563,17 @@ export default function InscricaoBolsaPublica() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const dispararEmailComprovante = async (dadosComprovante) => {
-    const assunto = `Comprovante de Inscrição (${dadosComprovante.protocolo}) — ${dadosComprovante.editalTitulo}`;
+  const dispararEmailComprovante = async (dadosComprovante, isAtualizacao = false) => {
+    const assunto = `${
+      isAtualizacao ? 'Inscrição Atualizada' : 'Comprovante de Inscrição'
+    } (${dadosComprovante.protocolo}) — ${dadosComprovante.editalTitulo}`;
     const corpoTexto = `Olá, ${dadosComprovante.nome}!
 
-Sua inscrição no processo seletivo "${dadosComprovante.editalTitulo}" do Studio de Dança No Compasso foi confirmada!
+${
+  isAtualizacao
+    ? `Os dados da sua inscrição no processo seletivo "${dadosComprovante.editalTitulo}" foram ATUALIZADOS com sucesso!`
+    : `Sua inscrição no processo seletivo "${dadosComprovante.editalTitulo}" do Studio de Dança No Compasso foi confirmada!`
+}
 
 Protocolo: ${dadosComprovante.protocolo}
 Candidato(a): ${dadosComprovante.nome}
@@ -392,9 +592,8 @@ Direção — Studio de Dança No Compasso
 WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
 
     try {
-      // 1. Registra na coleção de comunicados do sistema
       await addDoc(collection(db, 'comunicados_email'), {
-        tipo: 'comprovante_bolsa',
+        tipo: isAtualizacao ? 'atualizacao_bolsa' : 'comprovante_bolsa',
         destinatarioEmail: dadosComprovante.email,
         destinatarioNome: dadosComprovante.nome,
         protocolo: dadosComprovante.protocolo,
@@ -404,7 +603,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         criadoEm: new Date().toISOString(),
       });
 
-      // 2. Tenta disparar via rota serverless /api/enviar-email caso configurada na Vercel
       await fetch('/api/enviar-email', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -440,11 +638,13 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
 
     setEnviando(true);
     try {
-      const protocolo = `BOLSA-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+      const isAtualizacao = Boolean(inscricaoEmEdicao?.id);
+      const protocolo = isAtualizacao
+        ? inscricaoEmEdicao.protocolo
+        : `BOLSA-${new Date().getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
       const dataAvaliacaoTexto =
         edital?.dataAvaliacao || '09 de janeiro de 2027 (sábado), das 14h às 16h';
 
-      // Monta respostas consolidadas (incluindo especificação quando for "Outro")
       const respostasConsolidadas = {};
       const perguntasDetalhadas = [];
 
@@ -486,6 +686,7 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         // Seção 2
         nome: nome.trim(),
         cpf: cpf.trim(),
+        cpfLimpo: limparDigitos(cpf),
         dataNascimento,
         idadeInscricao: idadeCalculada,
         isMenorDe18,
@@ -497,7 +698,7 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         endereco: endereco.trim(),
         fotoPerfilUrl,
 
-        // Seção 3 (compatível com campos antigos + perguntas customizadas)
+        // Seção 3
         conhecimentoPrevio: respostasConsolidadas.conhecimentoPrevio || '',
         experienciaSalao: respostasConsolidadas.experienciaSalao || '',
         conheceStudio: respostasConsolidadas.conheceStudio || '',
@@ -511,7 +712,7 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         diasUteisDisponiveis,
         estilosInteresse,
 
-        // Seção 4 & Credencial (fica bloqueada até aprovação do Admin)
+        // Seção 4 & Credencial
         autorizacaoUsoImagem: true,
         cienciaDivergenciaEliminacao: true,
         cienciaFaltaEliminacao: true,
@@ -519,11 +720,19 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
         acessoPortalHabilitado: false,
 
         status: 'pendente',
-        dataInscricao: new Date().toISOString(),
+        dataInscricao: isAtualizacao
+          ? inscricaoEmEdicao.dataInscricao
+          : new Date().toISOString(),
+        ...(isAtualizacao ? { ultimaEdicaoEm: new Date().toISOString() } : {}),
       };
 
-      await addDoc(collection(db, 'solicitacoes_bolsa'), payloadInscricao);
-      await dispararEmailComprovante(payloadInscricao);
+      if (isAtualizacao) {
+        await updateDoc(doc(db, 'solicitacoes_bolsa', inscricaoEmEdicao.id), payloadInscricao);
+      } else {
+        await addDoc(collection(db, 'solicitacoes_bolsa'), payloadInscricao);
+      }
+
+      await dispararEmailComprovante(payloadInscricao, isAtualizacao);
 
       setProtocoloGerado(protocolo);
       setEtapa(5);
@@ -555,6 +764,12 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
               </h1>
             </div>
           </div>
+
+          {inscricaoEmEdicao && etapa <= 4 && (
+            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
+              Editando: {inscricaoEmEdicao.protocolo}
+            </span>
+          )}
         </div>
       </header>
 
@@ -577,7 +792,7 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
             </h2>
             <p className="text-sm text-zinc-600 max-w-md mx-auto">
               {statusEdital === 'encerrado'
-                ? 'As inscrições para este processo seletivo já foram encerradas. Acompanhe nossas novidades no Instagram @nocompasso.acre.'
+                ? 'As inscrições para este processo seletivo já foram encerradas (não é mais possível inscrever-se ou editar dados).'
                 : 'Verifique o link recebido ou entre em contato com a direção do Studio.'}
             </p>
             <button
@@ -724,7 +939,7 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 2: DADOS PESSOAIS & FOTO                                  */}
+            {/* SEÇÃO 2: DADOS PESSOAIS, FOTO & DESBLOQUEIO DE EDIÇÃO           */}
             {/* =============================================================== */}
             {etapa === 2 && (
               <form
@@ -739,6 +954,55 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                     <User size={22} className="text-[#D81B60]" /> Dados Pessoais & Foto de Perfil
                   </h2>
                 </div>
+
+                {/* AVISO QUANDO JÁ ESTÁ EDITANDO UMA INSCRIÇÃO EXISTENTE */}
+                {inscricaoEmEdicao && (
+                  <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex items-center gap-2.5">
+                    <Edit3 size={18} className="text-emerald-700 shrink-0" />
+                    <span>
+                      <strong>Modo de Edição Ativado ({inscricaoEmEdicao.protocolo}):</strong>{' '}
+                      Altere qualquer informação desejada nas próximas etapas e confirme ao final para atualizar seu cadastro.
+                    </span>
+                  </div>
+                )}
+
+                {/* CAIXA DE DESBLOQUEIO QUANDO O CPF JÁ TEM INSCRIÇÃO NESTE EDITAL */}
+                {inscricaoPendenteDesbloqueio && !inscricaoEmEdicao && (
+                  <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 space-y-3">
+                    <div className="flex items-start gap-2.5">
+                      <KeyRound size={20} className="text-amber-700 shrink-0 mt-0.5" />
+                      <div className="text-xs text-amber-950">
+                        <strong className="uppercase block">
+                          Você já possui inscrição registrada neste edital (Protocolo:{' '}
+                          {inscricaoPendenteDesbloqueio.protocolo})!
+                        </strong>
+                        <p className="mt-1">
+                          Como o edital ainda está aberto, você pode{' '}
+                          <strong>editar suas informações</strong>. Para sua segurança, informe
+                          sua <strong>Data de Nascimento</strong> ou a <strong>Senha</strong>{' '}
+                          criada na inscrição:
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: 2000-03-25 ou sua senha..."
+                        value={chaveValidacaoEdicao}
+                        onChange={(e) => setChaveValidacaoEdicao(e.target.value)}
+                        className="flex-1 rounded-xl border border-amber-400 bg-white px-3 py-2 text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleConfirmarDesbloqueioEdicao}
+                        className="rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-4 py-2 text-xs font-bold uppercase text-white transition"
+                      >
+                        Carregar & Editar Meus Dados
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="flex flex-col sm:flex-row items-center gap-4 p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
                   <div className="w-24 h-24 rounded-2xl bg-zinc-200 border-2 border-dashed border-zinc-400 flex items-center justify-center overflow-hidden shrink-0">
@@ -771,6 +1035,26 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      CPF (Digite para iniciar ou editar) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={14}
+                      placeholder="000.000.000-00"
+                      value={cpf}
+                      onChange={(e) => handleAlterarCpf(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-mono"
+                    />
+                    {verificandoCpf && (
+                      <span className="block mt-1 text-[10px] text-zinc-500">
+                        Verificando cadastro...
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
                       Nome Completo *
                     </label>
                     <input
@@ -780,21 +1064,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                       value={nome}
                       onChange={(e) => setNome(e.target.value)}
                       className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                      CPF *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      maxLength={14}
-                      placeholder="000.000.000-00"
-                      value={cpf}
-                      onChange={(e) => setCpf(aplicarMascaraCpf(e.target.value))}
-                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-mono"
                     />
                   </div>
                 </div>
@@ -930,7 +1199,8 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   </button>
                   <button
                     type="submit"
-                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-3 text-xs font-bold uppercase text-white transition"
+                    disabled={verificandoCpf}
+                    className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-3 text-xs font-bold uppercase text-white transition disabled:opacity-60"
                   >
                     Próxima Seção: Dados de Dança <ArrowRight size={16} />
                   </button>
@@ -955,10 +1225,8 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   </h2>
                 </div>
 
-                {/* PERGUNTAS CONFIGURADAS NO EDITAL */}
                 <div className="space-y-4">
                   {perguntasAtivas.map((p) => {
-                    // Se não tem contato prévio com dança, oculta/desabilita a caixa de experiência
                     if (p.ocultarSeIniciante && isInicianteSemContato) {
                       return null;
                     }
@@ -1042,7 +1310,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   })}
                 </div>
 
-                {/* DISPONIBILIDADE DE HORÁRIOS */}
                 <div className="p-4 rounded-2xl bg-cyan-50/70 border border-cyan-300 space-y-3">
                   <p className="text-xs font-bold uppercase text-cyan-950">
                     Disponibilidade Semanal Confirmada *
@@ -1084,7 +1351,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   </div>
                 </div>
 
-                {/* ESTILOS QUE MAIS QUER APRENDER */}
                 <div>
                   <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
                     Estilos de Dança de Salão que mais quer aprender *
@@ -1187,7 +1453,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   </label>
                 </div>
 
-                {/* CADASTRO DE USUÁRIO & SENHA (HABILITADO SOMENTE APÓS APROVAÇÃO) */}
                 <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-3">
                   <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
                     <Lock size={14} className="text-[#D81B60]" /> Crie seu Usuário e Senha (Acesso Restrito)
@@ -1243,14 +1508,18 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                     disabled={enviando}
                     className="flex-1 rounded-xl bg-gradient-to-r from-[#4A041C] to-[#D81B60] py-3.5 text-xs font-bold uppercase tracking-wider text-white hover:brightness-110 transition shadow-md"
                   >
-                    {enviando ? 'Enviando Inscrição...' : 'Confirmar Inscrição & Enviar Comprovante'}
+                    {enviando
+                      ? 'Salvando...'
+                      : inscricaoEmEdicao
+                      ? 'Salvar Alterações da Inscrição'
+                      : 'Confirmar Inscrição & Enviar Comprovante'}
                   </button>
                 </div>
               </form>
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 5: COMPROVANTE DE INSCRIÇÃO COM AVISO PISCANDO            */}
+            {/* SEÇÃO 5: COMPROVANTE DE INSCRIÇÃO                               */}
             {/* =============================================================== */}
             {etapa === 5 && (
               <div className="bg-white p-6 sm:p-8 rounded-3xl border border-emerald-300 shadow-md space-y-6">
@@ -1259,7 +1528,9 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                     <CheckCircle2 size={36} />
                   </div>
                   <span className="inline-block px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold uppercase">
-                    Inscrição Registrada com Sucesso
+                    {inscricaoEmEdicao
+                      ? 'Dados da Inscrição Atualizados com Sucesso'
+                      : 'Inscrição Registrada com Sucesso'}
                   </span>
                   <h2 className="text-2xl sm:text-3xl font-bold uppercase font-condensed text-[#4A041C]">
                     Comprovante de Inscrição — Seleção de Bolsistas
@@ -1274,7 +1545,6 @@ WhatsApp: (68) 99981-6141 | Instagram: @nocompasso.acre`;
                   )}
                 </div>
 
-                {/* AVISO PISCANDO LEMBRANDO DA DATA DO ENCONTRO DE SELEÇÃO */}
                 <div className="p-5 rounded-2xl bg-amber-100 border-2 border-amber-500 text-amber-950 shadow-sm animate-pulse space-y-1.5">
                   <div className="flex items-center gap-2 text-xs font-extrabold uppercase text-red-700">
                     <AlertTriangle size={18} className="shrink-0" />
