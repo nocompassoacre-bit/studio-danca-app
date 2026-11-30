@@ -22,7 +22,7 @@ import {
   Wallet,
   Eye,
   EyeOff,
-  Unlock,
+  CalendarClock,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -33,6 +33,40 @@ const TIPOS_CHAVE_PIX = [
   { id: 'email', label: 'E-mail' },
   { id: 'aleatoria', label: 'Chave Aleatória' },
 ];
+
+// Calcula automaticamente o 5º dia útil do mês seguinte ao mês de referência (YYYY-MM)
+function calcularQuintoDiaUtilPagamento(mesReferencia) {
+  if (!mesReferencia || !mesReferencia.includes('-')) return null;
+  const [anoStr, mesStr] = mesReferencia.split('-');
+  let ano = Number(anoStr);
+  let mes = Number(mesStr); // 1 a 12
+
+  // O repasse das aulas do mês X vence no 5º dia útil do mês X + 1
+  mes += 1;
+  if (mes > 12) {
+    mes = 1;
+    ano += 1;
+  }
+
+  let diasUteisContados = 0;
+  let dia = 1;
+  let dataAlvo = new Date(ano, mes - 1, 1);
+
+  while (diasUteisContados < 5) {
+    dataAlvo = new Date(ano, mes - 1, dia);
+    const diaSemana = dataAlvo.getDay(); // 0 = Domingo, 6 = Sábado
+    if (diaSemana !== 0 && diaSemana !== 6) {
+      diasUteisContados += 1;
+    }
+    if (diasUteisContados < 5) {
+      dia += 1;
+    }
+  }
+
+  const iso = `${ano}-${String(mes).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  const br = `${String(dia).padStart(2, '0')}/${String(mes).padStart(2, '0')}/${ano}`;
+  return { iso, br };
+}
 
 export default function AdminFinanceiro({
   financeiro = [],
@@ -46,13 +80,6 @@ export default function AdminFinanceiro({
   const mesAtualPadrao = new Date().toISOString().slice(0, 7);
   const [periodo, setPeriodo] = useState(mesAtualPadrao);
   const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
-
-  // =========================================================================
-  // CONTROLE DE SESSÃO DESBLOQUEADA DA ABA FINANCEIRO (PEDE APENAS A SENHA)
-  // =========================================================================
-  const [sessaoFinanceiraLiberada, setSessaoFinanceiraLiberada] = useState(false);
-  const [senhaEntradaDigitada, setSenhaEntradaDigitada] = useState('');
-  const [mostrarSenhaEntrada, setMostrarSenhaEntrada] = useState(false);
 
   // Modais
   const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
@@ -69,7 +96,7 @@ export default function AdminFinanceiro({
   const [observacaoReceita, setObservacaoReceita] = useState('');
   const [salvandoReceita, setSalvandoReceita] = useState(false);
 
-  // Formulário Pagar Professor
+  // Formulário Pagar Professor (Senha exigida SOMENTE aqui na hora de pagar)
   const [mesRepasse, setMesRepasse] = useState(mesAtualPadrao);
   const [profSelecionadoId, setProfSelecionadoId] = useState('');
   const [bonificacao, setBonificacao] = useState('');
@@ -77,6 +104,8 @@ export default function AdminFinanceiro({
   const [tipoChavePixForm, setTipoChavePixForm] = useState('cpf');
   const [chavePixForm, setChavePixForm] = useState('');
   const [modoPagamentoProf, setModoPagamentoProf] = useState('automatico_mp');
+  const [senhaPagamentoDigitada, setSenhaPagamentoDigitada] = useState('');
+  const [mostrarSenhaPagamento, setMostrarSenhaPagamento] = useState(false);
   const [processandoRepasse, setProcessandoRepasse] = useState(false);
 
   // Edição rápida de Chave Pix na lista de professores
@@ -84,13 +113,13 @@ export default function AdminFinanceiro({
   const [editPixValor, setEditPixValor] = useState('');
   const [salvandoPix, setSalvandoPix] = useState(false);
 
-  // Gestão de Senhas Específicas do Financeiro (com olhinho por admin)
+  // Gestão de Acessos & Senhas Específicas do Financeiro (com olhinho por admin)
   const [novasSenhasAdmin, setNovasSenhasAdmin] = useState({});
   const [mostrarSenhaAdminMap, setMostrarSenhaAdminMap] = useState({});
   const [salvandoAcessoId, setSalvandoAcessoId] = useState(null);
 
   // =========================================================================
-  // VERIFICAÇÃO DE AUTORIZAÇÃO DE ACESSO AO FINANCEIRO
+  // VERIFICAÇÃO DE AUTORIZAÇÃO DE ACESSO À ABA FINANCEIRO
   // =========================================================================
   const adminsSistema = useMemo(
     () =>
@@ -114,16 +143,6 @@ export default function AdminFinanceiro({
     !algumAdminTemAcesso || meuPerfilAtual.acessoFinanceiro === true;
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
-
-  const handleDesbloquearAbaFinanceiro = (e) => {
-    e.preventDefault();
-    if (senhaEntradaDigitada.trim() === minhaSenhaFinanceiraSalva) {
-      setSessaoFinanceiraLiberada(true);
-      setSenhaEntradaDigitada('');
-    } else {
-      alert('❌ Senha Financeira incorreta!');
-    }
-  };
 
   const alunos = useMemo(
     () =>
@@ -173,12 +192,15 @@ export default function AdminFinanceiro({
   // CÁLCULO AUTOMÁTICO DE REPASSE POR PROFESSOR E MÊS (50% STUDIO / 50% PROFS)
   // =========================================================================
   const calcularRepasseProfessorMes = (pId, mesRef) => {
+    const prazoQuintoDiaUtil = calcularQuintoDiaUtilPagamento(mesRef);
+
     if (!pId || !mesRef) {
       return {
         detalhesTurmas: [],
         totalAulas: 0,
         jaPagoNoMes: false,
         pagamentoAnterior: null,
+        prazoQuintoDiaUtil,
       };
     }
 
@@ -232,6 +254,7 @@ export default function AdminFinanceiro({
       totalAulas: Number(totalAulas.toFixed(2)),
       jaPagoNoMes: Boolean(pagamentoAnterior),
       pagamentoAnterior,
+      prazoQuintoDiaUtil,
     };
   };
 
@@ -324,6 +347,23 @@ export default function AdminFinanceiro({
   }, [lancamentosFiltrados, cursos, mapaProfsPorCurso]);
 
   // =========================================================================
+  // VALIDAÇÃO DA SENHA SOMENTE NA HORA DO PAGAMENTO / ESTORNO
+  // =========================================================================
+  const validarSenhaNaHoraDoPagamento = () => {
+    if (!minhaSenhaFinanceiraSalva) {
+      alert(
+        'Você ainda não cadastrou sua Senha Financeira. Vá na aba "Acessos & Senha Financeira" para criar a sua senha antes de autorizar pagamentos.'
+      );
+      return false;
+    }
+    if (senhaPagamentoDigitada.trim() !== minhaSenhaFinanceiraSalva) {
+      alert('❌ Senha Financeira incorreta! O pagamento não foi realizado.');
+      return false;
+    }
+    return true;
+  };
+
+  // =========================================================================
   // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX E ESTORNO
   // =========================================================================
   const handleSalvarReceita = async (e) => {
@@ -366,6 +406,8 @@ export default function AdminFinanceiro({
     setTipoChavePixForm(pObj?.tipoChavePix || 'cpf');
     setChavePixForm(pObj?.chavePix || '');
     setModoPagamentoProf('automatico_mp');
+    setSenhaPagamentoDigitada('');
+    setMostrarSenhaPagamento(false);
     setModalPagarProfAberto(true);
   };
 
@@ -379,6 +421,9 @@ export default function AdminFinanceiro({
   const handleConfirmarPagamentoProfessor = async (e) => {
     e.preventDefault();
     if (!profModalObj) return;
+
+    // Exige a senha SOMENTE aqui na hora de pagar
+    if (!validarSenhaNaHoraDoPagamento()) return;
 
     if (valorLiquidoFinalRepasse <= 0) {
       alert('O valor total a pagar precisa ser maior que R$ 0,00.');
@@ -425,6 +470,7 @@ export default function AdminFinanceiro({
       }
 
       const hoje = new Date().toISOString().split('T')[0];
+      const prazoLimite = calculoProfModal.prazoQuintoDiaUtil;
       const bonusNum = Number(bonificacao) || 0;
       const resumoTurmasTexto = calculoProfModal.detalhesTurmas
         .map((t) => `${t.cursoTitulo}: R$ ${t.valorEsteProf.toFixed(2)}`)
@@ -435,11 +481,12 @@ export default function AdminFinanceiro({
         profId: profModalObj.id,
         profNome: profModalObj.nome,
         mesReferencia: mesRepasse,
+        dataLimiteQuintoDiaUtil: prazoLimite?.iso || hoje,
         valorBaseTurmas: calculoProfModal.totalAulas,
         bonificacao: bonusNum,
         motivoBonificacao: motivoBonificacao.trim(),
         valor: valorLiquidoFinalRepasse,
-        dataVencimento: hoje,
+        dataVencimento: prazoLimite?.iso || hoje,
         dataPagamento: hoje,
         status: 'pago',
         metodo:
@@ -448,9 +495,9 @@ export default function AdminFinanceiro({
             : 'Pix / Transferência Manual',
         chavePixUtilizada: chaveFinal,
         detalhesCalculo: resumoTurmasTexto,
-        observacao: `Repasse ${mesRepasse} — ${profModalObj.nome}${
-          bonusNum > 0 ? ` (+ Bônus R$ ${bonusNum.toFixed(2)})` : ''
-        }`,
+        observacao: `Repasse ${mesRepasse} (Prazo 5º dia útil: ${prazoLimite?.br || '—'}) — ${
+          profModalObj.nome
+        }${bonusNum > 0 ? ` (+ Bônus R$ ${bonusNum.toFixed(2)})` : ''}`,
         autorizadoPorId: user?.uid || '',
         autorizadoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
         criadoEm: new Date().toISOString(),
@@ -464,6 +511,7 @@ export default function AdminFinanceiro({
         }!`
       );
       setModalPagarProfAberto(false);
+      setSenhaPagamentoDigitada('');
       recarregar();
     } catch (err) {
       alert('Erro no pagamento ao professor: ' + err.message);
@@ -491,6 +539,19 @@ export default function AdminFinanceiro({
   };
 
   const handleEstornar = async (item) => {
+    if (!minhaSenhaFinanceiraSalva) {
+      alert('Defina sua Senha Financeira na aba "Acessos & Senha Financeira" antes de estornar.');
+      return;
+    }
+    const senhaInformada = window.prompt(
+      'Digite sua SENHA FINANCEIRA para confirmar o estorno:'
+    );
+    if (!senhaInformada) return;
+    if (senhaInformada.trim() !== minhaSenhaFinanceiraSalva) {
+      alert('❌ Senha Financeira incorreta! Estorno não autorizado.');
+      return;
+    }
+
     const motivo = window.prompt('Informe o motivo do estorno:');
     if (!motivo) return;
 
@@ -552,10 +613,7 @@ export default function AdminFinanceiro({
         senhaFinanceira: novaSenha,
       });
       setNovasSenhasAdmin((prev) => ({ ...prev, [adminAlvo.id]: '' }));
-      if (adminAlvo.id === user?.uid) {
-        setSessaoFinanceiraLiberada(true);
-      }
-      alert(`✅ Senha financeira de ${adminAlvo.nome} atualizada com sucesso!`);
+      alert(`✅ Senha de pagamento de ${adminAlvo.nome} salva com sucesso!`);
       recarregar();
     } catch (err) {
       alert('Erro ao salvar senha financeira: ' + err.message);
@@ -570,7 +628,7 @@ export default function AdminFinanceiro({
     cursos.find((c) => c.id === id)?.titulo || fallback || 'Geral / Evento';
 
   // =========================================================================
-  // 1. BLOQUEIO PARA ADMINS SEM PERMISSÃO FINANCEIRA
+  // BLOQUEIO PARA ADMINS QUE NÃO TÊM PERMISSÃO NA ABA FINANCEIRO
   // =========================================================================
   if (!tenhoAcessoFinanceiro) {
     return (
@@ -582,79 +640,26 @@ export default function AdminFinanceiro({
           Acesso Restrito ao Financeiro
         </h3>
         <p className="text-sm text-zinc-600">
-          Seu perfil de administrador não possui autorização para visualizar ou acessar a aba
-          Financeiro.
+          Esta aba é liberada apenas para administradores especificamente autorizados.
         </p>
-      </div>
-    );
-  }
-
-  // =========================================================================
-  // 2. TELA DE SENHA AO ABRIR A ABA FINANCEIRO (PEDE APENAS A SENHA)
-  // =========================================================================
-  if (minhaSenhaFinanceiraSalva && !sessaoFinanceiraLiberada) {
-    return (
-      <div className="bg-white rounded-3xl border border-zinc-200 p-8 sm:p-10 text-center max-w-md mx-auto my-8 shadow-md space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-pink-50 text-[#D81B60] flex items-center justify-center mx-auto">
-          <Lock size={28} />
-        </div>
-
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
-            Área Protegida • {meuPerfilAtual.nome}
-          </span>
-          <h3 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-1">
-            Digite sua Senha Financeira
-          </h3>
-        </div>
-
-        <form onSubmit={handleDesbloquearAbaFinanceiro} className="space-y-4">
-          <div className="relative">
-            <input
-              type={mostrarSenhaEntrada ? 'text' : 'password'}
-              required
-              autoFocus
-              placeholder="Sua senha financeira..."
-              value={senhaEntradaDigitada}
-              onChange={(e) => setSenhaEntradaDigitada(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 px-4 py-3 pr-11 text-sm font-bold text-center tracking-wider focus:border-[#D81B60] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setMostrarSenhaEntrada((prev) => !prev)}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
-              title={mostrarSenhaEntrada ? 'Ocultar senha' : 'Ver senha'}
-            >
-              {mostrarSenhaEntrada ? <EyeOff size={18} /> : <Eye size={18} />}
-            </button>
-          </div>
-
-          <button
-            type="submit"
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-3 text-xs font-bold uppercase tracking-wider text-white transition shadow"
-          >
-            <Unlock size={16} />
-            Desbloquear Financeiro
-          </button>
-        </form>
       </div>
     );
   }
 
   return (
     <div className="space-y-6">
-      {/* AVISO INICIAL SE A SENHA FINANCEIRA AINDA NÃO FOI CONFIGURADA */}
+      {/* AVISO SE A SENHA DE PAGAMENTO AINDA NÃO FOI CADASTRADA */}
       {!minhaSenhaFinanceiraSalva && (
         <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <KeyRound size={22} className="text-amber-700 shrink-0 mt-0.5" />
             <div>
               <strong className="text-xs font-bold uppercase text-amber-950 block">
-                Configure sua Senha Específica do Financeiro
+                Cadastre sua Senha para Autorizar Pagamentos
               </strong>
               <p className="text-xs text-amber-900">
-                Defina sua senha na aba <strong>"Acessos & Senha Financeira"</strong> para proteger
-                a entrada nesta área.
+                Defina sua senha na aba <strong>"Acessos & Senha Financeira"</strong>. Ela será
+                pedida apenas na hora de realizar pagamentos aos professores.
               </p>
             </div>
           </div>
@@ -663,12 +668,12 @@ export default function AdminFinanceiro({
             onClick={() => setSubAba('acessos')}
             className="rounded-xl bg-[#4A041C] px-4 py-2 text-xs font-bold uppercase text-white hover:bg-[#D81B60] shrink-0"
           >
-            Configurar Agora
+            Cadastrar Senha
           </button>
         </div>
       )}
 
-      {/* NAVEGAÇÃO SIMPLIFICADA DO FINANCEIRO */}
+      {/* NAVEGAÇÃO DO FINANCEIRO */}
       <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-zinc-200 shadow-sm">
         <button
           type="button"
@@ -800,7 +805,7 @@ export default function AdminFinanceiro({
               <p className="text-3xl font-bold font-condensed text-zinc-900">
                 R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
               </p>
-              <p className="text-xs text-zinc-500 mt-1">Total pago no período</p>
+              <p className="text-xs text-zinc-500 mt-1">Prazo máximo: 5º dia útil</p>
             </div>
           </div>
 
@@ -969,14 +974,17 @@ export default function AdminFinanceiro({
           <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
-                Lista de Professores, Repasses & Chaves Pix
+                Professores, Chaves Pix & Prazo (5º Dia Útil)
               </h3>
               <p className="text-xs text-zinc-500">
-                Cadastre ou edite a Chave Pix de cada professor e acompanhe o repasse acumulado no mês selecionado ({periodo === 'todos' ? mesAtualPadrao : periodo}).
+                O repasse das aulas do mês selecionado ({periodo === 'todos' ? mesAtualPadrao : periodo}) tem vencimento máximo até o{' '}
+                <strong>
+                  5º dia útil ({calcularQuintoDiaUtilPagamento(periodo === 'todos' ? mesAtualPadrao : periodo)?.br})
+                </strong>.
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className="text-xs font-bold uppercase text-zinc-500">Mês:</span>
+              <span className="text-xs font-bold uppercase text-zinc-500">Mês das Aulas:</span>
               <input
                 type="month"
                 value={periodo === 'todos' ? mesAtualPadrao : periodo}
@@ -1012,7 +1020,7 @@ export default function AdminFinanceiro({
                         </span>
                       ) : (
                         <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
-                          A Pagar
+                          Até {calc.prazoQuintoDiaUtil?.br}
                         </span>
                       )}
                     </div>
@@ -1089,11 +1097,12 @@ export default function AdminFinanceiro({
           <div>
             <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
               <ShieldCheck size={20} className="text-[#D81B60]" />
-              Controle de Acesso & Senhas Específicas do Financeiro
+              Controle de Acesso & Senhas Específicas para Pagamentos
             </h3>
             <p className="text-xs text-zinc-600 mt-1">
-              Apenas administradores autorizados abaixo veem a aba Financeiro. Ao clicar na aba, será
-              solicitada apenas a <strong>Senha Financeira</strong> cadastrada aqui.
+              Defina quais administradores têm permissão para visualizar a aba{' '}
+              <strong>Financeiro & Lucros</strong> e cadastre a senha individual exigida na hora de
+              confirmar pagamentos.
             </p>
           </div>
 
@@ -1139,7 +1148,7 @@ export default function AdminFinanceiro({
                       <input
                         type={visivel ? 'text' : 'password'}
                         placeholder={
-                          temSenha ? 'Nova senha financeira...' : 'Criar senha financeira...'
+                          temSenha ? 'Alterar senha...' : 'Criar senha de pagamento...'
                         }
                         value={novasSenhasAdmin[adm.id] || ''}
                         onChange={(e) =>
@@ -1355,7 +1364,7 @@ export default function AdminFinanceiro({
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 2: PAGAR PROFESSOR (CABEÇALHO E RODAPÉ FIXOS - NÃO CORTA O X)   */}
+      {/* MODAL 2: PAGAR PROFESSOR (SENHA SOMENTE AQUI + 5º DIA ÚTIL + X FIXO)  */}
       {/* ===================================================================== */}
       {modalPagarProfAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
@@ -1385,7 +1394,7 @@ export default function AdminFinanceiro({
               onSubmit={handleConfirmarPagamentoProfessor}
               className="flex flex-col flex-1 overflow-hidden"
             >
-              <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
+              <div className="p-5 space-y-3 overflow-y-auto flex-1">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
@@ -1419,6 +1428,19 @@ export default function AdminFinanceiro({
                   </div>
                 </div>
 
+                {/* Aviso do Prazo Máximo (5º Dia Útil) */}
+                {calculoProfModal.prazoQuintoDiaUtil && (
+                  <div className="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-between text-xs text-cyan-950">
+                    <span className="inline-flex items-center gap-1.5 font-semibold">
+                      <CalendarClock size={15} className="text-cyan-700" />
+                      Prazo máximo de pagamento (5º dia útil):
+                    </span>
+                    <strong className="font-bold text-cyan-900">
+                      {calculoProfModal.prazoQuintoDiaUtil.br}
+                    </strong>
+                  </div>
+                )}
+
                 {calculoProfModal.jaPagoNoMes && (
                   <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950">
                     ✅ <strong>Atenção:</strong> Já consta um pagamento de{' '}
@@ -1433,7 +1455,7 @@ export default function AdminFinanceiro({
                   </div>
                 )}
 
-                <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
                   <span className="block text-[11px] font-bold uppercase text-zinc-500">
                     Resumo das Turmas no Mês ({mesRepasse})
                   </span>
@@ -1552,7 +1574,7 @@ export default function AdminFinanceiro({
                 </div>
               </div>
 
-              {/* Rodapé Fixo com Total Líquido e Botão de Confirmar */}
+              {/* Rodapé Fixo com Total Líquido, Senha Financeira (com olhinho) e Botão */}
               <div className="p-4 bg-emerald-50 border-t border-emerald-200 space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-emerald-950">
@@ -1561,6 +1583,30 @@ export default function AdminFinanceiro({
                   <strong className="text-2xl font-bold font-condensed text-emerald-800">
                     R$ {valorLiquidoFinalRepasse.toFixed(2).replace('.', ',')}
                   </strong>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-emerald-950 mb-1 flex items-center gap-1">
+                    <Lock size={12} /> Senha de Pagamento ({meuPerfilAtual.nome}):
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={mostrarSenhaPagamento ? 'text' : 'password'}
+                      required
+                      placeholder="Digite sua senha financeira para autorizar..."
+                      value={senhaPagamentoDigitada}
+                      onChange={(e) => setSenhaPagamentoDigitada(e.target.value)}
+                      className="w-full rounded-xl border border-emerald-400 bg-white pl-3 pr-10 py-2 text-sm font-bold"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSenhaPagamento((prev) => !prev)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-emerald-900"
+                      title={mostrarSenhaPagamento ? 'Ocultar senha' : 'Ver senha'}
+                    >
+                      {mostrarSenhaPagamento ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
                 </div>
 
                 <button
