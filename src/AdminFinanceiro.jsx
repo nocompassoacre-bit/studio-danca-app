@@ -1,40 +1,255 @@
 import { useState, useMemo } from 'react';
 import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
 import {
-  TrendingUp, Clock, AlertTriangle, RotateCcw, PlusCircle,
-  CheckCircle2, DollarSign, Award, Filter
+  TrendingUp,
+  Clock,
+  AlertTriangle,
+  RotateCcw,
+  PlusCircle,
+  CheckCircle2,
+  DollarSign,
+  Award,
+  Filter,
+  Users,
+  ShieldCheck,
+  Lock,
+  KeyRound,
+  Edit3,
+  Send,
+  UserCheck,
+  UserX,
+  X,
+  Wallet,
 } from 'lucide-react';
 import { db } from './firebase';
+import { useAuth } from './AuthContext';
 
-export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarregar }) {
-  const [periodo, setPeriodo] = useState('todos'); // 'todos' ou 'YYYY-MM'
-  const [modalAberto, setModalAberto] = useState(false);
+const TIPOS_CHAVE_PIX = [
+  { id: 'cpf', label: 'CPF' },
+  { id: 'telefone', label: 'Telefone / WhatsApp' },
+  { id: 'email', label: 'E-mail' },
+  { id: 'aleatoria', label: 'Chave Aleatória' },
+];
 
-  // Formulário de novo lançamento (Receita ou Pagamento de Prof)
-  const [tipo, setTipo] = useState('receita'); // 'receita' | 'despesa_prof'
+export default function AdminFinanceiro({
+  financeiro = [],
+  cursos = [],
+  usuarios = [],
+  matriculas = [],
+  recarregar,
+}) {
+  const { user, userData } = useAuth();
+
+  const mesAtualPadrao = new Date().toISOString().slice(0, 7);
+  const [periodo, setPeriodo] = useState(mesAtualPadrao); // 'todos' ou 'YYYY-MM'
+  const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
+
+  // Modais
+  const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
+  const [modalPagarProfAberto, setModalPagarProfAberto] = useState(false);
+  const [modalEditarPixProf, setModalEditarPixProf] = useState(null);
+
+  // Formulário Receita (Registrar Pagamento de Aluno)
   const [alunoId, setAlunoId] = useState('');
-  const [profId, setProfId] = useState('');
-  const [cursoId, setCursoId] = useState('');
-  const [valor, setValor] = useState('');
+  const [cursoIdReceita, setCursoIdReceita] = useState('');
+  const [valorReceita, setValorReceita] = useState('');
   const [dataVencimento, setDataVencimento] = useState(new Date().toISOString().split('T')[0]);
-  const [status, setStatus] = useState('pago');
-  const [metodo, setMetodo] = useState('PIX');
-  const [observacao, setObservacao] = useState('');
-  const [salvando, setSalvando] = useState(false);
+  const [statusReceita, setStatusReceita] = useState('pago');
+  const [metodoReceita, setMetodoReceita] = useState('Dinheiro');
+  const [observacaoReceita, setObservacaoReceita] = useState('');
+  const [salvandoReceita, setSalvandoReceita] = useState(false);
 
-  const alunos = usuarios.filter((u) => u.role === 'aluno');
-  const profs = usuarios.filter((u) => u.role === 'prof');
+  // Formulário Pagar Professor (100% Automático + Bonificação + Senha Financeira)
+  const [mesRepasse, setMesRepasse] = useState(mesAtualPadrao);
+  const [profSelecionadoId, setProfSelecionadoId] = useState('');
+  const [bonificacao, setBonificacao] = useState('');
+  const [motivoBonificacao, setMotivoBonificacao] = useState('');
+  const [tipoChavePixForm, setTipoChavePixForm] = useState('cpf');
+  const [chavePixForm, setChavePixForm] = useState('');
+  const [modoPagamentoProf, setModoPagamentoProf] = useState('automatico_mp'); // 'automatico_mp' | 'manual_pix'
+  const [senhaFinanceiraDigitada, setSenhaFinanceiraDigitada] = useState('');
+  const [processandoRepasse, setProcessandoRepasse] = useState(false);
 
-  // Filtragem por período (YYYY-MM)
-  const lancamentosFiltrados = useMemo(() => {
-    if (periodo === 'todos') return financeiro;
-    return financeiro.filter((item) => {
-      const dataRef = item.dataPagamento || item.dataVencimento || '';
-      return dataRef.startsWith(periodo);
+  // Edição rápida de Chave Pix na lista de professores
+  const [editPixTipo, setEditPixTipo] = useState('cpf');
+  const [editPixValor, setEditPixValor] = useState('');
+  const [salvandoPix, setSalvandoPix] = useState(false);
+
+  // Gestão de Senhas Específicas do Financeiro
+  const [novasSenhasAdmin, setNovasSenhasAdmin] = useState({});
+  const [salvandoAcessoId, setSalvandoAcessoId] = useState(null);
+
+  // =========================================================================
+  // CONTROLE DE ACESSO RESTRITO AO FINANCEIRO
+  // =========================================================================
+  const adminsSistema = useMemo(
+    () =>
+      usuarios.filter((u) =>
+        Array.isArray(u.roles) ? u.roles.includes('admin') : u.role === 'admin'
+      ),
+    [usuarios]
+  );
+
+  const algumAdminTemAcesso = useMemo(
+    () => adminsSistema.some((a) => a.acessoFinanceiro === true),
+    [adminsSistema]
+  );
+
+  const meuPerfilAtual = useMemo(
+    () => usuarios.find((u) => u.id === user?.uid) || userData || {},
+    [usuarios, user?.uid, userData]
+  );
+
+  // Se nenhum admin foi configurado ainda, libera para o primeiro admin configurar; depois só quem tem acessoFinanceiro === true
+  const tenhoAcessoFinanceiro =
+    !algumAdminTemAcesso || meuPerfilAtual.acessoFinanceiro === true;
+
+  const alunos = useMemo(
+    () =>
+      usuarios.filter((u) =>
+        Array.isArray(u.roles)
+          ? u.roles.includes('aluno') || u.roles.includes('bolsista')
+          : u.role === 'aluno' || u.role === 'bolsista'
+      ),
+    [usuarios]
+  );
+
+  const profs = useMemo(
+    () =>
+      usuarios.filter((u) =>
+        Array.isArray(u.roles) ? u.roles.includes('prof') : u.role === 'prof'
+      ),
+    [usuarios]
+  );
+
+  // =========================================================================
+  // MAPA DE PROFESSORES POR TURMA (MATRÍCULAS + PROFID DO CURSO)
+  // =========================================================================
+  const mapaProfsPorCurso = useMemo(() => {
+    const mapa = {};
+    cursos.forEach((c) => {
+      const ids = new Set();
+      if (c.profId) ids.add(c.profId);
+      if (Array.isArray(c.professoresIds)) {
+        c.professoresIds.forEach((id) => id && ids.add(id));
+      }
+      matriculas.forEach((m) => {
+        if (m.cursoId !== c.id || m.status === 'cancelada') return;
+        const uObj = usuarios.find((u) => u.id === m.alunoId);
+        const isProfMat =
+          m.roleParticipante === 'prof' ||
+          (Array.isArray(uObj?.roles) ? uObj.roles.includes('prof') : uObj?.role === 'prof');
+        if (isProfMat && m.alunoId) {
+          ids.add(m.alunoId);
+        }
+      });
+      mapa[c.id] = Array.from(ids);
     });
+    return mapa;
+  }, [cursos, matriculas, usuarios]);
+
+  // =========================================================================
+  // CÁLCULO AUTOMÁTICO DE REPASSE POR PROFESSOR E MÊS
+  // Regra: 50% Studio / 50% dividido entre os profs da turma sobre o valor PAGO
+  // =========================================================================
+  const calcularRepasseProfessorMes = (pId, mesRef) => {
+    if (!pId || !mesRef) {
+      return {
+        detalhesTurmas: [],
+        totalAulas: 0,
+        jaPagoNoMes: false,
+        pagamentoAnterior: null,
+      };
+    }
+
+    const detalhesTurmas = [];
+    let totalAulas = 0;
+
+    cursos.forEach((c) => {
+      const profsDaTurma = mapaProfsPorCurso[c.id] || [];
+      if (!profsDaTurma.includes(pId)) return;
+
+      // Soma apenas o valor efetivamente PAGO pelos alunos naquele curso e mês (já com descontos aplicados)
+      const pagamentosTurmaMes = financeiro.filter((f) => {
+        if (f.tipo !== 'receita' || f.status !== 'pago') return false;
+        if (f.cursoId !== c.id) return false;
+        const dataRef = f.dataPagamento || f.dataVencimento || '';
+        return dataRef.startsWith(mesRef);
+      });
+
+      const arrecadadoLiquido = pagamentosTurmaMes.reduce(
+        (acc, item) => acc + (Number(item.valor) || 0),
+        0
+      );
+
+      const qtdProfs = Math.max(1, profsDaTurma.length);
+      const cotaDocenteTotal = arrecadadoLiquido * 0.5; // 50% para os professores
+      const valorEsteProf = cotaDocenteTotal / qtdProfs;
+      const percentualEsteProf = 50 / qtdProfs;
+
+      totalAulas += valorEsteProf;
+      detalhesTurmas.push({
+        cursoId: c.id,
+        cursoTitulo: c.titulo,
+        qtdPagamentos: pagamentosTurmaMes.length,
+        arrecadadoLiquido,
+        qtdProfs,
+        percentualEsteProf,
+        valorEsteProf,
+      });
+    });
+
+    const pagamentoAnterior = financeiro.find(
+      (f) =>
+        f.tipo === 'despesa_prof' &&
+        f.status === 'pago' &&
+        f.profId === pId &&
+        (f.mesReferencia === mesRef ||
+          (f.dataPagamento || f.dataVencimento || '').startsWith(mesRef))
+    );
+
+    return {
+      detalhesTurmas,
+      totalAulas: Number(totalAulas.toFixed(2)),
+      jaPagoNoMes: Boolean(pagamentoAnterior),
+      pagamentoAnterior,
+    };
+  };
+
+  const calculoProfModal = useMemo(
+    () => calcularRepasseProfessorMes(profSelecionadoId, mesRepasse),
+    [profSelecionadoId, mesRepasse, cursos, financeiro, mapaProfsPorCurso]
+  );
+
+  const profModalObj = useMemo(
+    () => profs.find((p) => p.id === profSelecionadoId) || null,
+    [profs, profSelecionadoId]
+  );
+
+  const valorLiquidoFinalRepasse = useMemo(() => {
+    const base = calculoProfModal.totalAulas || 0;
+    const bonus = Number(bonificacao) || 0;
+    return Math.max(0, Number((base + bonus).toFixed(2)));
+  }, [calculoProfModal.totalAulas, bonificacao]);
+
+  // =========================================================================
+  // FILTRAGEM E INDICADORES DO CAIXA
+  // =========================================================================
+  const lancamentosFiltrados = useMemo(() => {
+    const lista =
+      periodo === 'todos'
+        ? financeiro
+        : financeiro.filter((item) => {
+            const dataRef = item.mesReferencia || item.dataPagamento || item.dataVencimento || '';
+            return dataRef.startsWith(periodo);
+          });
+    return [...lista].sort((a, b) =>
+      (b.dataPagamento || b.dataVencimento || b.criadoEm || '').localeCompare(
+        a.dataPagamento || a.dataVencimento || a.criadoEm || ''
+      )
+    );
   }, [financeiro, periodo]);
 
-  // Cálculos dos KPIs
   const resumo = useMemo(() => {
     const hoje = new Date().toISOString().split('T')[0];
     let recebidas = 0;
@@ -58,7 +273,6 @@ export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarreg
     return { recebidas, aReceber, vencidos, pagoProfs, liquido: recebidas - pagoProfs };
   }, [lancamentosFiltrados]);
 
-  // Ranking dos Cursos Mais Lucrativos
   const rankingCursos = useMemo(() => {
     const mapa = {};
     lancamentosFiltrados.forEach((item) => {
@@ -76,52 +290,227 @@ export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarreg
     return cursos
       .map((c) => {
         const dados = mapa[c.id] || { receita: 0, custoProf: 0, qtd: 0 };
+        const profsTurma = mapaProfsPorCurso[c.id] || [];
+        const repassePrevisto = profsTurma.length > 0 ? dados.receita * 0.5 : 0;
+        const custoRealOuPrevisto = dados.custoProf > 0 ? dados.custoProf : repassePrevisto;
         return {
           ...c,
+          qtdProfs: profsTurma.length,
           receita: dados.receita,
-          custoProf: dados.custoProf,
-          lucro: dados.receita - dados.custoProf,
-          pagamentos: dados.qtd,
+          custoProf: custoRealOuPrevisto,
+          lucro: dados.receita - custoRealOuPrevisto,
         };
       })
       .sort((a, b) => b.lucro - a.lucro);
-  }, [lancamentosFiltrados, cursos]);
+  }, [lancamentosFiltrados, cursos, mapaProfsPorCurso]);
 
-  const handleSalvarLancamento = async (e) => {
+  // =========================================================================
+  // VALIDAÇÃO DA SENHA FINANCEIRA INDIVIDUAL DO ADMINISTRADOR
+  // =========================================================================
+  const validarSenhaFinanceiraUsuario = () => {
+    const senhaCadastrada = (meuPerfilAtual.senhaFinanceira || '').trim();
+    if (!senhaCadastrada) {
+      alert(
+        'Você ainda não definiu sua Senha Específica do Financeiro. Vá na aba "Acessos & Senha Financeira" e cadastre a sua senha antes de autorizar pagamentos.'
+      );
+      return false;
+    }
+    if (senhaFinanceiraDigitada.trim() !== senhaCadastrada) {
+      alert('❌ Senha Financeira incorreta! Operação bloqueada.');
+      return false;
+    }
+    return true;
+  };
+
+  // =========================================================================
+  // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX E ESTORNO
+  // =========================================================================
+  const handleSalvarReceita = async (e) => {
     e.preventDefault();
-    setSalvando(true);
+    setSalvandoReceita(true);
     try {
+      const alunoObj = usuarios.find((u) => u.id === alunoId);
       await addDoc(collection(db, 'financeiro'), {
-        tipo,
-        alunoId: tipo === 'receita' ? alunoId : '',
-        profId: tipo === 'despesa_prof' ? profId : '',
-        cursoId,
-        valor: Number(valor),
+        tipo: 'receita',
+        alunoId,
+        alunoNomeAvulso: alunoObj?.nome || '',
+        cursoId: cursoIdReceita,
+        valor: Number(valorReceita),
         dataVencimento,
-        dataPagamento: status === 'pago' ? new Date().toISOString().split('T')[0] : '',
-        status,
-        metodo,
-        observacao,
+        dataPagamento: statusReceita === 'pago' ? new Date().toISOString().split('T')[0] : '',
+        status: statusReceita,
+        metodo: metodoReceita,
+        observacao: observacaoReceita,
+        registradoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
         criadoEm: new Date().toISOString(),
       });
-      setModalAberto(false);
-      setValor('');
-      setObservacao('');
+      setModalReceitaAberto(false);
+      setValorReceita('');
+      setObservacaoReceita('');
       recarregar();
     } catch (err) {
-      alert('Erro ao salvar lançamento: ' + err.message);
+      alert('Erro ao salvar pagamento: ' + err.message);
     } finally {
-      setSalvando(false);
+      setSalvandoReceita(false);
+    }
+  };
+
+  const abrirModalPagarProf = (profPreSelecionadoId = '') => {
+    const alvo = profPreSelecionadoId || profs[0]?.id || '';
+    const pObj = profs.find((p) => p.id === alvo);
+    setProfSelecionadoId(alvo);
+    setMesRepasse(periodo !== 'todos' ? periodo : mesAtualPadrao);
+    setBonificacao('');
+    setMotivoBonificacao('');
+    setTipoChavePixForm(pObj?.tipoChavePix || 'cpf');
+    setChavePixForm(pObj?.chavePix || '');
+    setSenhaFinanceiraDigitada('');
+    setModoPagamentoProf('automatico_mp');
+    setModalPagarProfAberto(true);
+  };
+
+  const handleSelecionarProfNoModal = (novoProfId) => {
+    setProfSelecionadoId(novoProfId);
+    const pObj = profs.find((p) => p.id === novoProfId);
+    setTipoChavePixForm(pObj?.tipoChavePix || 'cpf');
+    setChavePixForm(pObj?.chavePix || '');
+  };
+
+  const handleConfirmarPagamentoProfessor = async (e) => {
+    e.preventDefault();
+    if (!profModalObj) return;
+    if (!validarSenhaFinanceiraUsuario()) return;
+
+    if (valorLiquidoFinalRepasse <= 0) {
+      alert('O valor total a pagar precisa ser maior que R$ 0,00.');
+      return;
+    }
+
+    const chaveFinal = (chavePixForm || profModalObj.chavePix || '').trim();
+    const tipoChaveFinal = tipoChavePixForm || profModalObj.tipoChavePix || 'cpf';
+
+    if (modoPagamentoProf === 'automatico_mp' && !chaveFinal) {
+      alert('Informe a Chave Pix do professor para realizar a transferência.');
+      return;
+    }
+
+    setProcessandoRepasse(true);
+    try {
+      // 1. Se cadastrou ou alterou a Chave Pix no modal, salva automaticamente no perfil do professor
+      if (chaveFinal && chaveFinal !== profModalObj.chavePix) {
+        await updateDoc(doc(db, 'users', profModalObj.id), {
+          chavePix: chaveFinal,
+          tipoChavePix: tipoChaveFinal,
+        });
+      }
+
+      let transacaoMpId = '';
+      if (modoPagamentoProf === 'automatico_mp') {
+        const resp = await fetch('/api/pagar-professor', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            profId: profModalObj.id,
+            profNome: profModalObj.nome,
+            chavePix: chaveFinal,
+            tipoChavePix: tipoChaveFinal,
+            valorTotal: valorLiquidoFinalRepasse,
+            mesReferencia: mesRepasse,
+            referenciaUnica: `repasse_${profModalObj.id}_${mesRepasse}_${Date.now()}`,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.error || 'Erro ao processar Pix no Mercado Pago.');
+        }
+        transacaoMpId = data.transacaoId || '';
+      }
+
+      const hoje = new Date().toISOString().split('T')[0];
+      const bonusNum = Number(bonificacao) || 0;
+      const resumoTurmasTexto = calculoProfModal.detalhesTurmas
+        .map((t) => `${t.cursoTitulo}: R$ ${t.valorEsteProf.toFixed(2)}`)
+        .join(' | ');
+
+      await addDoc(collection(db, 'financeiro'), {
+        tipo: 'despesa_prof',
+        profId: profModalObj.id,
+        profNome: profModalObj.nome,
+        mesReferencia: mesRepasse,
+        valorBaseTurmas: calculoProfModal.totalAulas,
+        bonificacao: bonusNum,
+        motivoBonificacao: motivoBonificacao.trim(),
+        valor: valorLiquidoFinalRepasse,
+        dataVencimento: hoje,
+        dataPagamento: hoje,
+        status: 'pago',
+        metodo:
+          modoPagamentoProf === 'automatico_mp'
+            ? `Pix Automático MP (${transacaoMpId})`
+            : 'Pix / Transferência Manual',
+        chavePixUtilizada: chaveFinal,
+        detalhesCalculo: resumoTurmasTexto,
+        observacao: `Repasse ${mesRepasse} — ${profModalObj.nome}${
+          bonusNum > 0 ? ` (+ Bônus R$ ${bonusNum.toFixed(2)})` : ''
+        }`,
+        autorizadoPorId: user?.uid || '',
+        autorizadoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
+        criadoEm: new Date().toISOString(),
+      });
+
+      alert(
+        `✅ Pagamento de R$ ${valorLiquidoFinalRepasse
+          .toFixed(2)
+          .replace('.', ',')} para ${profModalObj.nome} concluído e registrado por ${
+          meuPerfilAtual.nome
+        }!`
+      );
+      setModalPagarProfAberto(false);
+      setSenhaFinanceiraDigitada('');
+      recarregar();
+    } catch (err) {
+      alert('Erro no pagamento ao professor: ' + err.message);
+    } finally {
+      setProcessandoRepasse(false);
+    }
+  };
+
+  const handleSalvarChavePixProfessor = async (e) => {
+    e.preventDefault();
+    if (!modalEditarPixProf) return;
+    setSalvandoPix(true);
+    try {
+      await updateDoc(doc(db, 'users', modalEditarPixProf.id), {
+        tipoChavePix: editPixTipo,
+        chavePix: editPixValor.trim(),
+      });
+      setModalEditarPixProf(null);
+      recarregar();
+    } catch (err) {
+      alert('Erro ao salvar Chave Pix: ' + err.message);
+    } finally {
+      setSalvandoPix(false);
     }
   };
 
   const handleEstornar = async (item) => {
-    const motivo = window.prompt('Informe o motivo do estorno deste pagamento:');
+    const senhaInformada = window.prompt(
+      'Digite sua SENHA FINANCEIRA para autorizar o estorno:'
+    );
+    if (!senhaInformada) return;
+    if (senhaInformada.trim() !== (meuPerfilAtual.senhaFinanceira || '').trim()) {
+      alert('❌ Senha Financeira incorreta! Estorno não autorizado.');
+      return;
+    }
+
+    const motivo = window.prompt('Informe o motivo do estorno:');
     if (!motivo) return;
+
     try {
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'estornado',
         motivoEstorno: motivo,
+        estornadoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
         dataEstorno: new Date().toISOString().split('T')[0],
       });
       recarregar();
@@ -135,307 +524,702 @@ export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarreg
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'pago',
         dataPagamento: new Date().toISOString().split('T')[0],
+        recebidoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
       });
       recarregar();
     } catch (err) {
-      alert('Erro ao confirmar pagamento: ' + err.message);
+      alert('Erro ao confirmar recebimento: ' + err.message);
     }
   };
 
-  const getNomeUsuario = (id) => usuarios.find((u) => u.id === id)?.nome || '—';
-  const getNomeCurso = (id) => cursos.find((c) => c.id === id)?.titulo || 'Geral / Evento';
+  const handleToggleAcessoAdmin = async (adminAlvo) => {
+    const novoStatus = !adminAlvo.acessoFinanceiro;
+    if (!novoStatus && adminAlvo.id === user?.uid) {
+      alert('Você não pode remover o seu próprio acesso financeiro.');
+      return;
+    }
+    setSalvandoAcessoId(adminAlvo.id);
+    try {
+      await updateDoc(doc(db, 'users', adminAlvo.id), {
+        acessoFinanceiro: novoStatus,
+      });
+      recarregar();
+    } catch (err) {
+      alert('Erro ao atualizar permissão: ' + err.message);
+    } finally {
+      setSalvandoAcessoId(null);
+    }
+  };
+
+  const handleSalvarSenhaFinanceiraAdmin = async (adminAlvo) => {
+    const novaSenha = (novasSenhasAdmin[adminAlvo.id] || '').trim();
+    if (novaSenha.length < 4) {
+      alert('A senha específica do financeiro deve ter pelo menos 4 caracteres.');
+      return;
+    }
+    setSalvandoAcessoId(adminAlvo.id);
+    try {
+      await updateDoc(doc(db, 'users', adminAlvo.id), {
+        acessoFinanceiro: true,
+        senhaFinanceira: novaSenha,
+      });
+      setNovasSenhasAdmin((prev) => ({ ...prev, [adminAlvo.id]: '' }));
+      alert(`✅ Senha financeira de ${adminAlvo.nome} atualizada com sucesso!`);
+      recarregar();
+    } catch (err) {
+      alert('Erro ao salvar senha financeira: ' + err.message);
+    } finally {
+      setSalvandoAcessoId(null);
+    }
+  };
+
+  const getNomeUsuario = (id, fallback) =>
+    usuarios.find((u) => u.id === id)?.nome || fallback || '—';
+  const getNomeCurso = (id, fallback) =>
+    cursos.find((c) => c.id === id)?.titulo || fallback || 'Geral / Evento';
+
+  // =========================================================================
+  // TELA DE BLOQUEIO PARA ADMINS SEM PERMISSÃO FINANCEIRA
+  // =========================================================================
+  if (!tenhoAcessoFinanceiro) {
+    return (
+      <div className="bg-white rounded-3xl border border-red-200 p-10 text-center max-w-lg mx-auto my-8 shadow-sm space-y-3">
+        <div className="w-14 h-14 rounded-2xl bg-red-50 text-red-600 flex items-center justify-center mx-auto">
+          <Lock size={28} />
+        </div>
+        <h3 className="text-xl font-bold uppercase font-condensed text-[#4A041C]">
+          Acesso Restrito ao Financeiro
+        </h3>
+        <p className="text-sm text-zinc-600">
+          Seu perfil de administrador não possui autorização para visualizar o caixa ou realizar
+          pagamentos. Solicite a liberação a um administrador que já tenha acesso financeiro.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
-      {/* Barra de Filtro e Botões de Ação */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
-        <div className="flex items-center gap-3">
-          <Filter size={18} className="text-[#4A041C]" />
-          <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">Período:</span>
-          <input
-            type="month"
-            value={periodo === 'todos' ? '' : periodo}
-            onChange={(e) => setPeriodo(e.target.value || 'todos')}
-            className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm text-zinc-800 focus:border-[#D81B60] focus:outline-none"
-          />
-          {periodo !== 'todos' && (
-            <button
-              onClick={() => setPeriodo('todos')}
-              className="text-xs font-semibold text-[#D81B60] hover:underline"
-            >
-              Ver todo o histórico
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-wrap gap-2">
+      {/* AVISO INICIAL SE A SENHA FINANCEIRA AINDA NÃO FOI CONFIGURADA */}
+      {!meuPerfilAtual.senhaFinanceira && (
+        <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <KeyRound size={22} className="text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <strong className="text-xs font-bold uppercase text-amber-950 block">
+                Configure sua Senha Específica do Financeiro
+              </strong>
+              <p className="text-xs text-amber-900">
+                Para autorizar pagamentos aos professores e registrar seu nome no recibo, defina sua
+                senha na aba <strong>"Acessos & Senha Financeira"</strong>.
+              </p>
+            </div>
+          </div>
           <button
-            onClick={() => { setTipo('receita'); setModalAberto(true); }}
-            className="flex items-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
+            type="button"
+            onClick={() => setSubAba('acessos')}
+            className="rounded-xl bg-[#4A041C] px-4 py-2 text-xs font-bold uppercase text-white hover:bg-[#D81B60] shrink-0"
           >
-            <PlusCircle size={16} />
-            Registrar Pagamento
-          </button>
-          <button
-            onClick={() => { setTipo('despesa_prof'); setModalAberto(true); }}
-            className="flex items-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#2D0210] px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
-          >
-            <DollarSign size={16} />
-            Pagar Professor
+            Configurar Agora
           </button>
         </div>
+      )}
+
+      {/* NAVEGAÇÃO SIMPLIFICADA DO FINANCEIRO */}
+      <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-zinc-200 shadow-sm">
+        <button
+          type="button"
+          onClick={() => setSubAba('caixa')}
+          className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold uppercase transition ${
+            subAba === 'caixa'
+              ? 'bg-[#4A041C] text-white shadow'
+              : 'text-zinc-600 hover:bg-zinc-100'
+          }`}
+        >
+          <Wallet size={16} />
+          Caixa & Movimentações
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubAba('professores')}
+          className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold uppercase transition ${
+            subAba === 'professores'
+              ? 'bg-[#D81B60] text-white shadow'
+              : 'text-zinc-600 hover:bg-zinc-100'
+          }`}
+        >
+          <Users size={16} />
+          Professores & Chaves Pix ({profs.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubAba('acessos')}
+          className={`flex-1 min-w-[150px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold uppercase transition ${
+            subAba === 'acessos'
+              ? 'bg-[#4A041C] text-white shadow'
+              : 'text-zinc-600 hover:bg-zinc-100'
+          }`}
+        >
+          <ShieldCheck size={16} />
+          Acessos & Senha Financeira
+        </button>
       </div>
 
-      {/* Cards de Indicadores Financeiros */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-emerald-600 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Receitas Recebidas</span>
-            <TrendingUp size={20} />
-          </div>
-          <p className="text-3xl font-bold font-condensed text-zinc-900">
-            R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
-          </p>
-          <p className="text-xs text-zinc-500 mt-1">
-            Líquido após profs: <strong className="text-zinc-800">R$ {resumo.liquido.toFixed(2).replace('.', ',')}</strong>
-          </p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-amber-600 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Valores a Receber</span>
-            <Clock size={20} />
-          </div>
-          <p className="text-3xl font-bold font-condensed text-zinc-900">
-            R$ {resumo.aReceber.toFixed(2).replace('.', ',')}
-          </p>
-          <p className="text-xs text-zinc-500 mt-1">Parcelas dentro do prazo</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-red-200 shadow-sm">
-          <div className="flex items-center justify-between text-red-600 mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Valores Vencidos</span>
-            <AlertTriangle size={20} />
-          </div>
-          <p className="text-3xl font-bold font-condensed text-red-600">
-            R$ {resumo.vencidos.toFixed(2).replace('.', ',')}
-          </p>
-          <p className="text-xs text-zinc-500 mt-1">Inadimplência em aberto</p>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-          <div className="flex items-center justify-between text-[#4A041C] mb-2">
-            <span className="text-xs font-bold uppercase tracking-wider">Repasse Professores</span>
-            <DollarSign size={20} />
-          </div>
-          <p className="text-3xl font-bold font-condensed text-zinc-900">
-            R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
-          </p>
-          <p className="text-xs text-zinc-500 mt-1">Total pago no período</p>
-        </div>
-      </div>
-
-      {/* Análise dos Cursos Mais Lucrativos */}
-      <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-        <div className="flex items-center gap-2 mb-4">
-          <Award size={20} className="text-[#D81B60]" />
-          <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-            Análise de Lucratividade por Curso
-          </h3>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
-                <th className="py-3 px-2">Curso / Turma</th>
-                <th className="py-3 px-2">Estilo</th>
-                <th className="py-3 px-2">Receita Bruta</th>
-                <th className="py-3 px-2">Custo Prof(s)</th>
-                <th className="py-3 px-2">Lucro Líquido</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {rankingCursos.map((c) => (
-                <tr key={c.id} className="hover:bg-zinc-50">
-                  <td className="py-3 px-2 font-semibold text-zinc-900">{c.titulo}</td>
-                  <td className="py-3 px-2 text-zinc-600">{c.estilo}</td>
-                  <td className="py-3 px-2 text-emerald-700 font-semibold">
-                    R$ {c.receita.toFixed(2).replace('.', ',')}
-                  </td>
-                  <td className="py-3 px-2 text-zinc-600">
-                    R$ {c.custoProf.toFixed(2).replace('.', ',')}
-                  </td>
-                  <td className="py-3 px-2 font-bold text-[#4A041C]">
-                    R$ {c.lucro.toFixed(2).replace('.', ',')}
-                  </td>
-                </tr>
-              ))}
-              {rankingCursos.length === 0 && (
-                <tr>
-                  <td colSpan="5" className="py-6 text-center text-zinc-400">
-                    Nenhum curso cadastrado para análise ainda.
-                  </td>
-                </tr>
+      {/* ===================================================================== */}
+      {/* SUB-ABA 1: CAIXA & MOVIMENTAÇÕES                                      */}
+      {/* ===================================================================== */}
+      {subAba === 'caixa' && (
+        <>
+          {/* Barra de Filtro e Botões Principais */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+            <div className="flex items-center gap-3">
+              <Filter size={18} className="text-[#4A041C]" />
+              <span className="text-xs font-bold uppercase tracking-wider text-zinc-500">
+                Mês / Período:
+              </span>
+              <input
+                type="month"
+                value={periodo === 'todos' ? '' : periodo}
+                onChange={(e) => setPeriodo(e.target.value || 'todos')}
+                className="rounded-lg border border-zinc-300 px-3 py-1.5 text-sm font-semibold text-zinc-800 focus:border-[#D81B60] focus:outline-none"
+              />
+              {periodo !== 'todos' && (
+                <button
+                  onClick={() => setPeriodo('todos')}
+                  className="text-xs font-semibold text-[#D81B60] hover:underline"
+                >
+                  Ver tudo
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+            </div>
 
-      {/* Extrato Geral e Estornos */}
-      <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-        <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
-          Movimentações Financeiras & Estornos
-        </h3>
+            <div className="flex flex-wrap gap-2.5">
+              <button
+                onClick={() => setModalReceitaAberto(true)}
+                className="flex items-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
+              >
+                <PlusCircle size={17} />
+                Registrar Pagamento (Aluno)
+              </button>
+              <button
+                onClick={() => abrirModalPagarProf()}
+                className="flex items-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#2D0210] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
+              >
+                <DollarSign size={17} />
+                Pagar Professor
+              </button>
+            </div>
+          </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
-                <th className="py-3 px-2">Tipo</th>
-                <th className="py-3 px-2">Aluno / Professor</th>
-                <th className="py-3 px-2">Curso</th>
-                <th className="py-3 px-2">Vencimento / Pagto</th>
-                <th className="py-3 px-2">Valor</th>
-                <th className="py-3 px-2">Status</th>
-                <th className="py-3 px-2 text-right">Ações</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-zinc-100">
-              {lancamentosFiltrados.map((item) => {
-                const isReceita = item.tipo === 'receita';
-                return (
-                  <tr key={item.id} className="hover:bg-zinc-50">
-                    <td className="py-3 px-2">
-                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase ${
-                        isReceita ? 'bg-emerald-100 text-emerald-800' : 'bg-purple-100 text-purple-800'
-                      }`}>
-                        {isReceita ? 'Entrada' : 'Pagto Prof'}
-                      </span>
-                    </td>
-                    <td className="py-3 px-2 font-medium text-zinc-900">
-                      {isReceita ? getNomeUsuario(item.alunoId) : getNomeUsuario(item.profId)}
-                    </td>
-                    <td className="py-3 px-2 text-zinc-600">{getNomeCurso(item.cursoId)}</td>
-                    <td className="py-3 px-2 text-zinc-600 text-xs">
-                      Venc: {item.dataVencimento || '—'}
-                      {item.dataPagamento && <span className="block text-emerald-700">Pago: {item.dataPagamento}</span>}
-                    </td>
-                    <td className="py-3 px-2 font-bold text-zinc-900">
-                      R$ {Number(item.valor).toFixed(2).replace('.', ',')}
-                    </td>
-                    <td className="py-3 px-2">
-                      {item.status === 'pago' && (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700">
-                          <CheckCircle2 size={14} /> Pago ({item.metodo})
-                        </span>
-                      )}
-                      {item.status === 'pendente' && (
-                        <span className="text-xs font-bold text-amber-600">Pendente</span>
-                      )}
-                      {item.status === 'estornado' && (
-                        <span className="text-xs font-bold text-red-600" title={item.motivoEstorno}>
-                          Estornado
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-2 text-right space-x-2">
-                      {item.status === 'pendente' && (
-                        <button
-                          onClick={() => handleBaixarPagamento(item)}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                        >
-                          Confirmar Pagto
-                        </button>
-                      )}
-                      {item.status === 'pago' && (
-                        <button
-                          onClick={() => handleEstornar(item)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
-                        >
-                          <RotateCcw size={13} /> Estornar
-                        </button>
-                      )}
-                    </td>
+          {/* Cards de Indicadores Financeiros */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <div className="flex items-center justify-between text-emerald-600 mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider">Receitas Recebidas</span>
+                <TrendingUp size={20} />
+              </div>
+              <p className="text-3xl font-bold font-condensed text-zinc-900">
+                R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">
+                Saldo em caixa após profs:{' '}
+                <strong className="text-emerald-700">
+                  R$ {resumo.liquido.toFixed(2).replace('.', ',')}
+                </strong>
+              </p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <div className="flex items-center justify-between text-amber-600 mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider">Valores a Receber</span>
+                <Clock size={20} />
+              </div>
+              <p className="text-3xl font-bold font-condensed text-zinc-900">
+                R$ {resumo.aReceber.toFixed(2).replace('.', ',')}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">Parcelas dentro do prazo</p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-red-200 shadow-sm">
+              <div className="flex items-center justify-between text-red-600 mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider">Valores Vencidos</span>
+                <AlertTriangle size={20} />
+              </div>
+              <p className="text-3xl font-bold font-condensed text-red-600">
+                R$ {resumo.vencidos.toFixed(2).replace('.', ',')}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">Inadimplência em aberto</p>
+            </div>
+
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+              <div className="flex items-center justify-between text-[#4A041C] mb-2">
+                <span className="text-xs font-bold uppercase tracking-wider">Repasse Professores</span>
+                <DollarSign size={20} />
+              </div>
+              <p className="text-3xl font-bold font-condensed text-zinc-900">
+                R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
+              </p>
+              <p className="text-xs text-zinc-500 mt-1">Total pago no período</p>
+            </div>
+          </div>
+
+          {/* Análise dos Cursos (Divisão 50% Studio / 50% Professores) */}
+          <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2">
+                <Award size={20} className="text-[#D81B60]" />
+                <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
+                  Resultado por Turma (50% Studio / 50% Professores sobre Valor Pago)
+                </h3>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                    <th className="py-3 px-2">Curso / Turma</th>
+                    <th className="py-3 px-2">Profs</th>
+                    <th className="py-3 px-2">Receita Líquida Paga</th>
+                    <th className="py-3 px-2">Cota Prof(s) (50%)</th>
+                    <th className="py-3 px-2">Parte do Studio (50%)</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {rankingCursos.map((c) => (
+                    <tr key={c.id} className="hover:bg-zinc-50">
+                      <td className="py-3 px-2 font-semibold text-zinc-900">{c.titulo}</td>
+                      <td className="py-3 px-2 text-zinc-600">{c.qtdProfs} prof(s)</td>
+                      <td className="py-3 px-2 text-emerald-700 font-semibold">
+                        R$ {c.receita.toFixed(2).replace('.', ',')}
+                      </td>
+                      <td className="py-3 px-2 text-zinc-600">
+                        R$ {c.custoProf.toFixed(2).replace('.', ',')}
+                      </td>
+                      <td className="py-3 px-2 font-bold text-[#4A041C]">
+                        R$ {c.lucro.toFixed(2).replace('.', ',')}
+                      </td>
+                    </tr>
+                  ))}
+                  {rankingCursos.length === 0 && (
+                    <tr>
+                      <td colSpan="5" className="py-6 text-center text-zinc-400">
+                        Nenhum curso cadastrado para análise ainda.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
 
-      {/* Modal de Lançamento */}
-      {modalAberto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200">
-            <h3 className="text-xl font-bold uppercase font-condensed text-[#4A041C] mb-4">
-              {tipo === 'receita' ? 'Registrar Pagamento de Aluno' : 'Registrar Pagamento a Professor'}
+          {/* Extrato Geral com Auditoria de Quem Autorizou */}
+          <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
+            <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
+              Extrato de Movimentações & Auditoria ({lancamentosFiltrados.length})
             </h3>
 
-            <form onSubmit={handleSalvarLancamento} className="space-y-4">
-              {tipo === 'receita' ? (
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Aluno</label>
-                  <select
-                    required
-                    value={alunoId}
-                    onChange={(e) => setAlunoId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                  >
-                    <option value="">Selecione o aluno...</option>
-                    {alunos.map((a) => (
-                      <option key={a.id} value={a.id}>{a.nome}</option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Professor</label>
-                  <select
-                    required
-                    value={profId}
-                    onChange={(e) => setProfId(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                  >
-                    <option value="">Selecione o professor...</option>
-                    {profs.map((p) => (
-                      <option key={p.id} value={p.id}>{p.nome}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                    <th className="py-3 px-2">Tipo</th>
+                    <th className="py-3 px-2">Aluno / Professor</th>
+                    <th className="py-3 px-2">Referência</th>
+                    <th className="py-3 px-2">Data</th>
+                    <th className="py-3 px-2">Valor</th>
+                    <th className="py-3 px-2">Status & Responsável</th>
+                    <th className="py-3 px-2 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {lancamentosFiltrados.map((item) => {
+                    const isReceita = item.tipo === 'receita';
+                    return (
+                      <tr key={item.id} className="hover:bg-zinc-50">
+                        <td className="py-3 px-2">
+                          <span
+                            className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase ${
+                              isReceita
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-purple-100 text-purple-800'
+                            }`}
+                          >
+                            {isReceita ? 'Entrada' : 'Pagto Prof'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-2 font-medium text-zinc-900">
+                          {isReceita
+                            ? getNomeUsuario(item.alunoId, item.alunoNomeAvulso)
+                            : getNomeUsuario(item.profId, item.profNome)}
+                        </td>
+                        <td className="py-3 px-2 text-zinc-600 text-xs">
+                          {isReceita
+                            ? getNomeCurso(item.cursoId, item.tituloItem)
+                            : `Mês ${item.mesReferencia || ''} • ${item.detalhesCalculo || ''}`}
+                        </td>
+                        <td className="py-3 px-2 text-zinc-600 text-xs">
+                          {item.dataPagamento || item.dataVencimento || '—'}
+                        </td>
+                        <td className="py-3 px-2 font-bold text-zinc-900">
+                          R$ {Number(item.valor).toFixed(2).replace('.', ',')}
+                        </td>
+                        <td className="py-3 px-2 text-xs">
+                          {item.status === 'pago' && (
+                            <div>
+                              <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
+                                <CheckCircle2 size={14} /> Pago ({item.metodo})
+                              </span>
+                              {(item.autorizadoPorNome || item.registradoPorNome) && (
+                                <span className="block text-[10px] text-zinc-500 mt-0.5">
+                                  Por: <strong>{item.autorizadoPorNome || item.registradoPorNome}</strong>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {item.status === 'pendente' && (
+                            <span className="font-bold text-amber-600">Pendente</span>
+                          )}
+                          {item.status === 'estornado' && (
+                            <div>
+                              <span className="font-bold text-red-600" title={item.motivoEstorno}>
+                                Estornado
+                              </span>
+                              {item.estornadoPorNome && (
+                                <span className="block text-[10px] text-zinc-500">
+                                  Por: {item.estornadoPorNome}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-3 px-2 text-right space-x-2">
+                          {item.status === 'pendente' && (
+                            <button
+                              onClick={() => handleBaixarPagamento(item)}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              Confirmar Recebimento
+                            </button>
+                          )}
+                          {item.status === 'pago' && (
+                            <button
+                              onClick={() => handleEstornar(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                            >
+                              <RotateCcw size={13} /> Estornar
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
 
+      {/* ===================================================================== */}
+      {/* SUB-ABA 2: PROFESSORES & CHAVES PIX                                   */}
+      {/* ===================================================================== */}
+      {subAba === 'professores' && (
+        <div className="space-y-4">
+          <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                Lista de Professores, Repasses & Chaves Pix
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Cadastre ou edite a Chave Pix de cada professor e acompanhe o repasse acumulado no mês selecionado ({periodo === 'todos' ? mesAtualPadrao : periodo}).
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold uppercase text-zinc-500">Mês:</span>
+              <input
+                type="month"
+                value={periodo === 'todos' ? mesAtualPadrao : periodo}
+                onChange={(e) => setPeriodo(e.target.value || mesAtualPadrao)}
+                className="rounded-xl border border-zinc-300 px-3 py-2 text-xs font-bold"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {profs.map((p) => {
+              const mesConsulta = periodo === 'todos' ? mesAtualPadrao : periodo;
+              const calc = calcularRepasseProfessorMes(p.id, mesConsulta);
+              return (
+                <div
+                  key={p.id}
+                  className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-sm flex flex-col justify-between space-y-4"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="px-2 py-0.5 rounded bg-pink-100 text-[#D81B60] text-[10px] font-bold uppercase">
+                          Professor(a)
+                        </span>
+                        <h4 className="text-lg font-bold text-zinc-900 mt-1">{p.nome}</h4>
+                        <p className="text-xs text-zinc-500">{p.telefoneRaw || p.telefone || p.email}</p>
+                      </div>
+                      {calc.jaPagoNoMes ? (
+                        <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                          Pago ({mesConsulta}) ✓
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
+                          A Pagar
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Chave Pix */}
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2">
+                      <div className="truncate">
+                        <span className="block text-[10px] font-bold uppercase text-zinc-400">
+                          Chave Pix ({p.tipoChavePix ? p.tipoChavePix.toUpperCase() : 'Não cadastrada'})
+                        </span>
+                        <span className="font-mono text-xs font-bold text-zinc-800">
+                          {p.chavePix || 'Nenhuma chave salva'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalEditarPixProf(p);
+                          setEditPixTipo(p.tipoChavePix || 'cpf');
+                          setEditPixValor(p.chavePix || '');
+                        }}
+                        className="p-2 rounded-lg border border-zinc-300 bg-white text-zinc-600 hover:text-[#D81B60] hover:border-[#D81B60] shrink-0"
+                        title="Editar Chave Pix"
+                      >
+                        <Edit3 size={14} />
+                      </button>
+                    </div>
+
+                    {/* Turmas e Valores no Mês */}
+                    <div className="p-3 rounded-xl bg-pink-50/50 border border-pink-200 space-y-1.5 text-xs">
+                      <div className="flex justify-between font-bold text-[#4A041C]">
+                        <span>Acumulado ({mesConsulta}):</span>
+                        <span className="text-sm">
+                          R$ {calc.totalAulas.toFixed(2).replace('.', ',')}
+                        </span>
+                      </div>
+                      {calc.detalhesTurmas.length === 0 ? (
+                        <p className="text-[11px] text-zinc-500">Sem turmas vinculadas.</p>
+                      ) : (
+                        calc.detalhesTurmas.map((dt) => (
+                          <p key={dt.cursoId} className="text-[11px] text-zinc-600 flex justify-between">
+                            <span className="truncate pr-2">
+                              • {dt.cursoTitulo} ({dt.percentualEsteProf}%)
+                            </span>
+                            <strong className="shrink-0">
+                              R$ {dt.valorEsteProf.toFixed(2).replace('.', ',')}
+                            </strong>
+                          </p>
+                        ))
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => abrirModalPagarProf(p.id)}
+                    className="w-full rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-2.5 text-xs font-bold uppercase text-white transition"
+                  >
+                    {calc.jaPagoNoMes ? 'Ver / Novo Pagamento' : 'Pagar Professor Agora'}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* SUB-ABA 3: ACESSOS & SENHA ESPECÍFICA DO FINANCEIRO                   */}
+      {/* ===================================================================== */}
+      {subAba === 'acessos' && (
+        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
+          <div>
+            <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+              <ShieldCheck size={20} className="text-[#D81B60]" />
+              Controle de Acesso & Senhas Específicas do Financeiro
+            </h3>
+            <p className="text-xs text-zinc-600 mt-1">
+              Apenas administradores autorizados abaixo conseguem abrir a aba Financeiro. Cada usuário
+              autorizado deve ter sua própria <strong>Senha Financeira</strong> para assinar
+              pagamentos e estornos.
+            </p>
+          </div>
+
+          <div className="divide-y divide-zinc-200">
+            {adminsSistema.map((adm) => {
+              const autorizado = !algumAdminTemAcesso || adm.acessoFinanceiro === true;
+              const temSenha = Boolean((adm.senhaFinanceira || '').trim());
+              return (
+                <div
+                  key={adm.id}
+                  className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <strong className="text-sm text-zinc-900">{adm.nome}</strong>
+                      {autorizado ? (
+                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                          Acesso Liberado
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold uppercase">
+                          Acesso Bloqueado
+                        </span>
+                      )}
+                      {autorizado && (
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                            temSenha
+                              ? 'bg-cyan-100 text-cyan-900'
+                              : 'bg-amber-100 text-amber-900'
+                          }`}
+                        >
+                          {temSenha ? 'Senha Cadastrada ✓' : 'Sem Senha'}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-zinc-500">{adm.email}</p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      type="password"
+                      placeholder={
+                        temSenha ? 'Nova senha financeira...' : 'Criar senha financeira...'
+                      }
+                      value={novasSenhasAdmin[adm.id] || ''}
+                      onChange={(e) =>
+                        setNovasSenhasAdmin((prev) => ({ ...prev, [adm.id]: e.target.value }))
+                      }
+                      className="rounded-xl border border-zinc-300 px-3 py-2 text-xs w-44"
+                    />
+                    <button
+                      type="button"
+                      disabled={salvandoAcessoId === adm.id}
+                      onClick={() => handleSalvarSenhaFinanceiraAdmin(adm)}
+                      className="rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-3.5 py-2 text-xs font-bold uppercase text-white"
+                    >
+                      Salvar Senha
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={salvandoAcessoId === adm.id}
+                      onClick={() => handleToggleAcessoAdmin(adm)}
+                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold uppercase transition ${
+                        autorizado
+                          ? 'border-red-300 text-red-600 hover:bg-red-50'
+                          : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                      }`}
+                    >
+                      {autorizado ? (
+                        <>
+                          <UserX size={14} /> Cancelar Acesso
+                        </>
+                      ) : (
+                        <>
+                          <UserCheck size={14} /> Liberar Acesso
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 1: REGISTRAR PAGAMENTO DE ALUNO (DINHEIRO / PIX / CARTÃO)       */}
+      {/* ===================================================================== */}
+      {modalReceitaAberto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-xl font-bold uppercase font-condensed text-[#4A041C]">
+                Registrar Pagamento de Aluno
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalReceitaAberto(false)}
+                className="text-zinc-400 hover:text-zinc-700"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarReceita} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Curso / Turma</label>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Aluno</label>
                 <select
-                  value={cursoId}
-                  onChange={(e) => setCursoId(e.target.value)}
+                  required
+                  value={alunoId}
+                  onChange={(e) => setAlunoId(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 >
-                  <option value="">Geral / Avulso</option>
+                  <option value="">Selecione o aluno...</option>
+                  {alunos.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  Curso / Turma
+                </label>
+                <select
+                  required
+                  value={cursoIdReceita}
+                  onChange={(e) => {
+                    const cId = e.target.value;
+                    setCursoIdReceita(cId);
+                    const cObj = cursos.find((c) => c.id === cId);
+                    if (cObj && !valorReceita) setValorReceita(String(cObj.valor || ''));
+                  }}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                >
+                  <option value="">Selecione a turma...</option>
                   {cursos.map((c) => (
-                    <option key={c.id} value={c.id}>{c.titulo}</option>
+                    <option key={c.id} value={c.id}>
+                      {c.titulo}
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor (R$)</label>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Valor Efetivamente Pago (R$)
+                  </label>
                   <input
                     type="number"
                     step="0.01"
                     required
-                    value={valor}
-                    onChange={(e) => setValor(e.target.value)}
-                    placeholder="150.00"
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                    value={valorReceita}
+                    onChange={(e) => setValorReceita(e.target.value)}
+                    placeholder="110.00"
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Vencimento / Data</label>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Data
+                  </label>
                   <input
                     type="date"
                     required
@@ -448,10 +1232,12 @@ export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarreg
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Situação</label>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Situação
+                  </label>
                   <select
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value)}
+                    value={statusReceita}
+                    onChange={(e) => setStatusReceita(e.target.value)}
                     className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                   >
                     <option value="pago">Já Pago</option>
@@ -459,34 +1245,356 @@ export default function AdminFinanceiro({ financeiro, cursos, usuarios, recarreg
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Forma</label>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Forma de Pagamento
+                  </label>
                   <select
-                    value={metodo}
-                    onChange={(e) => setMetodo(e.target.value)}
+                    value={metodoReceita}
+                    onChange={(e) => setMetodoReceita(e.target.value)}
                     className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                   >
+                    <option value="Dinheiro">Dinheiro</option>
                     <option value="PIX">PIX</option>
                     <option value="Cartão Crédito">Cartão Crédito</option>
                     <option value="Cartão Débito">Cartão Débito</option>
-                    <option value="Dinheiro">Dinheiro</option>
                   </select>
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2 pt-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  Observação (ex: Desconto Combo / Bolsista)
+                </label>
+                <input
+                  type="text"
+                  value={observacaoReceita}
+                  onChange={(e) => setObservacaoReceita(e.target.value)}
+                  placeholder="Opcional"
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={() => setModalAberto(false)}
+                  onClick={() => setModalReceitaAberto(false)}
                   className="rounded-xl border border-zinc-300 px-4 py-2 text-xs font-bold uppercase text-zinc-600"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  disabled={salvando}
+                  disabled={salvandoReceita}
+                  className="rounded-xl bg-[#D81B60] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#AD1457]"
+                >
+                  {salvandoReceita ? 'Salvando...' : 'Confirmar Recebimento'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 2: PAGAR PROFESSOR (CÁLCULO AUTOMÁTICO + BÔNUS + PIX + SENHA)   */}
+      {/* ===================================================================== */}
+      {modalPagarProfAberto && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-zinc-200 overflow-hidden my-6">
+            <div className="bg-[#4A041C] p-5 text-white flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200">
+                  Repasse Automático (50% Studio / 50% Profs)
+                </span>
+                <h3 className="text-xl font-bold uppercase font-condensed">
+                  Pagar Professor
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalPagarProfAberto(false)}
+                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleConfirmarPagamentoProfessor} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    1. Escolha o Professor
+                  </label>
+                  <select
+                    required
+                    value={profSelecionadoId}
+                    onChange={(e) => handleSelecionarProfNoModal(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
+                  >
+                    {profs.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    2. Mês de Referência
+                  </label>
+                  <input
+                    type="month"
+                    required
+                    value={mesRepasse}
+                    onChange={(e) => setMesRepasse(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
+                  />
+                </div>
+              </div>
+
+              {/* Alerta se já foi pago neste mês */}
+              {calculoProfModal.jaPagoNoMes && (
+                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950">
+                  ✅ <strong>Atenção:</strong> Já consta um pagamento de{' '}
+                  <strong>
+                    R$ {Number(calculoProfModal.pagamentoAnterior?.valor || 0).toFixed(2).replace('.', ',')}
+                  </strong>{' '}
+                  realizado para este professor no mês {mesRepasse} (autorizado por{' '}
+                  {calculoProfModal.pagamentoAnterior?.autorizadoPorNome || 'Admin'}).
+                </div>
+              )}
+
+              {/* Memória de Cálculo Limpa */}
+              <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <span className="block text-[11px] font-bold uppercase text-zinc-500">
+                  Resumo das Turmas no Mês ({mesRepasse})
+                </span>
+                {calculoProfModal.detalhesTurmas.length === 0 ? (
+                  <p className="text-xs text-zinc-500">
+                    Nenhuma turma vinculada a este professor.
+                  </p>
+                ) : (
+                  <div className="space-y-1.5 text-xs">
+                    {calculoProfModal.detalhesTurmas.map((t) => (
+                      <div
+                        key={t.cursoId}
+                        className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-zinc-200"
+                      >
+                        <div>
+                          <strong className="text-zinc-900 block">{t.cursoTitulo}</strong>
+                          <span className="text-[11px] text-zinc-500">
+                            {t.qtdPagamentos} pagto(s) • Arrecadado: R${' '}
+                            {t.arrecadadoLiquido.toFixed(2).replace('.', ',')} • Sua cota:{' '}
+                            <strong>{t.percentualEsteProf}%</strong> ({t.qtdProfs} prof)
+                          </span>
+                        </div>
+                        <strong className="text-sm text-[#4A041C]">
+                          R$ {t.valorEsteProf.toFixed(2).replace('.', ',')}
+                        </strong>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="pt-2 border-t border-zinc-200 flex justify-between text-xs font-bold text-zinc-700">
+                  <span>Subtotal das Turmas:</span>
+                  <span>R$ {calculoProfModal.totalAulas.toFixed(2).replace('.', ',')}</span>
+                </div>
+              </div>
+
+              {/* Campo de Bonificação */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Bonificação / Extra (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    placeholder="0,00"
+                    value={bonificacao}
+                    onChange={(e) => setBonificacao(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Motivo da Bonificação
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ex: Workshop / Substituição"
+                    value={motivoBonificacao}
+                    onChange={(e) => setMotivoBonificacao(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Chave Pix do Professor (cadastra na hora se não tiver) */}
+              <div className="p-3.5 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                <span className="block text-xs font-bold uppercase text-[#4A041C]">
+                  Chave Pix de Destino ({profModalObj?.nome})
+                </span>
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    value={tipoChavePixForm}
+                    onChange={(e) => setTipoChavePixForm(e.target.value)}
+                    className="rounded-xl border border-zinc-300 bg-white p-2 text-xs font-bold"
+                  >
+                    {TIPOS_CHAVE_PIX.map((tp) => (
+                      <option key={tp.id} value={tp.id}>
+                        {tp.label}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    required={modoPagamentoProf === 'automatico_mp'}
+                    placeholder="Digite a Chave Pix..."
+                    value={chavePixForm}
+                    onChange={(e) => setChavePixForm(e.target.value)}
+                    className="col-span-2 rounded-xl border border-zinc-300 bg-white p-2 text-xs font-mono font-bold"
+                  />
+                </div>
+              </div>
+
+              {/* Modo de Pagamento */}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModoPagamentoProf('automatico_mp')}
+                  className={`p-2.5 rounded-xl border text-xs font-bold uppercase transition ${
+                    modoPagamentoProf === 'automatico_mp'
+                      ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                      : 'bg-zinc-50 text-zinc-700 border-zinc-300'
+                  }`}
+                >
+                  Pix Automático (Mercado Pago)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModoPagamentoProf('manual_pix')}
+                  className={`p-2.5 rounded-xl border text-xs font-bold uppercase transition ${
+                    modoPagamentoProf === 'manual_pix'
+                      ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                      : 'bg-zinc-50 text-zinc-700 border-zinc-300'
+                  }`}
+                >
+                  Já Paguei por Fora (Baixa)
+                </button>
+              </div>
+
+              {/* Total Líquido + Senha Específica do Financeiro */}
+              <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-emerald-950">
+                    Total Líquido a Transferir:
+                  </span>
+                  <strong className="text-2xl font-bold font-condensed text-emerald-800">
+                    R$ {valorLiquidoFinalRepasse.toFixed(2).replace('.', ',')}
+                  </strong>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-emerald-950 mb-1 flex items-center gap-1">
+                    <Lock size={13} /> Sua Senha Financeira ({meuPerfilAtual.nome}):
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="Digite sua senha específica do financeiro..."
+                    value={senhaFinanceiraDigitada}
+                    onChange={(e) => setSenhaFinanceiraDigitada(e.target.value)}
+                    className="w-full rounded-xl border border-emerald-400 bg-white p-2.5 text-sm font-bold"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={processandoRepasse}
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-md transition"
+              >
+                <Send size={16} />
+                {processandoRepasse
+                  ? 'Processando Transferência...'
+                  : modoPagamentoProf === 'automatico_mp'
+                  ? 'Confirmar & Transferir Pix Agora'
+                  : 'Confirmar & Dar Baixa no Caixa'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================== */}
+      {/* MODAL 3: EDITAR CHAVE PIX DO PROFESSOR                                */}
+      {/* ===================================================================== */}
+      {modalEditarPixProf && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                Chave Pix — {modalEditarPixProf.nome}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setModalEditarPixProf(null)}
+                className="text-zinc-400 hover:text-zinc-700"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSalvarChavePixProfessor} className="space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  Tipo da Chave Pix
+                </label>
+                <select
+                  value={editPixTipo}
+                  onChange={(e) => setEditPixTipo(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold"
+                >
+                  {TIPOS_CHAVE_PIX.map((tp) => (
+                    <option key={tp.id} value={tp.id}>
+                      {tp.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  Chave Pix
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Digite a chave Pix..."
+                  value={editPixValor}
+                  onChange={(e) => setEditPixValor(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-mono font-bold"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalEditarPixProf(null)}
+                  className="rounded-xl border border-zinc-300 px-4 py-2 text-xs font-bold uppercase text-zinc-600"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={salvandoPix}
                   className="rounded-xl bg-[#D81B60] px-5 py-2 text-xs font-bold uppercase text-white hover:bg-[#AD1457]"
                 >
-                  {salvando ? 'Salvando...' : 'Confirmar'}
+                  {salvandoPix ? 'Salvando...' : 'Salvar Chave Pix'}
                 </button>
               </div>
             </form>
