@@ -89,7 +89,6 @@ export default function PainelAdmin() {
     carregarTudo();
   }, []);
 
-  // Cruza lançamentos pendentes + matrículas ativas perto do dia de vencimento do curso
   const radarMensalidades = useMemo(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -98,7 +97,6 @@ export default function PainelAdmin() {
     const chavesJaListadas = new Set();
     const listaFinal = [];
 
-    // 1. Cobranças pendentes explícitas no financeiro
     (financeiro || []).forEach((f) => {
       if (f.tipo !== 'receita' || f.status !== 'pendente' || !f.dataVencimento) return;
       const venc = new Date(f.dataVencimento + 'T00:00:00');
@@ -124,9 +122,8 @@ export default function PainelAdmin() {
       }
     });
 
-    // 2. Matrículas ativas de alunos pagantes cujo dia de vencimento do curso está perto (<= 7 dias) e ainda não foi pago no mês
     (matriculas || []).forEach((mat) => {
-      if (mat.status === 'cancelada' || mat.roleParticipante === 'bolsista') return;
+      if (mat.status === 'cancelada' || mat.roleParticipante === 'bolsista' || mat.roleParticipante === 'prof') return;
       const cursoObj = cursos.find((c) => c.id === mat.cursoId);
       if (!cursoObj || Number(cursoObj.valor || 0) <= 0) return;
 
@@ -137,7 +134,6 @@ export default function PainelAdmin() {
       const papeis = Array.isArray(alunoObj?.roles) ? alunoObj.roles : [alunoObj?.role];
       if (papeis.includes('bolsista')) return;
 
-      // Verifica se já pagou neste mês
       const jaPagouMes = (financeiro || []).some(
         (f) =>
           f.alunoId === mat.alunoId &&
@@ -149,7 +145,6 @@ export default function PainelAdmin() {
 
       const diaVenc = Number(cursoObj.diaVencimento) || 5;
       let dataAlvo = new Date(hoje.getFullYear(), hoje.getMonth(), diaVenc);
-      // Se o dia de vencimento deste mês já passou há mais de 20 dias, calcula o próximo mês
       if ((hoje.getTime() - dataAlvo.getTime()) / (1000 * 60 * 60 * 24) > 20) {
         dataAlvo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, diaVenc);
       }
@@ -295,7 +290,6 @@ export default function PainelAdmin() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* CAIXA DE MENSAGENS ENVIADAS PELOS ALUNOS PARA A COORDENAÇÃO */}
         {!carregando && caixaMensagensAberta && (
           <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-sm space-y-4">
             <div className="flex items-center justify-between">
@@ -364,7 +358,6 @@ export default function PainelAdmin() {
           </div>
         )}
 
-        {/* RADAR SEMPRE VISÍVEL: MATRÍCULAS & MENSALIDADES PERTO DE VENCER */}
         {!carregando && (
           <div
             className={`rounded-2xl border shadow-xs overflow-hidden ${
@@ -512,6 +505,7 @@ export default function PainelAdmin() {
             financeiro={financeiro}
             cursos={cursos}
             usuarios={usuarios}
+            matriculas={matriculas}
             recarregar={carregarTudo}
           />
         ) : abaAtiva === 'solicitacoes_bolsa' ? (
