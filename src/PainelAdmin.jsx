@@ -24,7 +24,7 @@ import AdminGestao from './AdminGestao';
 import AdminSolicitacoesBolsa from './AdminSolicitacoesBolsa';
 
 export default function PainelAdmin() {
-  const { userData, logout } = useAuth();
+  const { user, userData, logout } = useAuth();
   const [abaAtiva, setAbaAtiva] = useState('usuarios');
 
   const [financeiro, setFinanceiro] = useState([]);
@@ -89,6 +89,18 @@ export default function PainelAdmin() {
     carregarTudo();
   }, []);
 
+  // Verifica se o administrador atual tem permissão para ver/acessar o Financeiro
+  const podeVerFinanceiro = useMemo(() => {
+    if (usuarios.length === 0) return true;
+    const admins = usuarios.filter((u) =>
+      Array.isArray(u.roles) ? u.roles.includes('admin') : u.role === 'admin'
+    );
+    const algumAdminConfigurado = admins.some((a) => a.acessoFinanceiro === true);
+    if (!algumAdminConfigurado) return true; // Libera apenas até o primeiro admin ser configurado
+    const meuPerfil = usuarios.find((u) => u.id === user?.uid) || userData || {};
+    return meuPerfil.acessoFinanceiro === true;
+  }, [usuarios, user?.uid, userData]);
+
   const radarMensalidades = useMemo(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -123,7 +135,12 @@ export default function PainelAdmin() {
     });
 
     (matriculas || []).forEach((mat) => {
-      if (mat.status === 'cancelada' || mat.roleParticipante === 'bolsista' || mat.roleParticipante === 'prof') return;
+      if (
+        mat.status === 'cancelada' ||
+        mat.roleParticipante === 'bolsista' ||
+        mat.roleParticipante === 'prof'
+      )
+        return;
       const cursoObj = cursos.find((c) => c.id === mat.cursoId);
       if (!cursoObj || Number(cursoObj.valor || 0) <= 0) return;
 
@@ -214,8 +231,12 @@ export default function PainelAdmin() {
     { id: 'bolsistas_admin', label: 'Bolsistas & Pareceres', icon: Award },
     { id: 'solicitacoes_bolsa', label: 'Solicitações de Bolsa', icon: FileCheck2 },
     { id: 'eventos', label: 'Eventos', icon: Calendar },
-    { id: 'financeiro', label: 'Financeiro & Lucros', icon: DollarSign },
+    ...(podeVerFinanceiro
+      ? [{ id: 'financeiro', label: 'Financeiro & Lucros', icon: DollarSign }]
+      : []),
   ];
+
+  const abaEfetiva = abaAtiva === 'financeiro' && !podeVerFinanceiro ? 'usuarios' : abaAtiva;
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-zinc-900">
@@ -265,7 +286,7 @@ export default function PainelAdmin() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-2 overflow-x-auto pb-3 pt-1">
           {abas.map((tab) => {
             const Icone = tab.icon;
-            const ativa = abaAtiva === tab.id;
+            const ativa = abaEfetiva === tab.id;
             return (
               <button
                 key={tab.id}
@@ -358,7 +379,8 @@ export default function PainelAdmin() {
           </div>
         )}
 
-        {!carregando && (
+        {/* Radar de Mensalidades exibido apenas para quem tem permissão financeira */}
+        {!carregando && podeVerFinanceiro && (
           <div
             className={`rounded-2xl border shadow-xs overflow-hidden ${
               radarMensalidades.itens.length > 0
@@ -425,7 +447,7 @@ export default function PainelAdmin() {
                     )}
                   </button>
 
-                  {abaAtiva !== 'financeiro' && (
+                  {abaEfetiva !== 'financeiro' && (
                     <button
                       type="button"
                       onClick={() => setAbaAtiva('financeiro')}
@@ -447,9 +469,7 @@ export default function PainelAdmin() {
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <strong className="text-zinc-900 text-sm block">
-                          {item.alunoNome}
-                        </strong>
+                        <strong className="text-zinc-900 text-sm block">{item.alunoNome}</strong>
                         <span className="text-[11px] font-semibold text-zinc-600 block">
                           {item.cursoTitulo}
                         </span>
@@ -500,7 +520,7 @@ export default function PainelAdmin() {
           <div className="text-center py-20 text-zinc-500 font-semibold">
             Carregando dados do Studio...
           </div>
-        ) : abaAtiva === 'financeiro' ? (
+        ) : abaEfetiva === 'financeiro' && podeVerFinanceiro ? (
           <AdminFinanceiro
             financeiro={financeiro}
             cursos={cursos}
@@ -508,11 +528,11 @@ export default function PainelAdmin() {
             matriculas={matriculas}
             recarregar={carregarTudo}
           />
-        ) : abaAtiva === 'solicitacoes_bolsa' ? (
+        ) : abaEfetiva === 'solicitacoes_bolsa' ? (
           <AdminSolicitacoesBolsa recarregarGeral={carregarTudo} />
         ) : (
           <AdminGestao
-            aba={abaAtiva}
+            aba={abaEfetiva}
             usuarios={usuarios}
             cursos={cursos}
             eventos={eventos}
