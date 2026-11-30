@@ -30,6 +30,7 @@ import {
   Bell,
   Edit3,
   Plus,
+  Send,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -58,6 +59,14 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
   const [novaPerguntaTipo, setNovaPerguntaTipo] = useState('textarea');
   const [novaPerguntaOpcoes, setNovaPerguntaOpcoes] = useState('');
   const [novaPerguntaObrigatoria, setNovaPerguntaObrigatoria] = useState(true);
+
+  // Modal de Comunicado Geral Personalizado por E-mail
+  const [modalEmailGeralAberto, setModalEmailGeralAberto] = useState(false);
+  const [publicoEmailGeral, setPublicoEmailGeral] = useState('todos'); // todos | pendente | aprovado
+  const [editalFiltroEmail, setEditalFiltroEmail] = useState('todos');
+  const [assuntoEmailGeral, setAssuntoEmailGeral] = useState('');
+  const [mensagemEmailGeral, setMensagemEmailGeral] = useState('');
+  const [enviandoComunicadoGeral, setEnviandoComunicadoGeral] = useState(false);
 
   const [copiadoId, setCopiadoId] = useState('');
   const [filtroStatus, setFiltroStatus] = useState('pendente');
@@ -96,7 +105,6 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
     carregarDados();
   }, []);
 
-  // Funções de edição/exclusão de perguntas antes de publicar o Edital
   const editarEnunciadoPergunta = (idx, novoTexto) => {
     setPerguntasEdital((prev) =>
       prev.map((p, i) => (i === idx ? { ...p, enunciado: novoTexto } : p))
@@ -150,11 +158,11 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
     }
 
     const mesesConfigurados = Number(vigenciaMeses || 12);
-const fimObj = new Date(dataInicioBolsa + 'T00:00:00');
-fimObj.setMonth(fimObj.getMonth() + mesesConfigurados);
-const dataFimIso = !isNaN(fimObj.getTime())
-  ? fimObj.toISOString().split('T')[0]
-  : '2028-01-11';
+    const fimObj = new Date(dataInicioBolsa + 'T00:00:00');
+    fimObj.setMonth(fimObj.getMonth() + mesesConfigurados);
+    const dataFimIso = !isNaN(fimObj.getTime())
+      ? fimObj.toISOString().split('T')[0]
+      : '2028-01-11';
 
     try {
       await addDoc(collection(db, 'editais_bolsa'), {
@@ -162,7 +170,7 @@ const dataFimIso = !isNaN(fimObj.getTime())
         dataAvaliacao: dataAvaliacao.trim(),
         dataInicioBolsa,
         dataFimBolsa: dataFimIso,
-        vigenciaMeses: Number(vigenciaMeses || 6),
+        vigenciaMeses: mesesConfigurados,
         textoEdital,
         perguntas: perguntasEdital,
         status: 'aberto',
@@ -236,7 +244,19 @@ const dataFimIso = !isNaN(fimObj.getTime())
     setTimeout(() => setCopiadoId(''), 2500);
   };
 
+  // Envia via /api/enviar-email e valida se o Brevo aceitou o envio
   const enviarEmailSistema = async ({ to, subject, text, tipo, protocolo, nome }) => {
+    const resp = await fetch('/api/enviar-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ to, subject, text }),
+    });
+
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(data.error || `Falha HTTP ${resp.status} ao enviar e-mail.`);
+    }
+
     await addDoc(collection(db, 'comunicados_email'), {
       tipo,
       destinatarioEmail: to,
@@ -245,16 +265,11 @@ const dataFimIso = !isNaN(fimObj.getTime())
       assunto: subject,
       mensagem: text,
       statusEnvio: 'enviado',
+      messageId: data.messageId || '',
       criadoEm: new Date().toISOString(),
     });
 
-    const resp = await fetch('/api/enviar-email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to, subject, text }),
-    }).catch(() => null);
-
-    return resp;
+    return data;
   };
 
   const handleEnviarLembreteIndividual = async (sol) => {
@@ -288,10 +303,12 @@ Direção — Studio de Dança No Compasso`;
         ultimoLembreteEnviadoEm: new Date().toISOString(),
       });
 
-      alert(`✅ Lembrete enviado por e-mail para ${sol.nome} (${sol.email})!`);
+      alert(
+        `✅ Lembrete enviado pelo Brevo para ${sol.nome} (${sol.email})!\n\nObs.: Peça para verificar também a caixa de Spam/Promoções caso não apareça na caixa principal.`
+      );
       carregarDados();
     } catch (err) {
-      alert('Erro ao enviar lembrete: ' + err.message);
+      alert('❌ Erro ao enviar e-mail: ' + err.message);
     } finally {
       setProcessandoId('');
     }
@@ -312,6 +329,9 @@ Direção — Studio de Dança No Compasso`;
     }
 
     setEnviandoLembreteGeral(true);
+    let enviados = 0;
+    const falhas = [];
+
     try {
       for (const sol of pendentes) {
         const dataEncontro =
@@ -329,26 +349,104 @@ Vá com roupas confortáveis para praticar e chegue com 15 minutos de antecedên
 Atenciosamente,
 Direção — Studio de Dança No Compasso`;
 
-        await enviarEmailSistema({
-          to: sol.email,
-          subject: assunto,
-          text: texto,
-          tipo: 'lembrete_bolsa_lote',
-          protocolo: sol.protocolo,
-          nome: sol.nome,
-        });
+        try {
+          await enviarEmailSistema({
+            to: sol.email,
+            subject: assunto,
+            text: texto,
+            tipo: 'lembrete_bolsa_lote',
+            protocolo: sol.protocolo,
+            nome: sol.nome,
+          });
 
-        await updateDoc(doc(db, 'solicitacoes_bolsa', sol.id), {
-          ultimoLembreteEnviadoEm: new Date().toISOString(),
-        });
+          await updateDoc(doc(db, 'solicitacoes_bolsa', sol.id), {
+            ultimoLembreteEnviadoEm: new Date().toISOString(),
+          });
+          enviados++;
+        } catch (errEnvio) {
+          falhas.push(`${sol.nome} (${sol.email}): ${errEnvio.message}`);
+        }
       }
 
-      alert(`✅ Lembretes enviados com sucesso para ${pendentes.length} candidato(s)!`);
+      if (falhas.length > 0) {
+        alert(
+          `⚠️ ${enviados} enviado(s) com sucesso, mas ${falhas.length} falharam:\n\n${falhas.join('\n')}`
+        );
+      } else {
+        alert(`✅ Lembretes enviados com sucesso para todos os ${enviados} candidato(s)!`);
+      }
       carregarDados();
-    } catch (err) {
-      alert('Erro no envio em lote: ' + err.message);
     } finally {
       setEnviandoLembreteGeral(false);
+    }
+  };
+
+  // Filtra destinatários para o Comunicado Geral Personalizado
+  const destinatariosComunicadoGeral = solicitacoes.filter((s) => {
+    if (!s.email) return false;
+    const bateEdital =
+      editalFiltroEmail === 'todos' ? true : s.editalId === editalFiltroEmail;
+    const batePublico =
+      publicoEmailGeral === 'todos'
+        ? s.status !== 'reprovado'
+        : s.status === publicoEmailGeral;
+    return bateEdital && batePublico;
+  });
+
+  const handleDispararComunicadoGeral = async (e) => {
+    e.preventDefault();
+    if (!assuntoEmailGeral.trim() || !mensagemEmailGeral.trim()) {
+      alert('Preencha o assunto e a mensagem do comunicado.');
+      return;
+    }
+    if (destinatariosComunicadoGeral.length === 0) {
+      alert('Nenhum inscrito encontrado para os filtros selecionados.');
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Confirmar envio deste comunicado por e-mail para ${destinatariosComunicadoGeral.length} inscrito(s)?`
+      )
+    ) {
+      return;
+    }
+
+    setEnviandoComunicadoGeral(true);
+    let enviados = 0;
+    const falhas = [];
+
+    try {
+      for (const sol of destinatariosComunicadoGeral) {
+        const textoPersonalizado = `Olá, ${sol.nome}! (Protocolo: ${sol.protocolo})\n\n${mensagemEmailGeral.trim()}\n\nAtenciosamente,\nDireção — Studio de Dança No Compasso`;
+
+        try {
+          await enviarEmailSistema({
+            to: sol.email,
+            subject: assuntoEmailGeral.trim(),
+            text: textoPersonalizado,
+            tipo: 'comunicado_geral_bolsa',
+            protocolo: sol.protocolo,
+            nome: sol.nome,
+          });
+          enviados++;
+        } catch (err) {
+          falhas.push(`${sol.nome} (${sol.email}): ${err.message}`);
+        }
+      }
+
+      if (falhas.length > 0) {
+        alert(
+          `⚠️ ${enviados} e-mail(s) enviado(s), mas ${falhas.length} falharam:\n\n${falhas.join('\n')}`
+        );
+      } else {
+        alert(`✅ Comunicado enviado com sucesso para ${enviados} inscrito(s)!`);
+        setModalEmailGeralAberto(false);
+        setAssuntoEmailGeral('');
+        setMensagemEmailGeral('');
+      }
+    } finally {
+      setEnviandoComunicadoGeral(false);
     }
   };
 
@@ -445,7 +543,6 @@ Direção — Studio de Dança No Compasso`;
     URL.revokeObjectURL(url);
   };
 
-  // APROVAR CANDIDATO: habilita o usuário e a senha que ele escolheu na inscrição
   const handleAprovarCandidato = async (sol) => {
     if (
       !window.confirm(
@@ -483,13 +580,13 @@ Direção — Studio de Dança No Compasso`;
       }
 
       const dataEntrada = sol.dataInicioBolsaPrevista || '2027-01-11';
-const meses = Number(sol.vigenciaMeses || 12);
-let dataFim = sol.dataFimBolsaPrevista;
-if (!dataFim) {
-  const d = new Date(dataEntrada + 'T00:00:00');
-  d.setMonth(d.getMonth() + meses);
-  dataFim = d.toISOString().split('T')[0];
-}
+      const meses = Number(sol.vigenciaMeses || 12);
+      let dataFim = sol.dataFimBolsaPrevista;
+      if (!dataFim) {
+        const d = new Date(dataEntrada + 'T00:00:00');
+        d.setMonth(d.getMonth() + meses);
+        dataFim = d.toISOString().split('T')[0];
+      }
 
       const docId = uidCriado || `bolsista_${Date.now()}`;
       await setDoc(doc(db, 'users', docId), {
@@ -522,17 +619,22 @@ if (!dataFim) {
         dataAvaliacaoStatus: new Date().toISOString(),
       });
 
-      await enviarEmailSistema({
-        to: sol.email,
-        subject: `Parabéns! Você foi aprovado(a) na Seleção de Bolsistas — Studio No Compasso`,
-        text: `Olá, ${sol.nome}!\n\nÉ com alegria que informamos a sua APROVAÇÃO no processo seletivo "${sol.editalTitulo}"!\n\nSeu acesso ao Portal do Bolsista já está HABILITADO com o e-mail e a senha que você cadastrou na inscrição:\nLink de acesso: ${window.location.origin}/login\nUsuário: ${sol.email}\n\nNos vemos nos ensaios e turmas!\nDireção — Studio de Dança No Compasso`,
-        tipo: 'aprovacao_bolsa',
-        protocolo: sol.protocolo,
-        nome: sol.nome,
-      }).catch(() => {});
+      let avisoEmail = 'e o e-mail de boas-vindas foi enviado.';
+      try {
+        await enviarEmailSistema({
+          to: sol.email,
+          subject: `Parabéns! Você foi aprovado(a) na Seleção de Bolsistas — Studio No Compasso`,
+          text: `Olá, ${sol.nome}!\n\nÉ com alegria que informamos a sua APROVAÇÃO no processo seletivo "${sol.editalTitulo}"!\n\nSeu acesso ao Portal do Bolsista já está HABILITADO com o e-mail e a senha que você cadastrou na inscrição:\nLink de acesso: ${window.location.origin}/login\nUsuário: ${sol.email}\n\nNos vemos nos ensaios e turmas!\nDireção — Studio de Dança No Compasso`,
+          tipo: 'aprovacao_bolsa',
+          protocolo: sol.protocolo,
+          nome: sol.nome,
+        });
+      } catch (emailErr) {
+        avisoEmail = `porém o e-mail falhou (${emailErr.message}).`;
+      }
 
       alert(
-        `✅ ${sol.nome} foi APROVADO(A)!\n\nO usuário (${sol.email}) e a senha escolhida na inscrição foram habilitados e o e-mail de boas-vindas foi enviado.`
+        `✅ ${sol.nome} foi APROVADO(A)!\n\nO usuário (${sol.email}) e a senha escolhida na inscrição foram habilitados ${avisoEmail}`
       );
       setCandidatoAberto(null);
       await carregarDados();
@@ -608,6 +710,17 @@ if (!dataFim) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {solicitacoes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setModalEmailGeralAberto(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2.5 text-xs font-bold uppercase text-white transition"
+              >
+                <Send size={15} />
+                Comunicado Geral E-mail
+              </button>
+            )}
+
             {qtdPendentes > 0 && (
               <button
                 type="button"
@@ -787,7 +900,6 @@ if (!dataFim) {
                 ))}
               </div>
 
-              {/* ADICIONAR NOVA PERGUNTA CUSTOMIZADA */}
               <div className="pt-3 border-t border-zinc-200 space-y-2">
                 <p className="text-[11px] font-bold uppercase text-zinc-600">
                   + Adicionar Nova Pergunta ao Edital
@@ -1090,6 +1202,122 @@ if (!dataFim) {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* MODAL DE COMUNICADO GERAL PERSONALIZADO POR E-MAIL */}
+      {modalEmailGeralAberto && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <form
+            onSubmit={handleDispararComunicadoGeral}
+            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-sky-600 block">
+                  Disparo em Massa • Brevo
+                </span>
+                <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                  Enviar Comunicado Geral por E-mail
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModalEmailGeralAberto(false)}
+                className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                  Edital
+                </label>
+                <select
+                  value={editalFiltroEmail}
+                  onChange={(e) => setEditalFiltroEmail(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-semibold"
+                >
+                  <option value="todos">Todos os Editais</option>
+                  {editais.map((ed) => (
+                    <option key={ed.id} value={ed.id}>
+                      {ed.titulo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                  Público-Alvo
+                </label>
+                <select
+                  value={publicoEmailGeral}
+                  onChange={(e) => setPublicoEmailGeral(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-semibold"
+                >
+                  <option value="todos">Todos os Inscritos (exceto reprovados)</option>
+                  <option value="pendente">Apenas Pendentes / Aguardando Banca</option>
+                  <option value="aprovado">Apenas Aprovados</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-semibold">
+              Destinatários selecionados: <strong>{destinatariosComunicadoGeral.length}</strong>{' '}
+              candidato(s)
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                Assunto do E-mail *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex: Aviso Importante — Seleção de Bolsistas No Compasso"
+                value={assuntoEmailGeral}
+                onChange={(e) => setAssuntoEmailGeral(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                Mensagem *
+              </label>
+              <textarea
+                rows="5"
+                required
+                placeholder="Digite o aviso que será enviado (o sistema inclui automaticamente o nome e protocolo de cada candidato)..."
+                value={mensagemEmailGeral}
+                onChange={(e) => setMensagemEmailGeral(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs leading-relaxed"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setModalEmailGeralAberto(false)}
+                className="rounded-xl border border-zinc-300 px-4 py-2.5 text-xs font-bold uppercase text-zinc-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={enviandoComunicadoGeral || destinatariosComunicadoGeral.length === 0}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-5 py-2.5 text-xs font-bold uppercase text-white disabled:opacity-50"
+              >
+                <Send size={14} />
+                {enviandoComunicadoGeral
+                  ? 'Disparando E-mails...'
+                  : `Enviar para ${destinatariosComunicadoGeral.length} Inscrito(s)`}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 
