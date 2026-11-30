@@ -6,6 +6,7 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  addDoc,
 } from 'firebase/firestore';
 import {
   Link2,
@@ -18,6 +19,7 @@ import {
   ShieldCheck,
   Clock,
   ExternalLink,
+  Mail,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -33,6 +35,7 @@ export function GeradorLinkCadastroUnico() {
   const { userData } = useAuth();
   const [modalidade, setModalidade] = useState('aluno');
   const [nomeSugerido, setNomeSugerido] = useState('');
+  const [emailSugerido, setEmailSugerido] = useState('');
   const [dataEntradaBolsa, setDataEntradaBolsa] = useState(
     new Date().toISOString().split('T')[0]
   );
@@ -42,7 +45,11 @@ export function GeradorLinkCadastroUnico() {
   const [convites, setConvites] = useState([]);
   const [gerando, setGerando] = useState(false);
   const [ultimoLinkGerado, setUltimoLinkGerado] = useState('');
+  const [ultimoNomeGerado, setUltimoNomeGerado] = useState('');
+  const [ultimoEmailGerado, setUltimoEmailGerado] = useState('');
+  const [ultimaModalidadeGerada, setUltimaModalidadeGerada] = useState('aluno');
   const [copiadoId, setCopiadoId] = useState('');
+  const [enviandoEmailId, setEnviandoEmailId] = useState('');
 
   const carregarConvites = async () => {
     try {
@@ -78,6 +85,7 @@ export function GeradorLinkCadastroUnico() {
         token,
         modalidade,
         nomeSugerido: nomeSugerido.trim(),
+        emailSugerido: emailSugerido.trim().toLowerCase(),
         dataEntradaBolsa: modalidade === 'bolsista' ? dataEntradaBolsa : '',
         vigenciaBolsaMeses: modalidade === 'bolsista' ? Number(vigenciaBolsaMeses) : 0,
         podeAvaliarBolsistas: modalidade === 'prof' ? podeAvaliarBolsistas : false,
@@ -88,7 +96,11 @@ export function GeradorLinkCadastroUnico() {
       });
 
       setUltimoLinkGerado(urlCompleta);
+      setUltimoNomeGerado(nomeSugerido.trim());
+      setUltimoEmailGerado(emailSugerido.trim().toLowerCase());
+      setUltimaModalidadeGerada(modalidade);
       setNomeSugerido('');
+      setEmailSugerido('');
       await carregarConvites();
     } catch (err) {
       alert('Erro ao gerar link de convite: ' + err.message);
@@ -112,6 +124,66 @@ export function GeradorLinkCadastroUnico() {
     const saudacao = nomeRef ? `Olá, ${nomeRef}!` : 'Olá!';
     const msg = `${saudacao} Segue seu link exclusivo (uso único) para realizar seu cadastro como *${rotulo}* no portal do *No Compasso Studio de Dança*:\n\n${url}\n\n⚠️ Atenção: este link expira assim que você concluir o envio.`;
     window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  const enviarEmailConvite = async (url, mod, nomeRef, emailPadrao = '', idRef = 'topo') => {
+    const destino = window.prompt(
+      'Informe o e-mail do destinatário para enviar este link de cadastro:',
+      emailPadrao || ''
+    );
+    if (!destino || !destino.trim()) return;
+
+    const emailLimpo = destino.trim().toLowerCase();
+    const rotulo = LABELS_MOD[mod]?.nome || 'Integrante';
+    const saudacao = nomeRef ? `Olá, ${nomeRef}!` : 'Olá!';
+
+    const assunto = `Convite de Cadastro (${rotulo}) — Studio de Dança No Compasso`;
+    const texto = `${saudacao}
+
+Você recebeu um convite exclusivo para realizar seu cadastro como ${rotulo} no portal do Studio de Dança No Compasso.
+
+Acesse o link abaixo para preencher seus dados e criar sua senha de acesso:
+${url}
+
+⚠️ Atenção: Este link é de uso único e expira automaticamente assim que você concluir o envio.
+
+Atenciosamente,
+Direção — Studio de Dança No Compasso`;
+
+    setEnviandoEmailId(idRef);
+    try {
+      const resp = await fetch('/api/enviar-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: emailLimpo,
+          subject: assunto,
+          text: texto,
+        }),
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.error || `Falha HTTP ${resp.status} ao enviar e-mail.`);
+      }
+
+      await addDoc(collection(db, 'comunicados_email'), {
+        tipo: 'convite_cadastro_unico',
+        destinatarioEmail: emailLimpo,
+        destinatarioNome: nomeRef || 'Convidado(a)',
+        assunto,
+        mensagem: texto,
+        statusEnvio: 'enviado',
+        messageId: data.messageId || '',
+        criadoEm: new Date().toISOString(),
+      });
+
+      alert(`✅ Convite enviado por e-mail com sucesso para ${emailLimpo}!`);
+    } catch (err) {
+      alert('❌ Erro ao enviar convite por e-mail: ' + err.message);
+    } finally {
+      setEnviandoEmailId('');
+    }
   };
 
   const revogarConvite = async (id) => {
@@ -146,38 +218,51 @@ export function GeradorLinkCadastroUnico() {
             Modalidade do Cadastro *
           </label>
           <select
-  value={modalidade}
-  onChange={(e) => setModalidade(e.target.value)}
-  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
->
-  <option value="aluno">Aluno(a)</option>
-  <option value="prof">Professor(a)</option>
-  <option value="bolsista">Bolsista</option>
-  <option value="admin">Admin / Coordenação</option>
-</select>
+            value={modalidade}
+            onChange={(e) => setModalidade(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
+          >
+            <option value="aluno">Aluno(a)</option>
+            <option value="prof">Professor(a)</option>
+            <option value="bolsista">Bolsista</option>
+            <option value="admin">Admin / Coordenação</option>
+          </select>
         </div>
 
-        <div className="md:col-span-5">
+        <div className="md:col-span-3">
           <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-            Nome de Referência / Destinatário (Opcional)
+            Nome (Opcional)
           </label>
           <input
             type="text"
-            placeholder="Ex: Maria Clara (para identificar o link)"
+            placeholder="Ex: Maria Clara"
             value={nomeSugerido}
             onChange={(e) => setNomeSugerido(e.target.value)}
             className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
           />
         </div>
 
-        <div className="md:col-span-4">
+        <div className="md:col-span-3">
+          <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+            E-mail (Opcional)
+          </label>
+          <input
+            type="email"
+            placeholder="maria@email.com"
+            value={emailSugerido}
+            onChange={(e) => setEmailSugerido(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+          />
+        </div>
+
+        <div className="md:col-span-3">
           <button
             type="submit"
             disabled={gerando}
             className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] py-2.5 px-4 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
           >
             <UserPlus size={16} />
-            {gerando ? 'Gerando...' : 'Gerar Link Exclusivo'}
+            {gerando ? 'Gerando...' : 'Gerar Link'}
           </button>
         </div>
 
@@ -244,12 +329,33 @@ export function GeradorLinkCadastroUnico() {
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-bold uppercase text-white"
             >
               {copiadoId === 'topo' ? <Check size={15} /> : <Copy size={15} />}
-              {copiadoId === 'topo' ? 'Copiado!' : 'Copiar Link'}
+              {copiadoId === 'topo' ? 'Copiado!' : 'Copiar'}
+            </button>
+            <button
+              type="button"
+              disabled={enviandoEmailId === 'topo'}
+              onClick={() =>
+                enviarEmailConvite(
+                  ultimoLinkGerado,
+                  ultimaModalidadeGerada,
+                  ultimoNomeGerado,
+                  ultimoEmailGerado,
+                  'topo'
+                )
+              }
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs font-bold uppercase text-white"
+            >
+              <Mail size={15} />
+              {enviandoEmailId === 'topo' ? 'Enviando...' : 'E-mail'}
             </button>
             <button
               type="button"
               onClick={() =>
-                abrirWhatsAppConvite(ultimoLinkGerado, modalidade, nomeSugerido)
+                abrirWhatsAppConvite(
+                  ultimoLinkGerado,
+                  ultimaModalidadeGerada,
+                  ultimoNomeGerado
+                )
               }
               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366] hover:brightness-95 px-4 py-2 text-xs font-bold uppercase text-white"
             >
@@ -296,6 +402,9 @@ export function GeradorLinkCadastroUnico() {
                       {c.nomeSugerido && (
                         <strong className="text-zinc-900">• {c.nomeSugerido}</strong>
                       )}
+                      {c.emailSugerido && (
+                        <span className="text-zinc-500">({c.emailSugerido})</span>
+                      )}
                     </div>
 
                     <p className="text-[11px] text-zinc-500">
@@ -319,6 +428,23 @@ export function GeradorLinkCadastroUnico() {
                         >
                           {copiadoId === c.id ? <Check size={13} /> : <Copy size={13} />}
                           {copiadoId === c.id ? 'Copiado' : 'Copiar'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={enviandoEmailId === c.id}
+                          onClick={() =>
+                            enviarEmailConvite(
+                              linkItem,
+                              c.modalidade,
+                              c.nomeSugerido,
+                              c.emailSugerido,
+                              c.id
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sky-700"
+                        >
+                          <Mail size={13} />
+                          {enviandoEmailId === c.id ? '...' : 'E-mail'}
                         </button>
                         <button
                           type="button"
