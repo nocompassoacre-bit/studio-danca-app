@@ -23,6 +23,10 @@ import {
   Eye,
   EyeOff,
   CalendarClock,
+  MessageCircle,
+  ChevronDown,
+  ChevronUp,
+  UserPlus,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -39,9 +43,8 @@ function calcularQuintoDiaUtilPagamento(mesReferencia) {
   if (!mesReferencia || !mesReferencia.includes('-')) return null;
   const [anoStr, mesStr] = mesReferencia.split('-');
   let ano = Number(anoStr);
-  let mes = Number(mesStr); // 1 a 12
+  let mes = Number(mesStr);
 
-  // O repasse das aulas do mês X vence no 5º dia útil do mês X + 1
   mes += 1;
   if (mes > 12) {
     mes = 1;
@@ -54,7 +57,7 @@ function calcularQuintoDiaUtilPagamento(mesReferencia) {
 
   while (diasUteisContados < 5) {
     dataAlvo = new Date(ano, mes - 1, dia);
-    const diaSemana = dataAlvo.getDay(); // 0 = Domingo, 6 = Sábado
+    const diaSemana = dataAlvo.getDay();
     if (diaSemana !== 0 && diaSemana !== 6) {
       diasUteisContados += 1;
     }
@@ -80,6 +83,7 @@ export default function AdminFinanceiro({
   const mesAtualPadrao = new Date().toISOString().slice(0, 7);
   const [periodo, setPeriodo] = useState(mesAtualPadrao);
   const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
+  const [radarExpandido, setRadarExpandido] = useState(true);
 
   // Modais
   const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
@@ -113,7 +117,10 @@ export default function AdminFinanceiro({
   const [editPixValor, setEditPixValor] = useState('');
   const [salvandoPix, setSalvandoPix] = useState(false);
 
-  // Gestão de Acessos & Senhas Específicas do Financeiro (com olhinho por admin)
+  // Gestão de Acessos & Senhas Específicas do Financeiro
+  const [novoAdminIdSelecionado, setNovoAdminIdSelecionado] = useState('');
+  const [novaSenhaNovoAdmin, setNovaSenhaNovoAdmin] = useState('');
+  const [mostrarSenhaNovoAdmin, setMostrarSenhaNovoAdmin] = useState(false);
   const [novasSenhasAdmin, setNovasSenhasAdmin] = useState({});
   const [mostrarSenhaAdminMap, setMostrarSenhaAdminMap] = useState({});
   const [salvandoAcessoId, setSalvandoAcessoId] = useState(null);
@@ -126,6 +133,20 @@ export default function AdminFinanceiro({
       usuarios.filter((u) =>
         Array.isArray(u.roles) ? u.roles.includes('admin') : u.role === 'admin'
       ),
+    [usuarios]
+  );
+
+  // Usuários que ainda não estão na lista de admins autorizados (para poder adicionar novo acesso)
+  const usuariosDisponiveisParaLiberar = useMemo(
+    () =>
+      usuarios
+        .filter((u) => {
+          const isAdmin = Array.isArray(u.roles)
+            ? u.roles.includes('admin')
+            : u.role === 'admin';
+          return !isAdmin || u.acessoFinanceiro !== true;
+        })
+        .sort((a, b) => (a.nome || '').localeCompare(b.nome || '')),
     [usuarios]
   );
 
@@ -143,6 +164,120 @@ export default function AdminFinanceiro({
     !algumAdminTemAcesso || meuPerfilAtual.acessoFinanceiro === true;
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
+
+  // =========================================================================
+  // RADAR DE MENSALIDADES (EXCLUSIVO DA ABA FINANCEIRO - VENCIDAS VS A VENCER)
+  // =========================================================================
+  const radarMensalidades = useMemo(() => {
+    const hoje = new Date();
+    hoje.setHours(0, 0, 0, 0);
+    const mesAtualPrefix = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}`;
+
+    const chavesJaListadas = new Set();
+    const vencidas = [];
+    const aVencer = [];
+
+    (financeiro || []).forEach((f) => {
+      if (f.tipo !== 'receita' || f.status !== 'pendente' || !f.dataVencimento) return;
+      const venc = new Date(f.dataVencimento + 'T00:00:00');
+      if (isNaN(venc.getTime())) return;
+
+      const diffDias = Math.ceil((venc.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+      if (diffDias <= 7) {
+        const alunoObj = usuarios.find((u) => u.id === f.alunoId);
+        const cursoObj = cursos.find((c) => c.id === f.cursoId);
+        chavesJaListadas.add(`${f.alunoId}_${f.cursoId}`);
+
+        const item = {
+          id: f.id,
+          alunoId: f.alunoId,
+          alunoNome: alunoObj?.nome || f.alunoNomeAvulso || f.alunoNome || 'Aluno(a)',
+          telefone: (alunoObj?.telefone || f.telefone || '').replace(/\D/g, ''),
+          cursoTitulo: cursoObj?.titulo || f.tituloItem || 'Turma / Mensalidade',
+          valor: Number(f.valor || 0),
+          diffDias,
+          vencimentoBr: f.dataVencimento.split('-').reverse().join('/'),
+        };
+
+        if (diffDias < 0) vencidas.push(item);
+        else aVencer.push(item);
+      }
+    });
+
+    (matriculas || []).forEach((mat) => {
+      if (
+        mat.status === 'cancelada' ||
+        mat.roleParticipante === 'bolsista' ||
+        mat.roleParticipante === 'prof'
+      )
+        return;
+      const cursoObj = cursos.find((c) => c.id === mat.cursoId);
+      if (!cursoObj || Number(cursoObj.valor || 0) <= 0) return;
+
+      const chave = `${mat.alunoId}_${mat.cursoId}`;
+      if (chavesJaListadas.has(chave)) return;
+
+      const alunoObj = usuarios.find((u) => u.id === mat.alunoId);
+      const papeis = Array.isArray(alunoObj?.roles) ? alunoObj.roles : [alunoObj?.role];
+      if (papeis.includes('bolsista')) return;
+
+      const jaPagouMes = (financeiro || []).some(
+        (f) =>
+          f.alunoId === mat.alunoId &&
+          f.cursoId === mat.cursoId &&
+          f.status === 'pago' &&
+          (f.dataPagamento || f.dataVencimento || '').startsWith(mesAtualPrefix)
+      );
+      if (jaPagouMes) return;
+
+      const diaVenc = Number(cursoObj.diaVencimento) || 5;
+      let dataAlvo = new Date(hoje.getFullYear(), hoje.getMonth(), diaVenc);
+      if ((hoje.getTime() - dataAlvo.getTime()) / (1000 * 60 * 60 * 24) > 20) {
+        dataAlvo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, diaVenc);
+      }
+
+      const diffDias = Math.ceil((dataAlvo.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
+      if (diffDias <= 7) {
+        const item = {
+          id: `mat_${mat.id}`,
+          alunoId: mat.alunoId,
+          alunoNome: alunoObj?.nome || mat.alunoNome || 'Aluno(a)',
+          telefone: (alunoObj?.telefone || '').replace(/\D/g, ''),
+          cursoTitulo: cursoObj.titulo,
+          valor: Number(cursoObj.valor || 0),
+          diffDias,
+          vencimentoBr: dataAlvo.toLocaleDateString('pt-BR'),
+        };
+
+        if (diffDias < 0) vencidas.push(item);
+        else aVencer.push(item);
+      }
+    });
+
+    vencidas.sort((a, b) => a.diffDias - b.diffDias);
+    aVencer.sort((a, b) => a.diffDias - b.diffDias);
+
+    return {
+      vencidas,
+      aVencer,
+      totalVencidas: vencidas.reduce((acc, i) => acc + i.valor, 0),
+      totalAVencer: aVencer.reduce((acc, i) => acc + i.valor, 0),
+      totalGeral: vencidas.length + aVencer.length,
+    };
+  }, [financeiro, matriculas, usuarios, cursos]);
+
+  const gerarLinkWhatsAppCobranca = (item) => {
+    const fone = item.telefone.startsWith('55') ? item.telefone : `55${item.telefone}`;
+    const texto =
+      item.diffDias < 0
+        ? `Olá, ${item.alunoNome}! Tudo bem? Consta em aberto a mensalidade da turma *${item.cursoTitulo}* (R$ ${item.valor
+            .toFixed(2)
+            .replace('.', ',')}), vencida em *${item.vencimentoBr}*. Podemos te ajudar com o pagamento? — No Compasso Studio de Dança 💃🕺`
+        : `Olá, ${item.alunoNome}! Tudo bem? Passando para lembrar com carinho da mensalidade da turma *${item.cursoTitulo}* (R$ ${item.valor
+            .toFixed(2)
+            .replace('.', ',')}), que vence em *${item.vencimentoBr}*. Qualquer dúvida, estamos à disposição! — No Compasso Studio de Dança 💃🕺`;
+    return `https://wa.me/${fone}?text=${encodeURIComponent(texto)}`;
+  };
 
   const alunos = useMemo(
     () =>
@@ -364,7 +499,7 @@ export default function AdminFinanceiro({
   };
 
   // =========================================================================
-  // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX E ESTORNO
+  // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX, ESTORNO E NOVO ACESSO
   // =========================================================================
   const handleSalvarReceita = async (e) => {
     e.preventDefault();
@@ -422,7 +557,6 @@ export default function AdminFinanceiro({
     e.preventDefault();
     if (!profModalObj) return;
 
-    // Exige a senha SOMENTE aqui na hora de pagar
     if (!validarSenhaNaHoraDoPagamento()) return;
 
     if (valorLiquidoFinalRepasse <= 0) {
@@ -581,6 +715,50 @@ export default function AdminFinanceiro({
     }
   };
 
+  // =========================================================================
+  // CADASTRAR NOVO ACESSO AO FINANCEIRO (PROMOVE USUÁRIO E DEFINE SENHA)
+  // =========================================================================
+  const handleCadastrarNovoAcessoFinanceiro = async (e) => {
+    e.preventDefault();
+    if (!novoAdminIdSelecionado) {
+      alert('Selecione um usuário cadastrado na lista.');
+      return;
+    }
+    const senhaLimpa = novaSenhaNovoAdmin.trim();
+    if (senhaLimpa.length < 4) {
+      alert('A senha financeira deve ter pelo menos 4 caracteres.');
+      return;
+    }
+
+    const usuarioAlvo = usuarios.find((u) => u.id === novoAdminIdSelecionado);
+    if (!usuarioAlvo) return;
+
+    const papeisAtuais = Array.isArray(usuarioAlvo.roles)
+      ? usuarioAlvo.roles
+      : usuarioAlvo.role
+      ? [usuarioAlvo.role]
+      : ['aluno'];
+    const novosPapeis = Array.from(new Set([...papeisAtuais, 'admin']));
+
+    setSalvandoAcessoId(usuarioAlvo.id);
+    try {
+      await updateDoc(doc(db, 'users', usuarioAlvo.id), {
+        roles: novosPapeis,
+        role: 'admin',
+        acessoFinanceiro: true,
+        senhaFinanceira: senhaLimpa,
+      });
+      setNovoAdminIdSelecionado('');
+      setNovaSenhaNovoAdmin('');
+      alert(`✅ Acesso financeiro e senha de pagamento liberados para ${usuarioAlvo.nome}!`);
+      recarregar();
+    } catch (err) {
+      alert('Erro ao liberar novo acesso: ' + err.message);
+    } finally {
+      setSalvandoAcessoId(null);
+    }
+  };
+
   const handleToggleAcessoAdmin = async (adminAlvo) => {
     const novoStatus = !adminAlvo.acessoFinanceiro;
     if (!novoStatus && adminAlvo.id === user?.uid) {
@@ -718,6 +896,168 @@ export default function AdminFinanceiro({
       {/* ===================================================================== */}
       {subAba === 'caixa' && (
         <>
+          {/* RADAR DE MENSALIDADES SEPARADO CLARAMENTE ENTRE VENCIDAS E A VENCER */}
+          {radarMensalidades.totalGeral > 0 && (
+            <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-500 block">
+                    Radar de Mensalidades (Janela de 7 Dias)
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3 mt-1 text-xs">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-100 text-red-800 font-bold">
+                      <AlertTriangle size={13} />
+                      {radarMensalidades.vencidas.length} Vencida(s) (Em atraso): R${' '}
+                      {radarMensalidades.totalVencidas.toFixed(2).replace('.', ',')}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 font-bold">
+                      <Clock size={13} />
+                      {radarMensalidades.aVencer.length} A Vencer (No prazo): R${' '}
+                      {radarMensalidades.totalAVencer.toFixed(2).replace('.', ',')}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setRadarExpandido((prev) => !prev)}
+                  className="self-start sm:self-center inline-flex items-center gap-1 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-1.5 text-xs font-bold uppercase text-zinc-700 hover:bg-zinc-100"
+                >
+                  {radarExpandido ? (
+                    <>
+                      Recolher <ChevronUp size={14} />
+                    </>
+                  ) : (
+                    <>
+                      Expandir ({radarMensalidades.totalGeral}) <ChevronDown size={14} />
+                    </>
+                  )}
+                </button>
+              </div>
+
+              {radarExpandido && (
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
+                  {/* COLUNA 1: VENCIDAS / EM ATRASO (VERMELHO) */}
+                  <div className="rounded-xl border border-red-200 bg-red-50/40 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase text-red-800 flex items-center gap-1.5">
+                        <AlertTriangle size={15} />
+                        Mensalidades Vencidas ({radarMensalidades.vencidas.length})
+                      </span>
+                      <strong className="text-xs text-red-800">
+                        R$ {radarMensalidades.totalVencidas.toFixed(2).replace('.', ',')}
+                      </strong>
+                    </div>
+
+                    {radarMensalidades.vencidas.length === 0 ? (
+                      <p className="text-xs text-zinc-500 py-2">
+                        Nenhuma mensalidade vencida no momento.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {radarMensalidades.vencidas.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-3 rounded-xl bg-white border border-red-200 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <strong className="text-zinc-900 block">{item.alunoNome}</strong>
+                              <span className="text-[11px] text-zinc-500 block">
+                                {item.cursoTitulo}
+                              </span>
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold uppercase">
+                                Venceu há {Math.abs(item.diffDias)}d ({item.vencimentoBr})
+                              </span>
+                            </div>
+                            <div className="text-right space-y-1.5 shrink-0">
+                              <strong className="text-sm font-bold text-red-700 block">
+                                R$ {item.valor.toFixed(2).replace('.', ',')}
+                              </strong>
+                              {item.telefone ? (
+                                <a
+                                  href={gerarLinkWhatsAppCobranca(item)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white"
+                                >
+                                  <MessageCircle size={12} /> Cobrar
+                                </a>
+                              ) : (
+                                <span className="text-[10px] text-zinc-400 block">
+                                  Sem telefone
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* COLUNA 2: A VENCER NOS PRÓXIMOS 7 DIAS (AZUL / NO PRAZO) */}
+                  <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold uppercase text-sky-900 flex items-center gap-1.5">
+                        <Clock size={15} />
+                        A Vencer nos Próximos 7 Dias ({radarMensalidades.aVencer.length})
+                      </span>
+                      <strong className="text-xs text-sky-900">
+                        R$ {radarMensalidades.totalAVencer.toFixed(2).replace('.', ',')}
+                      </strong>
+                    </div>
+
+                    {radarMensalidades.aVencer.length === 0 ? (
+                      <p className="text-xs text-zinc-500 py-2">
+                        Nenhuma mensalidade próxima do vencimento.
+                      </p>
+                    ) : (
+                      <div className="space-y-2">
+                        {radarMensalidades.aVencer.map((item) => (
+                          <div
+                            key={item.id}
+                            className="p-3 rounded-xl bg-white border border-sky-200 flex items-center justify-between gap-2 text-xs"
+                          >
+                            <div>
+                              <strong className="text-zinc-900 block">{item.alunoNome}</strong>
+                              <span className="text-[11px] text-zinc-500 block">
+                                {item.cursoTitulo}
+                              </span>
+                              <span className="inline-block mt-1 px-2 py-0.5 rounded bg-sky-100 text-sky-900 text-[10px] font-bold uppercase">
+                                {item.diffDias === 0
+                                  ? `Vence hoje (${item.vencimentoBr})`
+                                  : `Vence em ${item.diffDias} dia(s) (${item.vencimentoBr})`}
+                              </span>
+                            </div>
+                            <div className="text-right space-y-1.5 shrink-0">
+                              <strong className="text-sm font-bold text-[#4A041C] block">
+                                R$ {item.valor.toFixed(2).replace('.', ',')}
+                              </strong>
+                              {item.telefone ? (
+                                <a
+                                  href={gerarLinkWhatsAppCobranca(item)}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-sky-700 hover:bg-sky-800 px-2.5 py-1 text-[10px] font-bold text-white"
+                                >
+                                  <MessageCircle size={12} /> Lembrar
+                                </a>
+                              ) : (
+                                <span className="text-[10px] text-zinc-400 block">
+                                  Sem telefone
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Barra de Filtro e Botões Principais */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
             <div className="flex items-center gap-3">
               <Filter size={18} className="text-[#4A041C]" />
@@ -776,7 +1116,7 @@ export default function AdminFinanceiro({
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-              <div className="flex items-center justify-between text-amber-600 mb-2">
+              <div className="flex items-center justify-between text-sky-600 mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider">Valores a Receber</span>
                 <Clock size={20} />
               </div>
@@ -923,7 +1263,7 @@ export default function AdminFinanceiro({
                             </div>
                           )}
                           {item.status === 'pendente' && (
-                            <span className="font-bold text-amber-600">Pendente</span>
+                            <span className="font-bold text-sky-700">Pendente</span>
                           )}
                           {item.status === 'estornado' && (
                             <div>
@@ -977,10 +1317,18 @@ export default function AdminFinanceiro({
                 Professores, Chaves Pix & Prazo (5º Dia Útil)
               </h3>
               <p className="text-xs text-zinc-500">
-                O repasse das aulas do mês selecionado ({periodo === 'todos' ? mesAtualPadrao : periodo}) tem vencimento máximo até o{' '}
+                O repasse das aulas do mês selecionado (
+                {periodo === 'todos' ? mesAtualPadrao : periodo}) tem vencimento máximo até o{' '}
                 <strong>
-                  5º dia útil ({calcularQuintoDiaUtilPagamento(periodo === 'todos' ? mesAtualPadrao : periodo)?.br})
-                </strong>.
+                  5º dia útil (
+                  {
+                    calcularQuintoDiaUtilPagamento(
+                      periodo === 'todos' ? mesAtualPadrao : periodo
+                    )?.br
+                  }
+                  )
+                </strong>
+                .
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -1019,7 +1367,7 @@ export default function AdminFinanceiro({
                           Pago ({mesConsulta}) ✓
                         </span>
                       ) : (
-                        <span className="px-2.5 py-1 rounded-full bg-amber-100 text-amber-900 text-[10px] font-bold uppercase">
+                        <span className="px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 text-[10px] font-bold uppercase">
                           Até {calc.prazoQuintoDiaUtil?.br}
                         </span>
                       )}
@@ -1028,7 +1376,8 @@ export default function AdminFinanceiro({
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2">
                       <div className="truncate">
                         <span className="block text-[10px] font-bold uppercase text-zinc-400">
-                          Chave Pix ({p.tipoChavePix ? p.tipoChavePix.toUpperCase() : 'Não cadastrada'})
+                          Chave Pix (
+                          {p.tipoChavePix ? p.tipoChavePix.toUpperCase() : 'Não cadastrada'})
                         </span>
                         <span className="font-mono text-xs font-bold text-zinc-800">
                           {p.chavePix || 'Nenhuma chave salva'}
@@ -1093,117 +1442,191 @@ export default function AdminFinanceiro({
       {/* SUB-ABA 3: ACESSOS & SENHA ESPECÍFICA DO FINANCEIRO                   */}
       {/* ===================================================================== */}
       {subAba === 'acessos' && (
-        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
-          <div>
-            <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-              <ShieldCheck size={20} className="text-[#D81B60]" />
-              Controle de Acesso & Senhas Específicas para Pagamentos
-            </h3>
-            <p className="text-xs text-zinc-600 mt-1">
-              Defina quais administradores têm permissão para visualizar a aba{' '}
-              <strong>Financeiro & Lucros</strong> e cadastre a senha individual exigida na hora de
-              confirmar pagamentos.
-            </p>
+        <div className="space-y-6">
+          {/* FORMULÁRIO PARA CADASTRAR / LIBERAR NOVO ACESSO AO FINANCEIRO */}
+          <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+            <div>
+              <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+                <UserPlus size={20} className="text-[#D81B60]" />
+                Cadastrar Novo Acesso ao Financeiro
+              </h3>
+              <p className="text-xs text-zinc-600 mt-1">
+                Selecione qualquer pessoa cadastrada no sistema para liberar a aba{' '}
+                <strong>Financeiro & Lucros</strong> e já definir a senha que ela usará na hora de
+                fazer pagamentos.
+              </p>
+            </div>
+
+            <form
+              onSubmit={handleCadastrarNovoAcessoFinanceiro}
+              className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end"
+            >
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  1. Selecione a Pessoa Cadastrada
+                </label>
+                <select
+                  required
+                  value={novoAdminIdSelecionado}
+                  onChange={(e) => setNovoAdminIdSelecionado(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-bold text-zinc-900"
+                >
+                  <option value="">Escolha o usuário...</option>
+                  {usuariosDisponiveisParaLiberar.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nome} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  2. Senha de Pagamento (Mín. 4 dígitos)
+                </label>
+                <div className="relative">
+                  <input
+                    type={mostrarSenhaNovoAdmin ? 'text' : 'password'}
+                    required
+                    placeholder="Crie a senha financeira..."
+                    value={novaSenhaNovoAdmin}
+                    onChange={(e) => setNovaSenhaNovoAdmin(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 pl-3 pr-9 py-2.5 text-xs font-bold"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setMostrarSenhaNovoAdmin((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
+                    title={mostrarSenhaNovoAdmin ? 'Ocultar senha' : 'Ver senha'}
+                  >
+                    {mostrarSenhaNovoAdmin ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={Boolean(salvandoAcessoId)}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] py-2.5 px-4 text-xs font-bold uppercase text-white shadow-sm transition"
+              >
+                <UserCheck size={16} />
+                Liberar Acesso & Salvar Senha
+              </button>
+            </form>
           </div>
 
-          <div className="divide-y divide-zinc-200">
-            {adminsSistema.map((adm) => {
-              const autorizado = !algumAdminTemAcesso || adm.acessoFinanceiro === true;
-              const temSenha = Boolean((adm.senhaFinanceira || '').trim());
-              const visivel = Boolean(mostrarSenhaAdminMap[adm.id]);
-              return (
-                <div
-                  key={adm.id}
-                  className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex items-center gap-2">
-                      <strong className="text-sm text-zinc-900">{adm.nome}</strong>
-                      {autorizado ? (
-                        <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
-                          Acesso Liberado
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold uppercase">
-                          Acesso Bloqueado
-                        </span>
-                      )}
-                      {autorizado && (
-                        <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                            temSenha
-                              ? 'bg-cyan-100 text-cyan-900'
-                              : 'bg-amber-100 text-amber-900'
-                          }`}
-                        >
-                          {temSenha ? 'Senha Cadastrada ✓' : 'Sem Senha'}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-zinc-500">{adm.email}</p>
-                  </div>
+          {/* LISTA DOS ADMINISTRADORES JÁ CADASTRADOS */}
+          <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+            <div>
+              <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+                <ShieldCheck size={20} className="text-[#D81B60]" />
+                Administradores & Senhas de Pagamento Ativas
+              </h3>
+              <p className="text-xs text-zinc-600 mt-1">
+                Gerencie quem mantém o acesso à aba Financeiro e altere senhas individuais quando
+                precisar.
+              </p>
+            </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="relative">
-                      <input
-                        type={visivel ? 'text' : 'password'}
-                        placeholder={
-                          temSenha ? 'Alterar senha...' : 'Criar senha de pagamento...'
-                        }
-                        value={novasSenhasAdmin[adm.id] || ''}
-                        onChange={(e) =>
-                          setNovasSenhasAdmin((prev) => ({ ...prev, [adm.id]: e.target.value }))
-                        }
-                        className="rounded-xl border border-zinc-300 pl-3 pr-9 py-2 text-xs w-48"
-                      />
+            <div className="divide-y divide-zinc-200">
+              {adminsSistema.map((adm) => {
+                const autorizado = !algumAdminTemAcesso || adm.acessoFinanceiro === true;
+                const temSenha = Boolean((adm.senhaFinanceira || '').trim());
+                const visivel = Boolean(mostrarSenhaAdminMap[adm.id]);
+                return (
+                  <div
+                    key={adm.id}
+                    className="py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <strong className="text-sm text-zinc-900">{adm.nome}</strong>
+                        {autorizado ? (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
+                            Acesso Liberado
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-red-100 text-red-700 text-[10px] font-bold uppercase">
+                            Acesso Bloqueado
+                          </span>
+                        )}
+                        {autorizado && (
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                              temSenha
+                                ? 'bg-cyan-100 text-cyan-900'
+                                : 'bg-amber-100 text-amber-900'
+                            }`}
+                          >
+                            {temSenha ? 'Senha Cadastrada ✓' : 'Sem Senha'}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-zinc-500">{adm.email}</p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="relative">
+                        <input
+                          type={visivel ? 'text' : 'password'}
+                          placeholder={
+                            temSenha ? 'Alterar senha...' : 'Criar senha de pagamento...'
+                          }
+                          value={novasSenhasAdmin[adm.id] || ''}
+                          onChange={(e) =>
+                            setNovasSenhasAdmin((prev) => ({ ...prev, [adm.id]: e.target.value }))
+                          }
+                          className="rounded-xl border border-zinc-300 pl-3 pr-9 py-2 text-xs w-48"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setMostrarSenhaAdminMap((prev) => ({
+                              ...prev,
+                              [adm.id]: !prev[adm.id],
+                            }))
+                          }
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
+                          title={visivel ? 'Ocultar senha' : 'Ver senha'}
+                        >
+                          {visivel ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() =>
-                          setMostrarSenhaAdminMap((prev) => ({
-                            ...prev,
-                            [adm.id]: !prev[adm.id],
-                          }))
-                        }
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
-                        title={visivel ? 'Ocultar senha' : 'Ver senha'}
+                        disabled={salvandoAcessoId === adm.id}
+                        onClick={() => handleSalvarSenhaFinanceiraAdmin(adm)}
+                        className="rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-3.5 py-2 text-xs font-bold uppercase text-white"
                       >
-                        {visivel ? <EyeOff size={15} /> : <Eye size={15} />}
+                        Salvar Senha
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={salvandoAcessoId === adm.id}
+                        onClick={() => handleToggleAcessoAdmin(adm)}
+                        className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold uppercase transition ${
+                          autorizado
+                            ? 'border-red-300 text-red-600 hover:bg-red-50'
+                            : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
+                        }`}
+                      >
+                        {autorizado ? (
+                          <>
+                            <UserX size={14} /> Cancelar Acesso
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck size={14} /> Liberar Acesso
+                          </>
+                        )}
                       </button>
                     </div>
-
-                    <button
-                      type="button"
-                      disabled={salvandoAcessoId === adm.id}
-                      onClick={() => handleSalvarSenhaFinanceiraAdmin(adm)}
-                      className="rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-3.5 py-2 text-xs font-bold uppercase text-white"
-                    >
-                      Salvar Senha
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={salvandoAcessoId === adm.id}
-                      onClick={() => handleToggleAcessoAdmin(adm)}
-                      className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-xs font-bold uppercase transition ${
-                        autorizado
-                          ? 'border-red-300 text-red-600 hover:bg-red-50'
-                          : 'border-emerald-300 text-emerald-700 hover:bg-emerald-50'
-                      }`}
-                    >
-                      {autorizado ? (
-                        <>
-                          <UserX size={14} /> Cancelar Acesso
-                        </>
-                      ) : (
-                        <>
-                          <UserCheck size={14} /> Liberar Acesso
-                        </>
-                      )}
-                    </button>
                   </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       )}
@@ -1369,7 +1792,6 @@ export default function AdminFinanceiro({
       {modalPagarProfAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
           <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">
-            {/* Cabeçalho Fixo com X sempre visível */}
             <div className="bg-[#4A041C] px-5 py-3.5 text-white flex items-center justify-between shrink-0">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200 block">
@@ -1389,7 +1811,6 @@ export default function AdminFinanceiro({
               </button>
             </div>
 
-            {/* Corpo Rolável Internamente */}
             <form
               onSubmit={handleConfirmarPagamentoProfessor}
               className="flex flex-col flex-1 overflow-hidden"
@@ -1428,7 +1849,6 @@ export default function AdminFinanceiro({
                   </div>
                 </div>
 
-                {/* Aviso do Prazo Máximo (5º Dia Útil) */}
                 {calculoProfModal.prazoQuintoDiaUtil && (
                   <div className="p-2.5 rounded-xl bg-cyan-50 border border-cyan-200 flex items-center justify-between text-xs text-cyan-950">
                     <span className="inline-flex items-center gap-1.5 font-semibold">
