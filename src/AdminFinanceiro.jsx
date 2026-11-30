@@ -20,6 +20,9 @@ import {
   UserX,
   X,
   Wallet,
+  Eye,
+  EyeOff,
+  Unlock,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -41,8 +44,15 @@ export default function AdminFinanceiro({
   const { user, userData } = useAuth();
 
   const mesAtualPadrao = new Date().toISOString().slice(0, 7);
-  const [periodo, setPeriodo] = useState(mesAtualPadrao); // 'todos' ou 'YYYY-MM'
+  const [periodo, setPeriodo] = useState(mesAtualPadrao);
   const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
+
+  // =========================================================================
+  // CONTROLE DE SESSÃO DESBLOQUEADA DA ABA FINANCEIRO (PEDE APENAS A SENHA)
+  // =========================================================================
+  const [sessaoFinanceiraLiberada, setSessaoFinanceiraLiberada] = useState(false);
+  const [senhaEntradaDigitada, setSenhaEntradaDigitada] = useState('');
+  const [mostrarSenhaEntrada, setMostrarSenhaEntrada] = useState(false);
 
   // Modais
   const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
@@ -59,15 +69,14 @@ export default function AdminFinanceiro({
   const [observacaoReceita, setObservacaoReceita] = useState('');
   const [salvandoReceita, setSalvandoReceita] = useState(false);
 
-  // Formulário Pagar Professor (100% Automático + Bonificação + Senha Financeira)
+  // Formulário Pagar Professor
   const [mesRepasse, setMesRepasse] = useState(mesAtualPadrao);
   const [profSelecionadoId, setProfSelecionadoId] = useState('');
   const [bonificacao, setBonificacao] = useState('');
   const [motivoBonificacao, setMotivoBonificacao] = useState('');
   const [tipoChavePixForm, setTipoChavePixForm] = useState('cpf');
   const [chavePixForm, setChavePixForm] = useState('');
-  const [modoPagamentoProf, setModoPagamentoProf] = useState('automatico_mp'); // 'automatico_mp' | 'manual_pix'
-  const [senhaFinanceiraDigitada, setSenhaFinanceiraDigitada] = useState('');
+  const [modoPagamentoProf, setModoPagamentoProf] = useState('automatico_mp');
   const [processandoRepasse, setProcessandoRepasse] = useState(false);
 
   // Edição rápida de Chave Pix na lista de professores
@@ -75,12 +84,13 @@ export default function AdminFinanceiro({
   const [editPixValor, setEditPixValor] = useState('');
   const [salvandoPix, setSalvandoPix] = useState(false);
 
-  // Gestão de Senhas Específicas do Financeiro
+  // Gestão de Senhas Específicas do Financeiro (com olhinho por admin)
   const [novasSenhasAdmin, setNovasSenhasAdmin] = useState({});
+  const [mostrarSenhaAdminMap, setMostrarSenhaAdminMap] = useState({});
   const [salvandoAcessoId, setSalvandoAcessoId] = useState(null);
 
   // =========================================================================
-  // CONTROLE DE ACESSO RESTRITO AO FINANCEIRO
+  // VERIFICAÇÃO DE AUTORIZAÇÃO DE ACESSO AO FINANCEIRO
   // =========================================================================
   const adminsSistema = useMemo(
     () =>
@@ -100,9 +110,20 @@ export default function AdminFinanceiro({
     [usuarios, user?.uid, userData]
   );
 
-  // Se nenhum admin foi configurado ainda, libera para o primeiro admin configurar; depois só quem tem acessoFinanceiro === true
   const tenhoAcessoFinanceiro =
     !algumAdminTemAcesso || meuPerfilAtual.acessoFinanceiro === true;
+
+  const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
+
+  const handleDesbloquearAbaFinanceiro = (e) => {
+    e.preventDefault();
+    if (senhaEntradaDigitada.trim() === minhaSenhaFinanceiraSalva) {
+      setSessaoFinanceiraLiberada(true);
+      setSenhaEntradaDigitada('');
+    } else {
+      alert('❌ Senha Financeira incorreta!');
+    }
+  };
 
   const alunos = useMemo(
     () =>
@@ -149,8 +170,7 @@ export default function AdminFinanceiro({
   }, [cursos, matriculas, usuarios]);
 
   // =========================================================================
-  // CÁLCULO AUTOMÁTICO DE REPASSE POR PROFESSOR E MÊS
-  // Regra: 50% Studio / 50% dividido entre os profs da turma sobre o valor PAGO
+  // CÁLCULO AUTOMÁTICO DE REPASSE POR PROFESSOR E MÊS (50% STUDIO / 50% PROFS)
   // =========================================================================
   const calcularRepasseProfessorMes = (pId, mesRef) => {
     if (!pId || !mesRef) {
@@ -169,7 +189,6 @@ export default function AdminFinanceiro({
       const profsDaTurma = mapaProfsPorCurso[c.id] || [];
       if (!profsDaTurma.includes(pId)) return;
 
-      // Soma apenas o valor efetivamente PAGO pelos alunos naquele curso e mês (já com descontos aplicados)
       const pagamentosTurmaMes = financeiro.filter((f) => {
         if (f.tipo !== 'receita' || f.status !== 'pago') return false;
         if (f.cursoId !== c.id) return false;
@@ -183,7 +202,7 @@ export default function AdminFinanceiro({
       );
 
       const qtdProfs = Math.max(1, profsDaTurma.length);
-      const cotaDocenteTotal = arrecadadoLiquido * 0.5; // 50% para os professores
+      const cotaDocenteTotal = arrecadadoLiquido * 0.5;
       const valorEsteProf = cotaDocenteTotal / qtdProfs;
       const percentualEsteProf = 50 / qtdProfs;
 
@@ -305,24 +324,6 @@ export default function AdminFinanceiro({
   }, [lancamentosFiltrados, cursos, mapaProfsPorCurso]);
 
   // =========================================================================
-  // VALIDAÇÃO DA SENHA FINANCEIRA INDIVIDUAL DO ADMINISTRADOR
-  // =========================================================================
-  const validarSenhaFinanceiraUsuario = () => {
-    const senhaCadastrada = (meuPerfilAtual.senhaFinanceira || '').trim();
-    if (!senhaCadastrada) {
-      alert(
-        'Você ainda não definiu sua Senha Específica do Financeiro. Vá na aba "Acessos & Senha Financeira" e cadastre a sua senha antes de autorizar pagamentos.'
-      );
-      return false;
-    }
-    if (senhaFinanceiraDigitada.trim() !== senhaCadastrada) {
-      alert('❌ Senha Financeira incorreta! Operação bloqueada.');
-      return false;
-    }
-    return true;
-  };
-
-  // =========================================================================
   // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX E ESTORNO
   // =========================================================================
   const handleSalvarReceita = async (e) => {
@@ -364,7 +365,6 @@ export default function AdminFinanceiro({
     setMotivoBonificacao('');
     setTipoChavePixForm(pObj?.tipoChavePix || 'cpf');
     setChavePixForm(pObj?.chavePix || '');
-    setSenhaFinanceiraDigitada('');
     setModoPagamentoProf('automatico_mp');
     setModalPagarProfAberto(true);
   };
@@ -379,7 +379,6 @@ export default function AdminFinanceiro({
   const handleConfirmarPagamentoProfessor = async (e) => {
     e.preventDefault();
     if (!profModalObj) return;
-    if (!validarSenhaFinanceiraUsuario()) return;
 
     if (valorLiquidoFinalRepasse <= 0) {
       alert('O valor total a pagar precisa ser maior que R$ 0,00.');
@@ -396,7 +395,6 @@ export default function AdminFinanceiro({
 
     setProcessandoRepasse(true);
     try {
-      // 1. Se cadastrou ou alterou a Chave Pix no modal, salva automaticamente no perfil do professor
       if (chaveFinal && chaveFinal !== profModalObj.chavePix) {
         await updateDoc(doc(db, 'users', profModalObj.id), {
           chavePix: chaveFinal,
@@ -466,7 +464,6 @@ export default function AdminFinanceiro({
         }!`
       );
       setModalPagarProfAberto(false);
-      setSenhaFinanceiraDigitada('');
       recarregar();
     } catch (err) {
       alert('Erro no pagamento ao professor: ' + err.message);
@@ -494,15 +491,6 @@ export default function AdminFinanceiro({
   };
 
   const handleEstornar = async (item) => {
-    const senhaInformada = window.prompt(
-      'Digite sua SENHA FINANCEIRA para autorizar o estorno:'
-    );
-    if (!senhaInformada) return;
-    if (senhaInformada.trim() !== (meuPerfilAtual.senhaFinanceira || '').trim()) {
-      alert('❌ Senha Financeira incorreta! Estorno não autorizado.');
-      return;
-    }
-
     const motivo = window.prompt('Informe o motivo do estorno:');
     if (!motivo) return;
 
@@ -564,6 +552,9 @@ export default function AdminFinanceiro({
         senhaFinanceira: novaSenha,
       });
       setNovasSenhasAdmin((prev) => ({ ...prev, [adminAlvo.id]: '' }));
+      if (adminAlvo.id === user?.uid) {
+        setSessaoFinanceiraLiberada(true);
+      }
       alert(`✅ Senha financeira de ${adminAlvo.nome} atualizada com sucesso!`);
       recarregar();
     } catch (err) {
@@ -579,7 +570,7 @@ export default function AdminFinanceiro({
     cursos.find((c) => c.id === id)?.titulo || fallback || 'Geral / Evento';
 
   // =========================================================================
-  // TELA DE BLOQUEIO PARA ADMINS SEM PERMISSÃO FINANCEIRA
+  // 1. BLOQUEIO PARA ADMINS SEM PERMISSÃO FINANCEIRA
   // =========================================================================
   if (!tenhoAcessoFinanceiro) {
     return (
@@ -591,9 +582,61 @@ export default function AdminFinanceiro({
           Acesso Restrito ao Financeiro
         </h3>
         <p className="text-sm text-zinc-600">
-          Seu perfil de administrador não possui autorização para visualizar o caixa ou realizar
-          pagamentos. Solicite a liberação a um administrador que já tenha acesso financeiro.
+          Seu perfil de administrador não possui autorização para visualizar ou acessar a aba
+          Financeiro.
         </p>
+      </div>
+    );
+  }
+
+  // =========================================================================
+  // 2. TELA DE SENHA AO ABRIR A ABA FINANCEIRO (PEDE APENAS A SENHA)
+  // =========================================================================
+  if (minhaSenhaFinanceiraSalva && !sessaoFinanceiraLiberada) {
+    return (
+      <div className="bg-white rounded-3xl border border-zinc-200 p-8 sm:p-10 text-center max-w-md mx-auto my-8 shadow-md space-y-5">
+        <div className="w-14 h-14 rounded-2xl bg-pink-50 text-[#D81B60] flex items-center justify-center mx-auto">
+          <Lock size={28} />
+        </div>
+
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
+            Área Protegida • {meuPerfilAtual.nome}
+          </span>
+          <h3 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-1">
+            Digite sua Senha Financeira
+          </h3>
+        </div>
+
+        <form onSubmit={handleDesbloquearAbaFinanceiro} className="space-y-4">
+          <div className="relative">
+            <input
+              type={mostrarSenhaEntrada ? 'text' : 'password'}
+              required
+              autoFocus
+              placeholder="Sua senha financeira..."
+              value={senhaEntradaDigitada}
+              onChange={(e) => setSenhaEntradaDigitada(e.target.value)}
+              className="w-full rounded-xl border border-zinc-300 px-4 py-3 pr-11 text-sm font-bold text-center tracking-wider focus:border-[#D81B60] focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setMostrarSenhaEntrada((prev) => !prev)}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
+              title={mostrarSenhaEntrada ? 'Ocultar senha' : 'Ver senha'}
+            >
+              {mostrarSenhaEntrada ? <EyeOff size={18} /> : <Eye size={18} />}
+            </button>
+          </div>
+
+          <button
+            type="submit"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-3 text-xs font-bold uppercase tracking-wider text-white transition shadow"
+          >
+            <Unlock size={16} />
+            Desbloquear Financeiro
+          </button>
+        </form>
       </div>
     );
   }
@@ -601,7 +644,7 @@ export default function AdminFinanceiro({
   return (
     <div className="space-y-6">
       {/* AVISO INICIAL SE A SENHA FINANCEIRA AINDA NÃO FOI CONFIGURADA */}
-      {!meuPerfilAtual.senhaFinanceira && (
+      {!minhaSenhaFinanceiraSalva && (
         <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <KeyRound size={22} className="text-amber-700 shrink-0 mt-0.5" />
@@ -610,8 +653,8 @@ export default function AdminFinanceiro({
                 Configure sua Senha Específica do Financeiro
               </strong>
               <p className="text-xs text-amber-900">
-                Para autorizar pagamentos aos professores e registrar seu nome no recibo, defina sua
-                senha na aba <strong>"Acessos & Senha Financeira"</strong>.
+                Defina sua senha na aba <strong>"Acessos & Senha Financeira"</strong> para proteger
+                a entrada nesta área.
               </p>
             </div>
           </div>
@@ -670,7 +713,6 @@ export default function AdminFinanceiro({
       {/* ===================================================================== */}
       {subAba === 'caixa' && (
         <>
-          {/* Barra de Filtro e Botões Principais */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
             <div className="flex items-center gap-3">
               <Filter size={18} className="text-[#4A041C]" />
@@ -711,7 +753,6 @@ export default function AdminFinanceiro({
             </div>
           </div>
 
-          {/* Cards de Indicadores Financeiros */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
               <div className="flex items-center justify-between text-emerald-600 mb-2">
@@ -763,7 +804,6 @@ export default function AdminFinanceiro({
             </div>
           </div>
 
-          {/* Análise dos Cursos (Divisão 50% Studio / 50% Professores) */}
           <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
@@ -813,7 +853,6 @@ export default function AdminFinanceiro({
             </div>
           </div>
 
-          {/* Extrato Geral com Auditoria de Quem Autorizou */}
           <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
             <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
               Extrato de Movimentações & Auditoria ({lancamentosFiltrados.length})
@@ -872,7 +911,8 @@ export default function AdminFinanceiro({
                               </span>
                               {(item.autorizadoPorNome || item.registradoPorNome) && (
                                 <span className="block text-[10px] text-zinc-500 mt-0.5">
-                                  Por: <strong>{item.autorizadoPorNome || item.registradoPorNome}</strong>
+                                  Por:{' '}
+                                  <strong>{item.autorizadoPorNome || item.registradoPorNome}</strong>
                                 </span>
                               )}
                             </div>
@@ -962,7 +1002,9 @@ export default function AdminFinanceiro({
                           Professor(a)
                         </span>
                         <h4 className="text-lg font-bold text-zinc-900 mt-1">{p.nome}</h4>
-                        <p className="text-xs text-zinc-500">{p.telefoneRaw || p.telefone || p.email}</p>
+                        <p className="text-xs text-zinc-500">
+                          {p.telefoneRaw || p.telefone || p.email}
+                        </p>
                       </div>
                       {calc.jaPagoNoMes ? (
                         <span className="px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold uppercase">
@@ -975,7 +1017,6 @@ export default function AdminFinanceiro({
                       )}
                     </div>
 
-                    {/* Chave Pix */}
                     <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex items-center justify-between gap-2">
                       <div className="truncate">
                         <span className="block text-[10px] font-bold uppercase text-zinc-400">
@@ -999,7 +1040,6 @@ export default function AdminFinanceiro({
                       </button>
                     </div>
 
-                    {/* Turmas e Valores no Mês */}
                     <div className="p-3 rounded-xl bg-pink-50/50 border border-pink-200 space-y-1.5 text-xs">
                       <div className="flex justify-between font-bold text-[#4A041C]">
                         <span>Acumulado ({mesConsulta}):</span>
@@ -1011,7 +1051,10 @@ export default function AdminFinanceiro({
                         <p className="text-[11px] text-zinc-500">Sem turmas vinculadas.</p>
                       ) : (
                         calc.detalhesTurmas.map((dt) => (
-                          <p key={dt.cursoId} className="text-[11px] text-zinc-600 flex justify-between">
+                          <p
+                            key={dt.cursoId}
+                            className="text-[11px] text-zinc-600 flex justify-between"
+                          >
                             <span className="truncate pr-2">
                               • {dt.cursoTitulo} ({dt.percentualEsteProf}%)
                             </span>
@@ -1049,9 +1092,8 @@ export default function AdminFinanceiro({
               Controle de Acesso & Senhas Específicas do Financeiro
             </h3>
             <p className="text-xs text-zinc-600 mt-1">
-              Apenas administradores autorizados abaixo conseguem abrir a aba Financeiro. Cada usuário
-              autorizado deve ter sua própria <strong>Senha Financeira</strong> para assinar
-              pagamentos e estornos.
+              Apenas administradores autorizados abaixo veem a aba Financeiro. Ao clicar na aba, será
+              solicitada apenas a <strong>Senha Financeira</strong> cadastrada aqui.
             </p>
           </div>
 
@@ -1059,6 +1101,7 @@ export default function AdminFinanceiro({
             {adminsSistema.map((adm) => {
               const autorizado = !algumAdminTemAcesso || adm.acessoFinanceiro === true;
               const temSenha = Boolean((adm.senhaFinanceira || '').trim());
+              const visivel = Boolean(mostrarSenhaAdminMap[adm.id]);
               return (
                 <div
                   key={adm.id}
@@ -1092,17 +1135,33 @@ export default function AdminFinanceiro({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      type="password"
-                      placeholder={
-                        temSenha ? 'Nova senha financeira...' : 'Criar senha financeira...'
-                      }
-                      value={novasSenhasAdmin[adm.id] || ''}
-                      onChange={(e) =>
-                        setNovasSenhasAdmin((prev) => ({ ...prev, [adm.id]: e.target.value }))
-                      }
-                      className="rounded-xl border border-zinc-300 px-3 py-2 text-xs w-44"
-                    />
+                    <div className="relative">
+                      <input
+                        type={visivel ? 'text' : 'password'}
+                        placeholder={
+                          temSenha ? 'Nova senha financeira...' : 'Criar senha financeira...'
+                        }
+                        value={novasSenhasAdmin[adm.id] || ''}
+                        onChange={(e) =>
+                          setNovasSenhasAdmin((prev) => ({ ...prev, [adm.id]: e.target.value }))
+                        }
+                        className="rounded-xl border border-zinc-300 pl-3 pr-9 py-2 text-xs w-48"
+                      />
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMostrarSenhaAdminMap((prev) => ({
+                            ...prev,
+                            [adm.id]: !prev[adm.id],
+                          }))
+                        }
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-[#4A041C]"
+                        title={visivel ? 'Ocultar senha' : 'Ver senha'}
+                      >
+                        {visivel ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+
                     <button
                       type="button"
                       disabled={salvandoAcessoId === adm.id}
@@ -1141,11 +1200,11 @@ export default function AdminFinanceiro({
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 1: REGISTRAR PAGAMENTO DE ALUNO (DINHEIRO / PIX / CARTÃO)       */}
+      {/* MODAL 1: REGISTRAR PAGAMENTO DE ALUNO                                 */}
       {/* ===================================================================== */}
       {modalReceitaAberto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200 my-auto">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-xl font-bold uppercase font-condensed text-[#4A041C]">
                 Registrar Pagamento de Aluno
@@ -1153,9 +1212,9 @@ export default function AdminFinanceiro({
               <button
                 type="button"
                 onClick={() => setModalReceitaAberto(false)}
-                className="text-zinc-400 hover:text-zinc-700"
+                className="p-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
@@ -1296,199 +1355,205 @@ export default function AdminFinanceiro({
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 2: PAGAR PROFESSOR (CÁLCULO AUTOMÁTICO + BÔNUS + PIX + SENHA)   */}
+      {/* MODAL 2: PAGAR PROFESSOR (CABEÇALHO E RODAPÉ FIXOS - NÃO CORTA O X)   */}
       {/* ===================================================================== */}
       {modalPagarProfAberto && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 overflow-y-auto">
-          <div className="w-full max-w-lg rounded-3xl bg-white shadow-2xl border border-zinc-200 overflow-hidden my-6">
-            <div className="bg-[#4A041C] p-5 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
+          <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">
+            {/* Cabeçalho Fixo com X sempre visível */}
+            <div className="bg-[#4A041C] px-5 py-3.5 text-white flex items-center justify-between shrink-0">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200">
+                <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200 block">
                   Repasse Automático (50% Studio / 50% Profs)
                 </span>
-                <h3 className="text-xl font-bold uppercase font-condensed">
+                <h3 className="text-lg font-bold uppercase font-condensed leading-tight">
                   Pagar Professor
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setModalPagarProfAberto(false)}
-                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white"
+                className="p-2 rounded-full bg-white/15 hover:bg-white/25 text-white transition"
+                title="Fechar"
               >
                 <X size={18} />
               </button>
             </div>
 
-            <form onSubmit={handleConfirmarPagamentoProfessor} className="p-6 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    1. Escolha o Professor
-                  </label>
-                  <select
-                    required
-                    value={profSelecionadoId}
-                    onChange={(e) => handleSelecionarProfNoModal(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
-                  >
-                    {profs.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.nome}
-                      </option>
-                    ))}
-                  </select>
+            {/* Corpo Rolável Internamente */}
+            <form
+              onSubmit={handleConfirmarPagamentoProfessor}
+              className="flex flex-col flex-1 overflow-hidden"
+            >
+              <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      1. Escolha o Professor
+                    </label>
+                    <select
+                      required
+                      value={profSelecionadoId}
+                      onChange={(e) => handleSelecionarProfNoModal(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2 text-sm font-bold text-zinc-900"
+                    >
+                      {profs.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      2. Mês de Referência
+                    </label>
+                    <input
+                      type="month"
+                      required
+                      value={mesRepasse}
+                      onChange={(e) => setMesRepasse(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2 text-sm font-bold text-zinc-900"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    2. Mês de Referência
-                  </label>
-                  <input
-                    type="month"
-                    required
-                    value={mesRepasse}
-                    onChange={(e) => setMesRepasse(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
-                  />
-                </div>
-              </div>
-
-              {/* Alerta se já foi pago neste mês */}
-              {calculoProfModal.jaPagoNoMes && (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950">
-                  ✅ <strong>Atenção:</strong> Já consta um pagamento de{' '}
-                  <strong>
-                    R$ {Number(calculoProfModal.pagamentoAnterior?.valor || 0).toFixed(2).replace('.', ',')}
-                  </strong>{' '}
-                  realizado para este professor no mês {mesRepasse} (autorizado por{' '}
-                  {calculoProfModal.pagamentoAnterior?.autorizadoPorNome || 'Admin'}).
-                </div>
-              )}
-
-              {/* Memória de Cálculo Limpa */}
-              <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
-                <span className="block text-[11px] font-bold uppercase text-zinc-500">
-                  Resumo das Turmas no Mês ({mesRepasse})
-                </span>
-                {calculoProfModal.detalhesTurmas.length === 0 ? (
-                  <p className="text-xs text-zinc-500">
-                    Nenhuma turma vinculada a este professor.
-                  </p>
-                ) : (
-                  <div className="space-y-1.5 text-xs">
-                    {calculoProfModal.detalhesTurmas.map((t) => (
-                      <div
-                        key={t.cursoId}
-                        className="flex items-center justify-between bg-white p-2.5 rounded-xl border border-zinc-200"
-                      >
-                        <div>
-                          <strong className="text-zinc-900 block">{t.cursoTitulo}</strong>
-                          <span className="text-[11px] text-zinc-500">
-                            {t.qtdPagamentos} pagto(s) • Arrecadado: R${' '}
-                            {t.arrecadadoLiquido.toFixed(2).replace('.', ',')} • Sua cota:{' '}
-                            <strong>{t.percentualEsteProf}%</strong> ({t.qtdProfs} prof)
-                          </span>
-                        </div>
-                        <strong className="text-sm text-[#4A041C]">
-                          R$ {t.valorEsteProf.toFixed(2).replace('.', ',')}
-                        </strong>
-                      </div>
-                    ))}
+                {calculoProfModal.jaPagoNoMes && (
+                  <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950">
+                    ✅ <strong>Atenção:</strong> Já consta um pagamento de{' '}
+                    <strong>
+                      R${' '}
+                      {Number(calculoProfModal.pagamentoAnterior?.valor || 0)
+                        .toFixed(2)
+                        .replace('.', ',')}
+                    </strong>{' '}
+                    realizado para este professor no mês {mesRepasse} (por{' '}
+                    {calculoProfModal.pagamentoAnterior?.autorizadoPorNome || 'Admin'}).
                   </div>
                 )}
 
-                <div className="pt-2 border-t border-zinc-200 flex justify-between text-xs font-bold text-zinc-700">
-                  <span>Subtotal das Turmas:</span>
-                  <span>R$ {calculoProfModal.totalAulas.toFixed(2).replace('.', ',')}</span>
-                </div>
-              </div>
+                <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                  <span className="block text-[11px] font-bold uppercase text-zinc-500">
+                    Resumo das Turmas no Mês ({mesRepasse})
+                  </span>
+                  {calculoProfModal.detalhesTurmas.length === 0 ? (
+                    <p className="text-xs text-zinc-500">
+                      Nenhuma turma vinculada a este professor.
+                    </p>
+                  ) : (
+                    <div className="space-y-1.5 text-xs">
+                      {calculoProfModal.detalhesTurmas.map((t) => (
+                        <div
+                          key={t.cursoId}
+                          className="flex items-center justify-between bg-white p-2 rounded-xl border border-zinc-200"
+                        >
+                          <div>
+                            <strong className="text-zinc-900 block">{t.cursoTitulo}</strong>
+                            <span className="text-[11px] text-zinc-500">
+                              {t.qtdPagamentos} pagto(s) • Arrecadado: R${' '}
+                              {t.arrecadadoLiquido.toFixed(2).replace('.', ',')} • Cota:{' '}
+                              <strong>{t.percentualEsteProf}%</strong> ({t.qtdProfs} prof)
+                            </span>
+                          </div>
+                          <strong className="text-sm text-[#4A041C]">
+                            R$ {t.valorEsteProf.toFixed(2).replace('.', ',')}
+                          </strong>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-              {/* Campo de Bonificação */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    Bonificação / Extra (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    placeholder="0,00"
-                    value={bonificacao}
-                    onChange={(e) => setBonificacao(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
-                  />
+                  <div className="pt-1.5 border-t border-zinc-200 flex justify-between text-xs font-bold text-zinc-700">
+                    <span>Subtotal das Turmas:</span>
+                    <span>R$ {calculoProfModal.totalAulas.toFixed(2).replace('.', ',')}</span>
+                  </div>
                 </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    Motivo da Bonificação
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ex: Workshop / Substituição"
-                    value={motivoBonificacao}
-                    onChange={(e) => setMotivoBonificacao(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
-                  />
-                </div>
-              </div>
 
-              {/* Chave Pix do Professor (cadastra na hora se não tiver) */}
-              <div className="p-3.5 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
-                <span className="block text-xs font-bold uppercase text-[#4A041C]">
-                  Chave Pix de Destino ({profModalObj?.nome})
-                </span>
-                <div className="grid grid-cols-3 gap-2">
-                  <select
-                    value={tipoChavePixForm}
-                    onChange={(e) => setTipoChavePixForm(e.target.value)}
-                    className="rounded-xl border border-zinc-300 bg-white p-2 text-xs font-bold"
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Bonificação / Extra (R$)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0,00"
+                      value={bonificacao}
+                      onChange={(e) => setBonificacao(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2 text-sm font-bold text-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Motivo da Bonificação
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Ex: Workshop / Substituição"
+                      value={motivoBonificacao}
+                      onChange={(e) => setMotivoBonificacao(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                  <span className="block text-xs font-bold uppercase text-[#4A041C]">
+                    Chave Pix de Destino ({profModalObj?.nome})
+                  </span>
+                  <div className="grid grid-cols-3 gap-2">
+                    <select
+                      value={tipoChavePixForm}
+                      onChange={(e) => setTipoChavePixForm(e.target.value)}
+                      className="rounded-xl border border-zinc-300 bg-white p-2 text-xs font-bold"
+                    >
+                      {TIPOS_CHAVE_PIX.map((tp) => (
+                        <option key={tp.id} value={tp.id}>
+                          {tp.label}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      required={modoPagamentoProf === 'automatico_mp'}
+                      placeholder="Digite a Chave Pix..."
+                      value={chavePixForm}
+                      onChange={(e) => setChavePixForm(e.target.value)}
+                      className="col-span-2 rounded-xl border border-zinc-300 bg-white p-2 text-xs font-mono font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModoPagamentoProf('automatico_mp')}
+                    className={`p-2 rounded-xl border text-xs font-bold uppercase transition ${
+                      modoPagamentoProf === 'automatico_mp'
+                        ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                        : 'bg-zinc-50 text-zinc-700 border-zinc-300'
+                    }`}
                   >
-                    {TIPOS_CHAVE_PIX.map((tp) => (
-                      <option key={tp.id} value={tp.id}>
-                        {tp.label}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    type="text"
-                    required={modoPagamentoProf === 'automatico_mp'}
-                    placeholder="Digite a Chave Pix..."
-                    value={chavePixForm}
-                    onChange={(e) => setChavePixForm(e.target.value)}
-                    className="col-span-2 rounded-xl border border-zinc-300 bg-white p-2 text-xs font-mono font-bold"
-                  />
+                    Pix Automático (Mercado Pago)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModoPagamentoProf('manual_pix')}
+                    className={`p-2 rounded-xl border text-xs font-bold uppercase transition ${
+                      modoPagamentoProf === 'manual_pix'
+                        ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                        : 'bg-zinc-50 text-zinc-700 border-zinc-300'
+                    }`}
+                  >
+                    Já Paguei por Fora (Baixa)
+                  </button>
                 </div>
               </div>
 
-              {/* Modo de Pagamento */}
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setModoPagamentoProf('automatico_mp')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold uppercase transition ${
-                    modoPagamentoProf === 'automatico_mp'
-                      ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                      : 'bg-zinc-50 text-zinc-700 border-zinc-300'
-                  }`}
-                >
-                  Pix Automático (Mercado Pago)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setModoPagamentoProf('manual_pix')}
-                  className={`p-2.5 rounded-xl border text-xs font-bold uppercase transition ${
-                    modoPagamentoProf === 'manual_pix'
-                      ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                      : 'bg-zinc-50 text-zinc-700 border-zinc-300'
-                  }`}
-                >
-                  Já Paguei por Fora (Baixa)
-                </button>
-              </div>
-
-              {/* Total Líquido + Senha Específica do Financeiro */}
-              <div className="p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-400 space-y-3">
+              {/* Rodapé Fixo com Total Líquido e Botão de Confirmar */}
+              <div className="p-4 bg-emerald-50 border-t border-emerald-200 space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-emerald-950">
                     Total Líquido a Transferir:
@@ -1498,33 +1563,19 @@ export default function AdminFinanceiro({
                   </strong>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-emerald-950 mb-1 flex items-center gap-1">
-                    <Lock size={13} /> Sua Senha Financeira ({meuPerfilAtual.nome}):
-                  </label>
-                  <input
-                    type="password"
-                    required
-                    placeholder="Digite sua senha específica do financeiro..."
-                    value={senhaFinanceiraDigitada}
-                    onChange={(e) => setSenhaFinanceiraDigitada(e.target.value)}
-                    className="w-full rounded-xl border border-emerald-400 bg-white p-2.5 text-sm font-bold"
-                  />
-                </div>
+                <button
+                  type="submit"
+                  disabled={processandoRepasse}
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-bold uppercase tracking-wider text-white shadow transition"
+                >
+                  <Send size={16} />
+                  {processandoRepasse
+                    ? 'Processando Transferência...'
+                    : modoPagamentoProf === 'automatico_mp'
+                    ? 'Confirmar & Transferir Pix Agora'
+                    : 'Confirmar & Dar Baixa no Caixa'}
+                </button>
               </div>
-
-              <button
-                type="submit"
-                disabled={processandoRepasse}
-                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3.5 text-xs font-bold uppercase tracking-wider text-white shadow-md transition"
-              >
-                <Send size={16} />
-                {processandoRepasse
-                  ? 'Processando Transferência...'
-                  : modoPagamentoProf === 'automatico_mp'
-                  ? 'Confirmar & Transferir Pix Agora'
-                  : 'Confirmar & Dar Baixa no Caixa'}
-              </button>
             </form>
           </div>
         </div>
@@ -1543,9 +1594,9 @@ export default function AdminFinanceiro({
               <button
                 type="button"
                 onClick={() => setModalEditarPixProf(null)}
-                className="text-zinc-400 hover:text-zinc-700"
+                className="p-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
               >
-                <X size={20} />
+                <X size={18} />
               </button>
             </div>
 
