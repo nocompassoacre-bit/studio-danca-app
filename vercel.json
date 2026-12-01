@@ -4,5 +4,11 @@
       "source": "/(.*)",
       "destination": "/index.html"
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron-cobranca-dia05",
+      "schedule": "0 14 5 * *"
+    }
   ]
 }
