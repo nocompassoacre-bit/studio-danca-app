@@ -85,6 +85,7 @@ export default function AdminFinanceiro({
   const [periodo, setPeriodo] = useState(mesAtualPadrao);
   const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
   const [radarExpandido, setRadarExpandido] = useState(true);
+  const [enviandoEmailCobrancaId, setEnviandoEmailCobrancaId] = useState(null);
 
   // Modais
   const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
@@ -164,8 +165,6 @@ export default function AdminFinanceiro({
     !algumAdminTemAcesso || meuPerfilAtual.acessoFinanceiro === true;
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
-
- const [enviandoEmailCobrancaId, setEnviandoEmailCobrancaId] = useState(null);
 
   // =========================================================================
   // RADAR DE MENSALIDADES (CORRIGIDO TELEFONE + E-MAIL + WHATSAPP)
@@ -349,6 +348,24 @@ export default function AdminFinanceiro({
     }
   };
 
+  const alunos = useMemo(
+    () =>
+      usuarios.filter((u) =>
+        Array.isArray(u.roles)
+          ? u.roles.includes('aluno') || u.roles.includes('bolsista')
+          : u.role === 'aluno' || u.role === 'bolsista'
+      ),
+    [usuarios]
+  );
+
+  const profs = useMemo(
+    () =>
+      usuarios.filter((u) =>
+        Array.isArray(u.roles) ? u.roles.includes('prof') : u.role === 'prof'
+      ),
+    [usuarios]
+  );
+
   // =========================================================================
   // MAPA DE PROFESSORES POR TURMA (MATRÍCULAS + PROFID DO CURSO)
   // =========================================================================
@@ -462,7 +479,7 @@ export default function AdminFinanceiro({
   }, [calculoProfModal.totalAulas, bonificacao]);
 
   // =========================================================================
-  // FILTRAGEM E INDICADORES DO CAIXA (RECEBIDO, A RECEBER, PAGO PROFS, A PAGAR PROFS, RESULTADO OPERACIONAL)
+  // FILTRAGEM E INDICADORES DO CAIXA
   // =========================================================================
   const lancamentosFiltrados = useMemo(() => {
     const lista =
@@ -492,7 +509,6 @@ export default function AdminFinanceiro({
       if (item.tipo === 'receita') {
         if (item.status === 'pago') {
           recebidas += val;
-          // Se a receita pertence a uma turma com professores vinculados, 50% é direito dos professores
           const profsTurma = item.cursoId ? mapaProfsPorCurso[item.cursoId] || [] : [];
           if (profsTurma.length > 0) {
             cotaTotalProfsPrevista += val * 0.5;
@@ -1031,7 +1047,6 @@ export default function AdminFinanceiro({
                             key={item.id}
                             className="p-3 rounded-xl bg-white border border-red-200 flex items-center justify-between gap-2 text-xs"
                           >
-                            
                             <div>
                               <strong className="text-zinc-900 block">{item.alunoNome}</strong>
                               <span className="text-[11px] text-zinc-500 block">
@@ -1045,20 +1060,36 @@ export default function AdminFinanceiro({
                               <strong className="text-sm font-bold text-red-700 block">
                                 R$ {item.valor.toFixed(2).replace('.', ',')}
                               </strong>
-                              {item.telefone ? (
-                                <a
-                                  href={gerarLinkWhatsAppCobranca(item)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white"
-                                >
-                                  <MessageCircle size={12} /> Cobrar
-                                </a>
-                              ) : (
-                                <span className="text-[10px] text-zinc-400 block">
-                                  Sem telefone
-                                </span>
-                              )}
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {item.telefone ? (
+                                  <a
+                                    href={gerarLinkWhatsAppCobranca(item)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white"
+                                  >
+                                    <MessageCircle size={12} /> WhatsApp
+                                  </a>
+                                ) : null}
+
+                                {item.email ? (
+                                  <button
+                                    type="button"
+                                    disabled={enviandoEmailCobrancaId === item.id}
+                                    onClick={() => handleEnviarEmailCobranca(item)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] hover:bg-[#D81B60] px-2.5 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                                  >
+                                    <Send size={11} />
+                                    {enviandoEmailCobrancaId === item.id ? 'Enviando...' : 'E-mail'}
+                                  </button>
+                                ) : null}
+
+                                {!item.telefone && !item.email && (
+                                  <span className="text-[10px] text-zinc-400 block">
+                                    Sem contato
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         ))}
@@ -1104,20 +1135,36 @@ export default function AdminFinanceiro({
                               <strong className="text-sm font-bold text-[#4A041C] block">
                                 R$ {item.valor.toFixed(2).replace('.', ',')}
                               </strong>
-                              {item.telefone ? (
-                                <a
-                                  href={gerarLinkWhatsAppCobranca(item)}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-lg bg-sky-700 hover:bg-sky-800 px-2.5 py-1 text-[10px] font-bold text-white"
-                                >
-                                  <MessageCircle size={12} /> Lembrar
-                                </a>
-                              ) : (
-                                <span className="text-[10px] text-zinc-400 block">
-                                  Sem telefone
-                                </span>
-                              )}
+                              <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                                {item.telefone ? (
+                                  <a
+                                    href={gerarLinkWhatsAppCobranca(item)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 px-2.5 py-1 text-[10px] font-bold text-white"
+                                  >
+                                    <MessageCircle size={12} /> WhatsApp
+                                  </a>
+                                ) : null}
+
+                                {item.email ? (
+                                  <button
+                                    type="button"
+                                    disabled={enviandoEmailCobrancaId === item.id}
+                                    onClick={() => handleEnviarEmailCobranca(item)}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] hover:bg-[#D81B60] px-2.5 py-1 text-[10px] font-bold text-white disabled:opacity-50"
+                                  >
+                                    <Send size={11} />
+                                    {enviandoEmailCobrancaId === item.id ? 'Enviando...' : 'E-mail'}
+                                  </button>
+                                ) : null}
+
+                                {!item.telefone && !item.email && (
+                                  <span className="text-[10px] text-zinc-400 block">
+                                    Sem contato
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         ))}
