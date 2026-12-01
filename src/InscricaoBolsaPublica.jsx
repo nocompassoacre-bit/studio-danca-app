@@ -56,6 +56,29 @@ A concessão da bolsa estará condicionada à participação do candidato em uma
 Declaração de Ciência
 Ciente de todos os critérios estabelecidos no Edital nº 01/2027, solicitamos que preencha o formulário a seguir com a máxima atenção e veracidade. A constatação de incoerência entre os dados informados no formulário e a real disponibilidade ou padrão de participação acarretará a exclusão do candidato no processo seletivo e/ou a perda imediata da bolsa após a concessão.`;
 
+export const SECAO1_TERMOS_PADRAO = [
+  {
+    id: 'aceiteLeituraEdital',
+    texto:
+      'Declaro que li integralmente o Edital e estou ciente da duração da bolsa (12 meses) e da avaliação presencial obrigatória na data informada acima.',
+    obrigatoria: true,
+  },
+  {
+    id: 'aceiteFrentesDuplas',
+    texto:
+      'Estou ciente de que a atuação é obrigatoriamente dupla: auxílio nas turmas regulares de Dança de Salão E composição do elenco da Mostra de Dança do Studio, com ensaios iniciando na semana seguinte ao encontro presencial.',
+    obrigatoria: true,
+  },
+  {
+    id: 'aceiteHorariosObrigatorios',
+    texto:
+      'Confirmo que possuo disponibilidade aos sábados (15h às 20h), em pelo menos um dia útil (18h às 21h), tenho 15 anos ou mais e arcarei com minha própria locomoção.',
+    obrigatoria: true,
+  },
+];
+
+export const SECAO2_CAMPOS_PADRAO = [];
+
 export const PERGUNTAS_PADRAO_EDITAL = [
   {
     id: 'conhecimentoPrevio',
@@ -126,6 +149,30 @@ export const PERGUNTAS_PADRAO_EDITAL = [
   },
 ];
 
+export const SECAO4_TERMOS_PADRAO = [
+  {
+    id: 'autorizacaoUsoImagem',
+    titulo: 'Autorização de Uso de Imagem e Voz',
+    texto:
+      'Autorizo o Studio de Dança No Compasso a utilizar minha imagem e voz em fotos e vídeos captados durante o processo seletivo, aulas, ensaios e apresentações da Mostra de Dança para fins institucionais e de divulgação.',
+    obrigatoria: true,
+  },
+  {
+    id: 'cienciaDivergenciaEliminacao',
+    titulo: 'Ciência de Veracidade e Desclassificação',
+    texto:
+      'Declaro que todas as informações prestadas são verdadeiras e estou ciente de que qualquer divergência constatada acarretará minha eliminação imediata do certame ou cancelamento da bolsa.',
+    obrigatoria: true,
+  },
+  {
+    id: 'cienciaFaltaEliminacao',
+    titulo: 'Compromisso com a Avaliação Presencial',
+    texto:
+      'Estou ciente de que devo comparecer presencialmente na data e horário da avaliação estipulados no edital, sob pena de eliminação automática em caso de falta.',
+    obrigatoria: true,
+  },
+];
+
 const ESTILOS_DANCA = [
   'Forró',
   'Bolero',
@@ -146,224 +193,6 @@ const DIAS_UTEIS_OPCOES = [
   'Quinta-feira (18h às 21h)',
   'Sexta-feira (18h às 21h)',
 ];
-
-export const SECOES_CONFIG_PADRAO = {
-  secao1: {
-    tituloSecao: 'Dados do Edital & Termos de Ciência',
-    aceites: [
-      {
-        id: 'aceiteLeituraEdital',
-        texto:
-          'Declaro que li integralmente o Edital e estou ciente da duração da bolsa (12 meses) e da avaliação presencial obrigatória em {DATA_AVALIACAO}.',
-        obrigatorio: true,
-      },
-      {
-        id: 'aceiteFrentesDuplas',
-        texto:
-          'Estou ciente de que a atuação é obrigatoriamente dupla: auxílio nas turmas regulares de Dança de Salão E composição do elenco da Mostra de Dança do Studio, com ensaios iniciando na semana seguinte ao encontro presencial.',
-        obrigatorio: true,
-      },
-      {
-        id: 'aceiteHorariosObrigatorios',
-        texto:
-          'Confirmo que possuo disponibilidade aos sábados (15h às 20h), em pelo menos um dia útil (18h às 21h), tenho 15 anos ou mais e arcarei com minha própria locomoção.',
-        obrigatorio: true,
-      },
-    ],
-  },
-  secao2: {
-    tituloSecao: 'Dados Pessoais & Foto de Perfil',
-    labelFoto: 'Foto de Perfil do Candidato',
-    descricaoFoto:
-      'Envie uma foto nítida do seu rosto para identificação durante a avaliação presencial.',
-    campos: [
-      {
-        id: 'cpf',
-        label: 'CPF (Digite para iniciar ou editar)',
-        placeholder: '000.000.000-00',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'nome',
-        label: 'Nome Completo',
-        placeholder: 'Seu nome completo',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'dataNascimento',
-        label: 'Data de Nascimento',
-        placeholder: '',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'telefone',
-        label: 'WhatsApp para Contato',
-        placeholder: '(00) 00000-0000',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'email',
-        label: 'E-mail (Receberá o Comprovante)',
-        placeholder: 'seuemail@exemplo.com',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'instagram',
-        label: 'Instagram (@perfil)',
-        placeholder: '@seuinstagram',
-        obrigatorio: true,
-        visivel: true,
-      },
-      {
-        id: 'endereco',
-        label: 'Endereço Completo (Rua, Número, Bairro)',
-        placeholder: 'Ex: Rua das Acácias, 120 - Bairro Bosque, Rio Branco/AC',
-        obrigatorio: true,
-        visivel: true,
-      },
-    ],
-  },
-  secao3: {
-    tituloSecao: 'Experiência em Dança & Disponibilidade',
-    labelSabado: 'Sábado (15h às 20h) — Obrigatório',
-    obrigatorioSabado: true,
-    labelDiasUteis:
-      'Marque os dias úteis que você tem livre das 18h às 21h (mínimo 1 dia):',
-    minDiasUteis: 1,
-    labelEstilos: 'Estilos de Dança de Salão que mais quer aprender',
-    minEstilos: 1,
-    diasUteisOpcoes: [...DIAS_UTEIS_OPCOES],
-    estilosDanca: [...ESTILOS_DANCA],
-    perguntas: PERGUNTAS_PADRAO_EDITAL.map((p) => ({
-      ...p,
-      opcoes: Array.isArray(p.opcoes) ? [...p.opcoes] : [],
-    })),
-  },
-  secao4: {
-    tituloSecao: 'Autorizações & Conclusão',
-    tituloCredencial: 'Crie seu Usuário e Senha (Acesso Restrito)',
-    descricaoCredencial:
-      'Seu usuário será o e-mail {EMAIL}. Atenção: enquanto sua inscrição estiver em análise, o acesso ao Portal do Bolsista permanece bloqueado e só será habilitado caso você seja aprovado(a) pela banca.',
-    termos: [
-      {
-        id: 'autorizacaoUsoImagem',
-        titulo: 'Autorização de Uso de Imagem e Voz:',
-        texto:
-          'Autorizo o Studio de Dança No Compasso a utilizar minha imagem e voz em fotos e vídeos captados durante o processo seletivo, aulas, ensaios e apresentações da Mostra de Dança para fins institucionais e de divulgação.',
-        obrigatorio: true,
-      },
-      {
-        id: 'cienciaDivergenciaEliminacao',
-        titulo: 'Ciência de Veracidade e Desclassificação:',
-        texto:
-          'Declaro que todas as informações prestadas são verdadeiras e estou ciente de que qualquer divergência constatada acarretará minha eliminação imediata do certame ou cancelamento da bolsa.',
-        obrigatorio: true,
-      },
-      {
-        id: 'cienciaFaltaEliminacao',
-        titulo: 'Compromisso com a Avaliação Presencial:',
-        texto:
-          'Estou ciente de que devo comparecer presencialmente no dia {DATA_AVALIACAO}, sob pena de eliminação automática em caso de falta.',
-        obrigatorio: true,
-      },
-    ],
-  },
-};
-
-export function normalizarSecoesConfig(rawConfig) {
-  const s1 = rawConfig?.secao1 || {};
-  const s2 = rawConfig?.secao2 || {};
-  const s3 = rawConfig?.secao3 || {};
-  const s4 = rawConfig?.secao4 || {};
-
-  return {
-    secao1: {
-      tituloSecao: s1.tituloSecao || SECOES_CONFIG_PADRAO.secao1.tituloSecao,
-      aceites:
-        Array.isArray(s1.aceites) && s1.aceites.length > 0
-          ? s1.aceites.map((a, idx) => ({
-              id: a.id || `aceite_${idx + 1}`,
-              texto: a.texto || '',
-              obrigatorio: a.obrigatorio !== false,
-            }))
-          : SECOES_CONFIG_PADRAO.secao1.aceites.map((a) => ({ ...a })),
-    },
-    secao2: {
-      tituloSecao: s2.tituloSecao || SECOES_CONFIG_PADRAO.secao2.tituloSecao,
-      labelFoto: s2.labelFoto || SECOES_CONFIG_PADRAO.secao2.labelFoto,
-      descricaoFoto: s2.descricaoFoto || SECOES_CONFIG_PADRAO.secao2.descricaoFoto,
-      campos:
-        Array.isArray(s2.campos) && s2.campos.length > 0
-          ? s2.campos.map((c, idx) => ({
-              id: c.id || `campo_${idx + 1}`,
-              label: c.label || '',
-              placeholder: c.placeholder || '',
-              obrigatorio: c.obrigatorio !== false,
-              visivel: c.visivel !== false,
-            }))
-          : SECOES_CONFIG_PADRAO.secao2.campos.map((c) => ({ ...c })),
-    },
-    secao3: {
-      tituloSecao: s3.tituloSecao || SECOES_CONFIG_PADRAO.secao3.tituloSecao,
-      labelSabado: s3.labelSabado || SECOES_CONFIG_PADRAO.secao3.labelSabado,
-      obrigatorioSabado:
-        s3.obrigatorioSabado !== undefined
-          ? Boolean(s3.obrigatorioSabado)
-          : SECOES_CONFIG_PADRAO.secao3.obrigatorioSabado,
-      labelDiasUteis: s3.labelDiasUteis || SECOES_CONFIG_PADRAO.secao3.labelDiasUteis,
-      minDiasUteis:
-        s3.minDiasUteis !== undefined ? Number(s3.minDiasUteis) : SECOES_CONFIG_PADRAO.secao3.minDiasUteis,
-      labelEstilos: s3.labelEstilos || SECOES_CONFIG_PADRAO.secao3.labelEstilos,
-      minEstilos:
-        s3.minEstilos !== undefined ? Number(s3.minEstilos) : SECOES_CONFIG_PADRAO.secao3.minEstilos,
-      diasUteisOpcoes:
-        Array.isArray(s3.diasUteisOpcoes) && s3.diasUteisOpcoes.length > 0
-          ? [...s3.diasUteisOpcoes]
-          : [...SECOES_CONFIG_PADRAO.secao3.diasUteisOpcoes],
-      estilosDanca:
-        Array.isArray(s3.estilosDanca) && s3.estilosDanca.length > 0
-          ? [...s3.estilosDanca]
-          : [...SECOES_CONFIG_PADRAO.secao3.estilosDanca],
-      perguntas:
-        Array.isArray(s3.perguntas) && s3.perguntas.length > 0
-          ? s3.perguntas.map((p, idx) => ({
-              ...p,
-              id: p.id || `perg_${idx + 1}`,
-              opcoes: Array.isArray(p.opcoes) ? [...p.opcoes] : [],
-            }))
-          : SECOES_CONFIG_PADRAO.secao3.perguntas.map((p) => ({
-              ...p,
-              opcoes: Array.isArray(p.opcoes) ? [...p.opcoes] : [],
-            })),
-    },
-    secao4: {
-      tituloSecao: s4.tituloSecao || SECOES_CONFIG_PADRAO.secao4.tituloSecao,
-      tituloCredencial: s4.tituloCredencial || SECOES_CONFIG_PADRAO.secao4.tituloCredencial,
-      descricaoCredencial:
-        s4.descricaoCredencial || SECOES_CONFIG_PADRAO.secao4.descricaoCredencial,
-      termos:
-        Array.isArray(s4.termos) && s4.termos.length > 0
-          ? s4.termos.map((t, idx) => ({
-              id: t.id || `termo_${idx + 1}`,
-              titulo: t.titulo || '',
-              texto: t.texto || '',
-              obrigatorio: t.obrigatorio !== false,
-            }))
-          : SECOES_CONFIG_PADRAO.secao4.termos.map((t) => ({ ...t })),
-    },
-  };
-}
-
-function interpolarTextoEdital(texto, { dataAvaliacao, email }) {
-  return (texto || '')
-    .replace(/\{DATA_AVALIACAO\}/g, dataAvaliacao || '')
-    .replace(/\{EMAIL\}/g, email || '');
-}
 
 function limparDigitos(v) {
   return (v || '').replace(/\D/g, '');
@@ -450,15 +279,14 @@ export default function InscricaoBolsaPublica() {
   const [edital, setEdital] = useState(null);
   const [etapa, setEtapa] = useState(1);
 
-  // Modo de edição quando candidato já tem cadastro neste edital aberto
   const [inscricaoEmEdicao, setInscricaoEmEdicao] = useState(null);
   const [inscricaoPendenteDesbloqueio, setInscricaoPendenteDesbloqueio] = useState(null);
   const [chaveValidacaoEdicao, setChaveValidacaoEdicao] = useState('');
 
-  // SEÇÃO 1: Aceites dinâmicos
-  const [aceitesMarcados, setAceitesMarcados] = useState({});
+  // SEÇÃO 1: Termos dinâmicos de ciência do Edital
+  const [aceitesSecao1, setAceitesSecao1] = useState({});
 
-  // SEÇÃO 2: Dados Pessoais & Foto
+  // SEÇÃO 2: Dados Pessoais & Campos dinâmicos extras
   const [nome, setNome] = useState('');
   const [cpf, setCpf] = useState('');
   const [dataNascimento, setDataNascimento] = useState('');
@@ -466,20 +294,21 @@ export default function InscricaoBolsaPublica() {
   const [email, setEmail] = useState('');
   const [instagram, setInstagram] = useState('');
   const [endereco, setEndereco] = useState('');
-  const [camposExtrasSeção2, setCamposExtrasSecao2] = useState({});
   const [fotoPerfilUrl, setFotoPerfilUrl] = useState('');
   const [nomeResponsavelLegal, setNomeResponsavelLegal] = useState('');
   const [telefoneResponsavelLegal, setTelefoneResponsavelLegal] = useState('');
+  const [respostasSecao2, setRespostasSecao2] = useState({});
+  const [outrosSecao2, setOutrosSecao2] = useState({});
 
   // SEÇÃO 3: Respostas dinâmicas & Disponibilidade
   const [respostasPerguntas, setRespostasPerguntas] = useState({});
   const [outrosEspecificar, setOutrosEspecificar] = useState({});
   const [disponibilidadeSabado, setDisponibilidadeSabado] = useState(true);
   const [diasUteisDisponiveis, setDiasUteisDisponiveis] = useState([]);
-  const [estilosInteresse, setEstilosInteresse] = useState([]);
+  const [estilosInteresse, setEstilosInteresse] = useState(['Forró']);
 
   // SEÇÃO 4: Termos dinâmicos & Credencial
-  const [termosMarcados, setTermosMarcados] = useState({});
+  const [aceitesSecao4, setAceitesSecao4] = useState({});
   const [senhaAcesso, setSenhaAcesso] = useState('');
   const [confirmarSenhaAcesso, setConfirmarSenhaAcesso] = useState('');
   const [mostrarSenha, setMostrarSenha] = useState(false);
@@ -505,42 +334,57 @@ export default function InscricaoBolsaPublica() {
         const dados = { id: snap.id, ...snap.data() };
         setEdital(dados);
 
-        const cfg = normalizarSecoesConfig(
-          dados.secoesConfig || {
-            secao3: {
-              perguntas:
-                Array.isArray(dados.perguntas) && dados.perguntas.length > 0
-                  ? dados.perguntas
-                  : PERGUNTAS_PADRAO_EDITAL,
-            },
-          }
-        );
-
-        const iniciaisAceites = {};
-        cfg.secao1.aceites.forEach((a) => {
-          iniciaisAceites[a.id] = false;
+        // Inicializa estados da Seção 1
+        const termosS1 =
+          Array.isArray(dados.secao1Termos) && dados.secao1Termos.length > 0
+            ? dados.secao1Termos
+            : SECAO1_TERMOS_PADRAO;
+        const initS1 = {};
+        termosS1.forEach((t) => {
+          initS1[t.id] = false;
         });
-        setAceitesMarcados(iniciaisAceites);
+        setAceitesSecao1(initS1);
 
-        const iniciaisTermos = {};
-        cfg.secao4.termos.forEach((t) => {
-          iniciaisTermos[t.id] = false;
-        });
-        setTermosMarcados(iniciaisTermos);
-
-        const iniciaisPergs = {};
-        cfg.secao3.perguntas.forEach((p) => {
-          if (p.tipo === 'select' && Array.isArray(p.opcoes) && p.opcoes.length > 0) {
-            iniciaisPergs[p.id] = p.opcoes[0];
+        // Inicializa campos extras da Seção 2
+        const camposS2 = Array.isArray(dados.secao2Campos)
+          ? dados.secao2Campos
+          : SECAO2_CAMPOS_PADRAO;
+        const initS2 = {};
+        camposS2.forEach((c) => {
+          if (c.tipo === 'select' && Array.isArray(c.opcoes) && c.opcoes.length > 0) {
+            initS2[c.id] = c.opcoes[0];
           } else {
-            iniciaisPergs[p.id] = '';
+            initS2[c.id] = '';
           }
         });
-        setRespostasPerguntas(iniciaisPergs);
+        setRespostasSecao2(initS2);
 
-        if (cfg.secao3.estilosDanca.length > 0) {
-          setEstilosInteresse([cfg.secao3.estilosDanca[0]]);
-        }
+        // Inicializa perguntas da Seção 3
+        const listaPergs =
+          Array.isArray(dados.perguntas) && dados.perguntas.length > 0
+            ? dados.perguntas
+            : PERGUNTAS_PADRAO_EDITAL;
+
+        const iniciais = {};
+        listaPergs.forEach((p) => {
+          if (p.tipo === 'select' && Array.isArray(p.opcoes) && p.opcoes.length > 0) {
+            iniciais[p.id] = p.opcoes[0];
+          } else {
+            iniciais[p.id] = '';
+          }
+        });
+        setRespostasPerguntas(iniciais);
+
+        // Inicializa termos da Seção 4
+        const termosS4 =
+          Array.isArray(dados.secao4Termos) && dados.secao4Termos.length > 0
+            ? dados.secao4Termos
+            : SECAO4_TERMOS_PADRAO;
+        const initS4 = {};
+        termosS4.forEach((t) => {
+          initS4[t.id] = false;
+        });
+        setAceitesSecao4(initS4);
 
         setStatusEdital(dados.status === 'encerrado' ? 'encerrado' : 'aberto');
       } catch (err) {
@@ -551,18 +395,38 @@ export default function InscricaoBolsaPublica() {
     carregarEdital();
   }, [editalId]);
 
-  const secoesConfig = normalizarSecoesConfig(
-    edital?.secoesConfig || {
-      secao3: {
-        perguntas:
-          Array.isArray(edital?.perguntas) && edital.perguntas.length > 0
-            ? edital.perguntas
-            : PERGUNTAS_PADRAO_EDITAL,
-      },
-    }
-  );
+  const termosSecao1Ativos =
+    Array.isArray(edital?.secao1Termos) && edital.secao1Termos.length > 0
+      ? edital.secao1Termos
+      : SECAO1_TERMOS_PADRAO;
 
-  const perguntasAtivas = secoesConfig.secao3.perguntas;
+  const camposSecao2Ativos = Array.isArray(edital?.secao2Campos)
+    ? edital.secao2Campos
+    : SECAO2_CAMPOS_PADRAO;
+
+  const perguntasAtivas =
+    Array.isArray(edital?.perguntas) && edital.perguntas.length > 0
+      ? edital.perguntas
+      : PERGUNTAS_PADRAO_EDITAL;
+
+  const termosSecao4Ativos =
+    Array.isArray(edital?.secao4Termos) && edital.secao4Termos.length > 0
+      ? edital.secao4Termos
+      : SECAO4_TERMOS_PADRAO;
+
+  const configSecao3 = {
+    exibirSabado: edital?.secao3Config?.exibirSabado !== false,
+    textoSabado:
+      edital?.secao3Config?.textoSabado || 'Sábado (15h às 20h) — Obrigatório',
+    exibirDiasUteis: edital?.secao3Config?.exibirDiasUteis !== false,
+    textoDiasUteis:
+      edital?.secao3Config?.textoDiasUteis ||
+      'Marque os dias úteis que você tem livre das 18h às 21h (mínimo 1 dia):',
+    exibirEstilos: edital?.secao3Config?.exibirEstilos !== false,
+    textoEstilos:
+      edital?.secao3Config?.textoEstilos ||
+      'Estilos de Dança de Salão que mais quer aprender *',
+  };
 
   const nivelAtual = String(respostasPerguntas.conhecimentoPrevio || '');
   const isInicianteSemContato =
@@ -585,56 +449,6 @@ export default function InscricaoBolsaPublica() {
     );
   };
 
-  const getValorCampoSeção2 = (campoId) => {
-    switch (campoId) {
-      case 'cpf':
-        return cpf;
-      case 'nome':
-        return nome;
-      case 'dataNascimento':
-        return dataNascimento;
-      case 'telefone':
-        return telefone;
-      case 'email':
-        return email;
-      case 'instagram':
-        return instagram;
-      case 'endereco':
-        return endereco;
-      default:
-        return camposExtrasSeção2[campoId] || '';
-    }
-  };
-
-  const setValorCampoSeção2 = (campoId, val) => {
-    switch (campoId) {
-      case 'cpf':
-        handleAlterarCpf(val);
-        break;
-      case 'nome':
-        setNome(val);
-        break;
-      case 'dataNascimento':
-        setDataNascimento(val);
-        break;
-      case 'telefone':
-        setTelefone(aplicarMascaraTelefone(val));
-        break;
-      case 'email':
-        setEmail(val);
-        break;
-      case 'instagram':
-        setInstagram(val);
-        break;
-      case 'endereco':
-        setEndereco(val);
-        break;
-      default:
-        setCamposExtrasSecao2((prev) => ({ ...prev, [campoId]: val }));
-        break;
-    }
-  };
-
   const carregarDadosParaEdicao = (sol) => {
     setInscricaoEmEdicao(sol);
     setInscricaoPendenteDesbloqueio(null);
@@ -647,16 +461,30 @@ export default function InscricaoBolsaPublica() {
     setEmail(sol.email || '');
     setInstagram(sol.instagram || '');
     setEndereco(sol.endereco || '');
-    setCamposExtrasSecao2(
-      sol.camposExtrasSeção2 && typeof sol.camposExtrasSeção2 === 'object'
-        ? sol.camposExtrasSeção2
-        : {}
-    );
     setFotoPerfilUrl(sol.fotoPerfilUrl || '');
     setNomeResponsavelLegal(sol.nomeResponsavelLegal || '');
     setTelefoneResponsavelLegal(
       aplicarMascaraTelefone(sol.telefoneResponsavelLegal || '')
     );
+
+    // Restaura campos extras da Seção 2
+    const mapaS2Restaurado = { ...respostasSecao2 };
+    const outrosS2Restaurados = {};
+    camposSecao2Ativos.forEach((c) => {
+      const det = Array.isArray(sol.secao2RespostasDetalhadas)
+        ? sol.secao2RespostasDetalhadas.find((d) => d.id === c.id)
+        : null;
+      const valorBruto = det?.resposta || sol[c.id] || '';
+      if (valorBruto.toLowerCase().startsWith('outro:')) {
+        const partes = valorBruto.split(':');
+        mapaS2Restaurado[c.id] = partes[0].trim();
+        outrosS2Restaurados[c.id] = partes.slice(1).join(':').trim();
+      } else if (valorBruto) {
+        mapaS2Restaurado[c.id] = valorBruto;
+      }
+    });
+    setRespostasSecao2(mapaS2Restaurado);
+    setOutrosSecao2(outrosS2Restaurados);
 
     setDisponibilidadeSabado(sol.disponibilidadeSabado !== false);
     setDiasUteisDisponiveis(
@@ -665,9 +493,10 @@ export default function InscricaoBolsaPublica() {
     setEstilosInteresse(
       Array.isArray(sol.estilosInteresse) && sol.estilosInteresse.length > 0
         ? sol.estilosInteresse
-        : secoesConfig.secao3.estilosDanca.slice(0, 1)
+        : ['Forró']
     );
 
+    // Restaura perguntas da Seção 3
     const mapaRestaurado = { ...respostasPerguntas };
     const outrosRestaurados = {};
 
@@ -687,17 +516,12 @@ export default function InscricaoBolsaPublica() {
     setRespostasPerguntas(mapaRestaurado);
     setOutrosEspecificar(outrosRestaurados);
 
-    const aceitesRest = {};
-    secoesConfig.secao1.aceites.forEach((a) => {
-      aceitesRest[a.id] = true;
+    // Marca termos da Seção 4 como aceitos na edição
+    const s4Marcados = {};
+    termosSecao4Ativos.forEach((t) => {
+      s4Marcados[t.id] = true;
     });
-    setAceitesMarcados(aceitesRest);
-
-    const termosRest = {};
-    secoesConfig.secao4.termos.forEach((t) => {
-      termosRest[t.id] = true;
-    });
-    setTermosMarcados(termosRest);
+    setAceitesSecao4(s4Marcados);
 
     setSenhaAcesso(sol.senhaInicialEscolhida || '');
     setConfirmarSenhaAcesso(sol.senhaInicialEscolhida || '');
@@ -770,11 +594,11 @@ export default function InscricaoBolsaPublica() {
 
   const avancarParaEtapa2 = () => {
     setErroEtapa('');
-    const faltandoAceite = secoesConfig.secao1.aceites.some(
-      (a) => a.obrigatorio && !aceitesMarcados[a.id]
+    const faltaMarcar = termosSecao1Ativos.some(
+      (t) => t.obrigatoria !== false && !aceitesSecao1[t.id]
     );
-    if (faltandoAceite) {
-      setErroEtapa('Marque todas as declarações obrigatórias acima para prosseguir com a inscrição.');
+    if (faltaMarcar) {
+      setErroEtapa('Marque todas as declarações de ciência obrigatórias acima para prosseguir.');
       return;
     }
     setEtapa(2);
@@ -784,14 +608,6 @@ export default function InscricaoBolsaPublica() {
   const avancarParaEtapa3 = async (e) => {
     e.preventDefault();
     setErroEtapa('');
-
-    const camposVisiveis = secoesConfig.secao2.campos.filter((c) => c.visivel !== false);
-    for (const c of camposVisiveis) {
-      if (c.obrigatorio && !String(getValorCampoSeção2(c.id) || '').trim()) {
-        setErroEtapa(`Preencha o campo obrigatório: "${c.label}"`);
-        return;
-      }
-    }
 
     if (limparDigitos(cpf).length !== 11) {
       setErroEtapa('Informe um CPF válido com 11 dígitos.');
@@ -805,7 +621,7 @@ export default function InscricaoBolsaPublica() {
       return;
     }
 
-    if (dataNascimento && isMenorDe15) {
+    if (isMenorDe15) {
       setErroEtapa('Conforme o edital, a idade mínima para participar da seleção é de 15 anos.');
       return;
     }
@@ -814,10 +630,24 @@ export default function InscricaoBolsaPublica() {
       return;
     }
     if (isMenorDe18 && (!nomeResponsavelLegal.trim() || !telefoneResponsavelLegal.trim())) {
-      setErroEtapa(
-        'Candidatos menores de 18 anos devem informar o nome e contato do responsável legal.'
-      );
+      setErroEtapa('Candidatos menores de 18 anos devem informar o nome e contato do responsável legal.');
       return;
+    }
+
+    // Valida campos extras da Seção 2
+    for (const c of camposSecao2Ativos) {
+      const val = (respostasSecao2[c.id] || '').trim();
+      if (c.obrigatoria && !val) {
+        setErroEtapa(`Por favor, responda o campo: "${c.enunciado}"`);
+        return;
+      }
+      if (val.toLowerCase().startsWith('outro')) {
+        const esp = (outrosSecao2[c.id] || '').trim();
+        if (!esp) {
+          setErroEtapa(`Por favor, especifique a opção "Outro" em: "${c.enunciado}"`);
+          return;
+        }
+      }
     }
 
     setVerificandoCpf(true);
@@ -867,22 +697,16 @@ export default function InscricaoBolsaPublica() {
       }
     }
 
-    if (secoesConfig.secao3.obrigatorioSabado && !disponibilidadeSabado) {
-      setErroEtapa('A disponibilidade aos sábados é pré-requisito obrigatório deste edital.');
+    if (configSecao3.exibirSabado && !disponibilidadeSabado) {
+      setErroEtapa('A disponibilidade aos sábados (15h às 20h) é pré-requisito obrigatório do edital.');
       return;
     }
-
-    const minDias = Math.max(0, Number(secoesConfig.secao3.minDiasUteis ?? 1));
-    if (diasUteisDisponiveis.length < minDias) {
-      setErroEtapa(
-        `Selecione pelo menos ${minDias} dia(s) útil(eis) disponível(is).`
-      );
+    if (configSecao3.exibirDiasUteis && diasUteisDisponiveis.length === 0) {
+      setErroEtapa('Selecione pelo menos 1 dia útil disponível (segunda a sexta, das 18h às 21h).');
       return;
     }
-
-    const minEst = Math.max(0, Number(secoesConfig.secao3.minEstilos ?? 1));
-    if (estilosInteresse.length < minEst) {
-      setErroEtapa(`Selecione pelo menos ${minEst} estilo(s) de dança.`);
+    if (configSecao3.exibirEstilos && estilosInteresse.length === 0) {
+      setErroEtapa('Selecione pelo menos um estilo de dança que deseja aprender.');
       return;
     }
 
@@ -906,9 +730,7 @@ ${
 Protocolo: ${dadosComprovante.protocolo}
 Candidato(a): ${dadosComprovante.nome}
 CPF: ${dadosComprovante.cpf}
-Dias disponíveis: ${
-      dadosComprovante.disponibilidadeSabado ? 'Sábado (15h às 20h) + ' : ''
-    }${dadosComprovante.diasUteisDisponiveis.join(', ')}
+Dias disponíveis: Sábado (15h às 20h) + ${dadosComprovante.diasUteisDisponiveis.join(', ')}
 
 ATENÇÃO OBRIGATÓRIA — AVALIAÇÃO PRESENCIAL:
 Data e Horário: ${dadosComprovante.dataAvaliacaoPresencial}
@@ -957,14 +779,13 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
     e.preventDefault();
     setErroEtapa('');
 
-    const faltandoTermo = secoesConfig.secao4.termos.some(
-      (t) => t.obrigatorio && !termosMarcados[t.id]
+    const faltaTermoS4 = termosSecao4Ativos.some(
+      (t) => t.obrigatoria !== false && !aceitesSecao4[t.id]
     );
-    if (faltandoTermo) {
+    if (faltaTermoS4) {
       setErroEtapa('Confirme todos os termos obrigatórios antes de enviar sua inscrição.');
       return;
     }
-
     if (senhaAcesso.length < 6) {
       setErroEtapa(
         'Crie uma senha com pelo menos 6 caracteres (ela ficará reservada e só será habilitada se você for aprovado).'
@@ -985,6 +806,25 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
       const dataAvaliacaoTexto =
         edital?.dataAvaliacao || '09 de janeiro de 2027 (sábado), das 14h às 16h';
 
+      // Consolida respostas extras da Seção 2
+      const secao2RespostasDetalhadas = [];
+      camposSecao2Ativos.forEach((c) => {
+        const bruto = (respostasSecao2[c.id] || '').trim();
+        const esp = (outrosSecao2[c.id] || '').trim();
+        const final =
+          bruto.toLowerCase().startsWith('outro') && esp
+            ? `${bruto}: ${esp}`
+            : bruto;
+
+        secao2RespostasDetalhadas.push({
+          id: c.id,
+          secao: 2,
+          enunciado: c.enunciado,
+          resposta: final,
+        });
+      });
+
+      // Consolida respostas da Seção 3
       const respostasConsolidadas = {};
       const perguntasDetalhadas = [];
 
@@ -993,6 +833,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
           respostasConsolidadas[p.id] = 'Não se aplica (Iniciante sem contato prévio)';
           perguntasDetalhadas.push({
             id: p.id,
+            secao: 3,
             enunciado: p.enunciado,
             resposta: 'Não se aplica (Iniciante sem contato prévio)',
           });
@@ -1009,6 +850,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
         respostasConsolidadas[p.id] = final;
         perguntasDetalhadas.push({
           id: p.id,
+          secao: 3,
           enunciado: p.enunciado,
           resposta: final,
         });
@@ -1023,6 +865,13 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
         vigenciaMeses: Number(edital.vigenciaMeses || 12),
         dataAvaliacaoPresencial: dataAvaliacaoTexto,
 
+        // Seção 1
+        secao1TermosAceitos: termosSecao1Ativos.map((t) => ({
+          id: t.id,
+          texto: t.texto,
+          aceito: Boolean(aceitesSecao1[t.id]),
+        })),
+
         // Seção 2
         nome: nome.trim(),
         cpf: cpf.trim(),
@@ -1036,8 +885,8 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
         email: email.trim().toLowerCase(),
         instagram: instagram.trim(),
         endereco: endereco.trim(),
-        camposExtrasSeção2,
         fotoPerfilUrl,
+        secao2RespostasDetalhadas,
 
         // Seção 3
         conhecimentoPrevio: respostasConsolidadas.conhecimentoPrevio || '',
@@ -1054,13 +903,15 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
         estilosInteresse,
 
         // Seção 4 & Credencial
-        aceitesMarcados,
-        termosMarcados,
-        autorizacaoUsoImagem: Boolean(termosMarcados.autorizacaoUsoImagem ?? true),
-        cienciaDivergenciaEliminacao: Boolean(
-          termosMarcados.cienciaDivergenciaEliminacao ?? true
-        ),
-        cienciaFaltaEliminacao: Boolean(termosMarcados.cienciaFaltaEliminacao ?? true),
+        autorizacaoUsoImagem: true,
+        cienciaDivergenciaEliminacao: true,
+        cienciaFaltaEliminacao: true,
+        secao4TermosAceitos: termosSecao4Ativos.map((t) => ({
+          id: t.id,
+          titulo: t.titulo || '',
+          texto: t.texto,
+          aceito: Boolean(aceitesSecao4[t.id]),
+        })),
         senhaInicialEscolhida: senhaAcesso,
         acessoPortalHabilitado: false,
 
@@ -1091,10 +942,6 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
 
   const dataAvaliacaoTexto =
     edital?.dataAvaliacao || '09 de janeiro de 2027 (sábado), das 14h às 16h';
-
-  const camposSecao2Visiveis = secoesConfig.secao2.campos.filter(
-    (c) => c.visivel !== false
-  );
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-zinc-900 flex flex-col">
@@ -1194,13 +1041,13 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 1: EDITAL & ACEITE                                        */}
+            {/* SEÇÃO 1: EDITAL & ACEITES CONFIGURÁVEIS                         */}
             {/* =============================================================== */}
             {etapa === 1 && (
               <div className="bg-white p-6 sm:p-8 rounded-3xl border border-zinc-200 shadow-sm space-y-6">
                 <div className="border-b border-zinc-200 pb-4">
                   <span className="px-3 py-1 rounded-full bg-[#D81B60] text-white text-[10px] font-bold uppercase tracking-wider">
-                    Seção 1 de 4 • {secoesConfig.secao1.tituloSecao}
+                    Seção 1 de 4 • Leitura Obrigatória
                   </span>
                   <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-2 flex items-center gap-2">
                     <FileText size={22} className="text-[#D81B60]" />{' '}
@@ -1240,27 +1087,24 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                     Confirmação de Leitura e Ciência:
                   </p>
 
-                  {secoesConfig.secao1.aceites.map((item) => (
+                  {termosSecao1Ativos.map((termo) => (
                     <label
-                      key={item.id}
+                      key={termo.id}
                       className="flex items-start gap-2.5 text-xs text-zinc-800 cursor-pointer"
                     >
                       <input
                         type="checkbox"
-                        checked={Boolean(aceitesMarcados[item.id])}
+                        checked={Boolean(aceitesSecao1[termo.id])}
                         onChange={(e) =>
-                          setAceitesMarcados((prev) => ({
+                          setAceitesSecao1((prev) => ({
                             ...prev,
-                            [item.id]: e.target.checked,
+                            [termo.id]: e.target.checked,
                           }))
                         }
                         className="mt-0.5 accent-[#D81B60]"
                       />
                       <span>
-                        {interpolarTextoEdital(item.texto, {
-                          dataAvaliacao: dataAvaliacaoTexto,
-                          email,
-                        })}
+                        {termo.texto} {termo.obrigatoria !== false ? '*' : ''}
                       </span>
                     </label>
                   ))}
@@ -1277,7 +1121,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 2: DADOS PESSOAIS, FOTO & DESBLOQUEIO DE EDIÇÃO           */}
+            {/* SEÇÃO 2: DADOS PESSOAIS + PERGUNTAS EXTRAS CONFIGURÁVEIS        */}
             {/* =============================================================== */}
             {etapa === 2 && (
               <form
@@ -1286,11 +1130,10 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
               >
                 <div className="border-b border-zinc-200 pb-4">
                   <span className="px-3 py-1 rounded-full bg-[#D81B60] text-white text-[10px] font-bold uppercase tracking-wider">
-                    Seção 2 de 4 • {secoesConfig.secao2.tituloSecao}
+                    Seção 2 de 4 • Identificação
                   </span>
                   <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-2 flex items-center gap-2">
-                    <User size={22} className="text-[#D81B60]" />{' '}
-                    {secoesConfig.secao2.tituloSecao}
+                    <User size={22} className="text-[#D81B60]" /> Dados Pessoais & Foto de Perfil
                   </h2>
                 </div>
 
@@ -1299,8 +1142,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                     <Edit3 size={18} className="text-emerald-700 shrink-0" />
                     <span>
                       <strong>Modo de Edição Ativado ({inscricaoEmEdicao.protocolo}):</strong>{' '}
-                      Altere qualquer informação desejada nas próximas etapas e confirme ao final para
-                      atualizar seu cadastro.
+                      Altere qualquer informação desejada nas próximas etapas e confirme ao final para atualizar seu cadastro.
                     </span>
                   </div>
                 )}
@@ -1316,9 +1158,9 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                         </strong>
                         <p className="mt-1">
                           Como o edital ainda está aberto, você pode{' '}
-                          <strong>editar suas informações</strong>. Para sua segurança, informe sua{' '}
-                          <strong>Data de Nascimento</strong> ou a <strong>Senha</strong> criada na
-                          inscrição:
+                          <strong>editar suas informações</strong>. Para sua segurança, informe
+                          sua <strong>Data de Nascimento</strong> ou a <strong>Senha</strong>{' '}
+                          criada na inscrição:
                         </p>
                       </div>
                     </div>
@@ -1352,10 +1194,10 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                   </div>
                   <div className="space-y-1.5 text-center sm:text-left">
                     <p className="text-xs font-bold uppercase text-zinc-800">
-                      {secoesConfig.secao2.labelFoto} *
+                      Foto de Perfil do Candidato *
                     </p>
                     <p className="text-[11px] text-zinc-500">
-                      {secoesConfig.secao2.descricaoFoto}
+                      Envie uma foto nítida do seu rosto para identificação durante a avaliação presencial.
                     </p>
                     <label className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-4 py-2 text-xs font-bold uppercase text-white cursor-pointer transition">
                       <Camera size={14} />
@@ -1371,67 +1213,87 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {camposSecao2Visiveis.map((c) => {
-                    const ehLargo =
-                      c.id === 'endereco' ||
-                      (c.id !== 'cpf' &&
-                        c.id !== 'nome' &&
-                        c.id !== 'dataNascimento' &&
-                        c.id !== 'telefone' &&
-                        c.id !== 'email' &&
-                        c.id !== 'instagram');
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      CPF (Digite para iniciar ou editar) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={14}
+                      placeholder="000.000.000-00"
+                      value={cpf}
+                      onChange={(e) => handleAlterarCpf(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-mono"
+                    />
+                    {verificandoCpf && (
+                      <span className="block mt-1 text-[10px] text-zinc-500">
+                        Verificando cadastro...
+                      </span>
+                    )}
+                  </div>
 
-                    const inputType =
-                      c.id === 'dataNascimento'
-                        ? 'date'
-                        : c.id === 'email'
-                        ? 'email'
-                        : 'text';
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Nome Completo *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Seu nome completo"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                    />
+                  </div>
+                </div>
 
-                    return (
-                      <div key={c.id} className={ehLargo ? 'sm:col-span-2' : ''}>
-                        <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                          {c.label} {c.obrigatorio ? '*' : ''}
-                        </label>
-                        <input
-                          type={inputType}
-                          required={c.obrigatorio}
-                          maxLength={
-                            c.id === 'cpf' ? 14 : c.id === 'telefone' ? 15 : undefined
-                          }
-                          placeholder={c.placeholder || ''}
-                          value={getValorCampoSeção2(c.id)}
-                          onChange={(e) => setValorCampoSeção2(c.id, e.target.value)}
-                          className={`w-full rounded-xl border border-zinc-300 p-2.5 text-sm ${
-                            c.id === 'cpf' ? 'font-mono' : ''
-                          }`}
-                        />
-                        {c.id === 'cpf' && verificandoCpf && (
-                          <span className="block mt-1 text-[10px] text-zinc-500">
-                            Verificando cadastro...
-                          </span>
-                        )}
-                        {c.id === 'dataNascimento' && idadeCalculada !== null && (
-                          <span
-                            className={`block mt-1 text-[11px] font-bold ${
-                              isMenorDe15
-                                ? 'text-red-600'
-                                : isMenorDe18
-                                ? 'text-amber-700'
-                                : 'text-emerald-700'
-                            }`}
-                          >
-                            Idade: {idadeCalculada} anos{' '}
-                            {isMenorDe15
-                              ? '(Idade mínima exigida: 15 anos)'
-                              : isMenorDe18
-                              ? '(Menor de 18: informe o responsável abaixo)'
-                              : ''}
-                          </span>
-                        )}
-                      </div>
-                    );
-                  })}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Data de Nascimento *
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={dataNascimento}
+                      onChange={(e) => setDataNascimento(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                    />
+                    {idadeCalculada !== null && (
+                      <span
+                        className={`block mt-1 text-[11px] font-bold ${
+                          isMenorDe15
+                            ? 'text-red-600'
+                            : isMenorDe18
+                            ? 'text-amber-700'
+                            : 'text-emerald-700'
+                        }`}
+                      >
+                        Idade: {idadeCalculada} anos{' '}
+                        {isMenorDe15
+                          ? '(Idade mínima exigida: 15 anos)'
+                          : isMenorDe18
+                          ? '(Menor de 18: informe o responsável abaixo)'
+                          : ''}
+                      </span>
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      WhatsApp para Contato *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      maxLength={15}
+                      placeholder="(00) 00000-0000"
+                      value={telefone}
+                      onChange={(e) => setTelefone(aplicarMascaraTelefone(e.target.value))}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                    />
+                  </div>
                 </div>
 
                 {isMenorDe18 && (
@@ -1460,6 +1322,137 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                         className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
                       />
                     </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      E-mail (Receberá o Comprovante) *
+                    </label>
+                    <input
+                      type="email"
+                      required
+                      placeholder="seuemail@exemplo.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Instagram (@perfil) *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="@seuinstagram"
+                      value={instagram}
+                      onChange={(e) => setInstagram(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Endereço Completo (Rua, Número, Bairro) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ex: Rua das Acácias, 120 - Bairro Bosque, Rio Branco/AC"
+                    value={endereco}
+                    onChange={(e) => setEndereco(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                  />
+                </div>
+
+                {/* PERGUNTAS EXTRAS CONFIGURÁVEIS DA SEÇÃO 2 */}
+                {camposSecao2Ativos.length > 0 && (
+                  <div className="pt-3 border-t border-zinc-200 space-y-4">
+                    <p className="text-xs font-bold uppercase text-[#4A041C]">
+                      Informações Complementares do Candidato
+                    </p>
+                    {camposSecao2Ativos.map((c) => {
+                      const valorAtual = respostasSecao2[c.id] || '';
+                      const marcouOutro = valorAtual.toLowerCase().startsWith('outro');
+
+                      return (
+                        <div key={c.id} className="space-y-2">
+                          <label className="block text-xs font-bold uppercase text-zinc-700">
+                            {c.enunciado} {c.obrigatoria ? '*' : ''}
+                          </label>
+
+                          {c.tipo === 'select' ? (
+                            <select
+                              required={c.obrigatoria}
+                              value={valorAtual}
+                              onChange={(e) =>
+                                setRespostasSecao2((prev) => ({
+                                  ...prev,
+                                  [c.id]: e.target.value,
+                                }))
+                              }
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-semibold"
+                            >
+                              {(c.opcoes || []).map((op) => (
+                                <option key={op} value={op}>
+                                  {op}
+                                </option>
+                              ))}
+                            </select>
+                          ) : c.tipo === 'textarea' ? (
+                            <textarea
+                              rows="2"
+                              required={c.obrigatoria}
+                              placeholder={c.placeholder || 'Digite sua resposta...'}
+                              value={valorAtual}
+                              onChange={(e) =>
+                                setRespostasSecao2((prev) => ({
+                                  ...prev,
+                                  [c.id]: e.target.value,
+                                }))
+                              }
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                            />
+                          ) : (
+                            <input
+                              type="text"
+                              required={c.obrigatoria}
+                              placeholder={c.placeholder || 'Digite sua resposta...'}
+                              value={valorAtual}
+                              onChange={(e) =>
+                                setRespostasSecao2((prev) => ({
+                                  ...prev,
+                                  [c.id]: e.target.value,
+                                }))
+                              }
+                              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                            />
+                          )}
+
+                          {marcouOutro && (
+                            <div className="pl-3 border-l-2 border-[#D81B60]">
+                              <input
+                                type="text"
+                                required
+                                placeholder="Especifique aqui..."
+                                value={outrosSecao2[c.id] || ''}
+                                onChange={(e) =>
+                                  setOutrosSecao2((prev) => ({
+                                    ...prev,
+                                    [c.id]: e.target.value,
+                                  }))
+                                }
+                                className="w-full rounded-xl border border-[#D81B60]/50 bg-pink-50/40 p-2.5 text-sm"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -1492,11 +1485,10 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
               >
                 <div className="border-b border-zinc-200 pb-4">
                   <span className="px-3 py-1 rounded-full bg-[#D81B60] text-white text-[10px] font-bold uppercase tracking-wider">
-                    Seção 3 de 4 • {secoesConfig.secao3.tituloSecao}
+                    Seção 3 de 4 • Perfil Artístico & Horários
                   </span>
                   <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-2 flex items-center gap-2">
-                    <Music size={22} className="text-[#D81B60]" />{' '}
-                    {secoesConfig.secao3.tituloSecao}
+                    <Music size={22} className="text-[#D81B60]" /> Experiência em Dança & Disponibilidade
                   </h2>
                 </div>
 
@@ -1585,57 +1577,60 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                   })}
                 </div>
 
-                <div className="p-4 rounded-2xl bg-cyan-50/70 border border-cyan-300 space-y-3">
-                  <p className="text-xs font-bold uppercase text-cyan-950">
-                    Disponibilidade Semanal Confirmada *
-                  </p>
+                {(configSecao3.exibirSabado || configSecao3.exibirDiasUteis) && (
+                  <div className="p-4 rounded-2xl bg-cyan-50/70 border border-cyan-300 space-y-3">
+                    <p className="text-xs font-bold uppercase text-cyan-950">
+                      Disponibilidade Semanal Confirmada *
+                    </p>
 
-                  <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-cyan-200 text-xs font-bold text-zinc-900 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={disponibilidadeSabado}
-                      onChange={(e) => setDisponibilidadeSabado(e.target.checked)}
-                      className="accent-[#4A041C]"
-                    />
-                    <span>{secoesConfig.secao3.labelSabado}</span>
-                  </label>
+                    {configSecao3.exibirSabado && (
+                      <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-white border border-cyan-200 text-xs font-bold text-zinc-900 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={disponibilidadeSabado}
+                          onChange={(e) => setDisponibilidadeSabado(e.target.checked)}
+                          className="accent-[#4A041C]"
+                        />
+                        <span>{configSecao3.textoSabado}</span>
+                      </label>
+                    )}
 
-                  {secoesConfig.secao3.diasUteisOpcoes.length > 0 && (
-                    <div>
-                      <span className="block text-[11px] font-bold uppercase text-cyan-900 mb-1.5">
-                        {secoesConfig.secao3.labelDiasUteis}
-                      </span>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                        {secoesConfig.secao3.diasUteisOpcoes.map((dia) => {
-                          const marcado = diasUteisDisponiveis.includes(dia);
-                          return (
-                            <button
-                              type="button"
-                              key={dia}
-                              onClick={() => toggleDiaUtil(dia)}
-                              className={`py-2 px-3 rounded-xl text-xs font-bold border text-left transition ${
-                                marcado
-                                  ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                                  : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
-                              }`}
-                            >
-                              {marcado ? '✓ ' : '+ '} {dia}
-                            </button>
-                          );
-                        })}
+                    {configSecao3.exibirDiasUteis && (
+                      <div>
+                        <span className="block text-[11px] font-bold uppercase text-cyan-900 mb-1.5">
+                          {configSecao3.textoDiasUteis}
+                        </span>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                          {DIAS_UTEIS_OPCOES.map((dia) => {
+                            const marcado = diasUteisDisponiveis.includes(dia);
+                            return (
+                              <button
+                                type="button"
+                                key={dia}
+                                onClick={() => toggleDiaUtil(dia)}
+                                className={`py-2 px-3 rounded-xl text-xs font-bold border text-left transition ${
+                                  marcado
+                                    ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                                    : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
+                                }`}
+                              >
+                                {marcado ? '✓ ' : '+ '} {dia}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
-                  )}
-                </div>
+                    )}
+                  </div>
+                )}
 
-                {secoesConfig.secao3.estilosDanca.length > 0 && (
+                {configSecao3.exibirEstilos && (
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
-                      {secoesConfig.secao3.labelEstilos}{' '}
-                      {secoesConfig.secao3.minEstilos > 0 ? '*' : ''}
+                      {configSecao3.textoEstilos}
                     </label>
                     <div className="flex flex-wrap gap-1.5">
-                      {secoesConfig.secao3.estilosDanca.map((est) => {
+                      {ESTILOS_DANCA.map((est) => {
                         const sel = estilosInteresse.includes(est);
                         return (
                           <button
@@ -1675,7 +1670,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 4: CONFIRMAÇÕES NECESSÁRIAS & RESERVA DE SENHA            */}
+            {/* SEÇÃO 4: CONFIRMAÇÕES CONFIGURÁVEIS & RESERVA DE SENHA          */}
             {/* =============================================================== */}
             {etapa === 4 && (
               <form
@@ -1685,26 +1680,25 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
               >
                 <div className="border-b border-zinc-200 pb-4">
                   <span className="px-3 py-1 rounded-full bg-[#D81B60] text-white text-[10px] font-bold uppercase tracking-wider">
-                    Seção 4 de 4 • {secoesConfig.secao4.tituloSecao}
+                    Seção 4 de 4 • Termos Finais
                   </span>
                   <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] mt-2 flex items-center gap-2">
-                    <ShieldCheck size={22} className="text-[#D81B60]" />{' '}
-                    {secoesConfig.secao4.tituloSecao}
+                    <ShieldCheck size={22} className="text-[#D81B60]" /> Autorizações & Conclusão
                   </h2>
                 </div>
 
                 <div className="space-y-3 p-4 rounded-2xl bg-zinc-50 border border-zinc-200">
-                  {secoesConfig.secao4.termos.map((termo) => (
+                  {termosSecao4Ativos.map((termo) => (
                     <label
                       key={termo.id}
                       className="flex items-start gap-2.5 text-xs text-zinc-800 cursor-pointer"
                     >
                       <input
                         type="checkbox"
-                        required={termo.obrigatorio}
-                        checked={Boolean(termosMarcados[termo.id])}
+                        required={termo.obrigatoria !== false}
+                        checked={Boolean(aceitesSecao4[termo.id])}
                         onChange={(e) =>
-                          setTermosMarcados((prev) => ({
+                          setAceitesSecao4((prev) => ({
                             ...prev,
                             [termo.id]: e.target.checked,
                           }))
@@ -1712,11 +1706,8 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                         className="mt-0.5 accent-[#D81B60]"
                       />
                       <span>
-                        {termo.titulo && <strong>{termo.titulo} </strong>}
-                        {interpolarTextoEdital(termo.texto, {
-                          dataAvaliacao: dataAvaliacaoTexto,
-                          email,
-                        })}
+                        {termo.titulo ? <strong>{termo.titulo}: </strong> : null}
+                        {termo.texto} {termo.obrigatoria !== false ? '*' : ''}
                       </span>
                     </label>
                   ))}
@@ -1724,14 +1715,10 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
 
                 <div className="p-4 rounded-2xl bg-amber-50/80 border border-amber-300 space-y-3">
                   <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
-                    <Lock size={14} className="text-[#D81B60]" />{' '}
-                    {secoesConfig.secao4.tituloCredencial}
+                    <Lock size={14} className="text-[#D81B60]" /> Crie seu Usuário e Senha (Acesso Restrito)
                   </p>
                   <p className="text-[11px] text-zinc-700 leading-relaxed">
-                    {interpolarTextoEdital(secoesConfig.secao4.descricaoCredencial, {
-                      dataAvaliacao: dataAvaliacaoTexto,
-                      email,
-                    })}
+                    Seu usuário será o e-mail <strong>{email}</strong>. <strong>Atenção:</strong> enquanto sua inscrição estiver em análise, o acesso ao Portal do Bolsista permanece <strong>bloqueado</strong> e só será habilitado caso você seja aprovado(a) pela banca.
                   </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1829,8 +1816,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                   </p>
                   <p className="text-xs font-semibold text-amber-950 flex items-center gap-2">
                     <Clock size={16} className="text-amber-800 shrink-0" />
-                    Local: Studio de Dança No Compasso (Estrada das Placas, 1909 — Rio Branco/AC).
-                    O não comparecimento elimina automaticamente o candidato do certame.
+                    Local: Studio de Dança No Compasso (Estrada das Placas, 1909 — Rio Branco/AC). O não comparecimento elimina automaticamente o candidato do certame.
                   </p>
                 </div>
 
@@ -1849,19 +1835,16 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                     </p>
                     <p>
                       <strong className="text-zinc-500 uppercase">CPF:</strong> {cpf} •{' '}
-                      <strong className="text-zinc-500 uppercase">Idade:</strong> {idadeCalculada}{' '}
-                      anos
+                      <strong className="text-zinc-500 uppercase">Idade:</strong> {idadeCalculada} anos
                     </p>
                     <p>
-                      <strong className="text-zinc-500 uppercase">Contato:</strong> {telefone} •{' '}
-                      {email}
+                      <strong className="text-zinc-500 uppercase">Contato:</strong> {telefone} • {email}
                     </p>
                     <p>
                       <strong className="text-zinc-500 uppercase">Instagram:</strong> {instagram}
                     </p>
                     <p>
-                      <strong className="text-zinc-500 uppercase">Dias Disponíveis:</strong>{' '}
-                      {disponibilidadeSabado ? 'Sábado (15h–20h) + ' : ''}
+                      <strong className="text-zinc-500 uppercase">Dias Disponíveis:</strong> Sábado (15h–20h) +{' '}
                       {diasUteisDisponiveis.join(', ')}
                     </p>
                     <p>
