@@ -38,7 +38,6 @@ function criarPngOndas({ width, height, tipo, cores }) {
       let rgb = cFundo;
 
       if (tipo === 'topo') {
-        // Ondas compactas e fluidas (Vinho, Ouro, Teal, Coral e Prata)
         const yVinho =
           height * 0.42 +
           Math.sin(nx * Math.PI * 1.65 + 0.4) * (height * 0.22) -
@@ -73,7 +72,6 @@ function criarPngOndas({ width, height, tipo, cores }) {
           rgb = mix(gradVinho, rgb, t);
         }
       } else {
-        // Ondas do rodapé
         const yVinho =
           height * 0.56 + Math.sin(nx * Math.PI * 1.75 + 2.3) * (height * 0.18);
         const yOuro =
@@ -276,7 +274,6 @@ export default async function handler(req, res) {
       .replace(/\s+/g, ' ')
       .trim();
 
-  // Onda superior mais compacta (76px de altura) para aproximar a logo do assunto
   const ondaTopoBase64 = criarPngOndas({
     width: 600,
     height: 76,
@@ -436,10 +433,11 @@ export default async function handler(req, res) {
     });
   }
 
+  // Imagem anexada sem corte (proporção integral tanto no computador quanto no celular)
   const blocoImagemCorpo = srcImagemFinal
     ? `<div style="margin:0 0 22px 0;text-align:center;">
         <div style="border-radius:14px;overflow:hidden;border:1.5px solid ${paleta.bordaBox};background-color:#FFFFFF;">
-          <img src="${srcImagemFinal}" alt="No Compasso Studio de Dança" style="display:block;width:100%;max-height:360px;object-fit:cover;margin:0 auto;" />
+          <img src="${srcImagemFinal}" alt="No Compasso Studio de Dança" style="display:block;width:100%;max-width:100%;height:auto;margin:0 auto;border:0;" />
           ${
             imagemLegenda
               ? `<div style="padding:10px 14px;font-size:12px;font-style:italic;color:${paleta.primaria};background-color:${paleta.fundoBox};border-top:1px solid ${paleta.bordaBox};">${escaparHtml(
@@ -637,13 +635,13 @@ export default async function handler(req, res) {
 
           <!-- Top Bar Institucional -->
           <tr>
-            <td style="background-color:${paleta.primariaEscura};padding:11px 26px;border-bottom:1px solid rgba(255,255,255,0.08);">
+            <td style="background-color:${paleta.primariaEscura};padding:11px 22px;border-bottom:1px solid rgba(255,255,255,0.08);">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
                   <td align="left" style="font-size:12px;color:#F8EFE6;font-weight:500;">
-                    No Compasso Studio de Dança &nbsp;&nbsp;<span style="opacity:0.45;">|</span>&nbsp;&nbsp; <span style="color:#F8EFE6;">${barraSuperiorTexto}</span>
+                    No Compasso Studio de Dança &nbsp;<span style="opacity:0.45;">|</span>&nbsp; <span style="color:#F8EFE6;">${barraSuperiorTexto}</span>
                   </td>
-                  <td align="right" style="font-size:11.5px;">
+                  <td align="right" style="font-size:11.5px;white-space:nowrap;padding-left:8px;">
                     <a href="${siteUrl}" target="_blank" style="color:#F8EFE6;text-decoration:underline;opacity:0.9;">Visualizar no navegador</a>
                   </td>
                 </tr>
@@ -678,7 +676,7 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Ondas Gráficas PNG Inline Compactas (Vinho, Ouro, Teal, Coral e Prata) -->
+          <!-- Ondas Gráficas PNG Inline Compactas -->
           <tr>
             <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};padding:0;">
               <img src="cid:onda-topo-nocompasso.png" alt="" width="600" style="display:block;width:100%;height:auto;border:0;" />
@@ -687,16 +685,16 @@ export default async function handler(req, res) {
 
           <!-- Seção Hero: Emblema + Linha Vertical Dourada + Título com Pílula Bordô -->
           <tr>
-            <td style="padding:0 34px 20px 34px;">
+            <td style="padding:0 28px 20px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td width="106" align="center" valign="middle" style="padding-right:16px;">
+                  <td width="98" align="center" valign="middle" style="padding-right:14px;">
                     ${obterEmblemaHeroHtml()}
                   </td>
                   <td width="2" style="padding:4px 0;">
                     <div style="width:1.5px;height:98px;background-color:${paleta.ouro};"></div>
                   </td>
-                  <td valign="middle" style="padding-left:20px;">
+                  <td valign="middle" style="padding-left:18px;">
                     ${renderizarTituloHero(tituloPrincipal, subtituloPrincipal)}
                     ${blocoProtocolo}
                   </td>
@@ -707,52 +705,42 @@ export default async function handler(req, res) {
 
           <!-- Corpo da Mensagem -->
           <tr>
-            <td style="padding:4px 36px 18px 36px;">
+            <td style="padding:4px 28px 18px 28px;">
               ${blocoImagemCorpo}
               ${html ? html : formatarCorpoHtml(text)}
               ${blocoCta}
             </td>
           </tr>
 
-          <!-- Onda de Transição para o Rodapé (Vinho, Ouro, Teal, Coral e Prata) -->
+          <!-- Onda de Transição para o Rodapé -->
           <tr>
             <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};padding:0;">
               <img src="cid:onda-rodape-nocompasso.png" alt="" width="600" style="display:block;width:100%;height:auto;border:0;" />
             </td>
           </tr>
 
-          <!-- Rodapé Institucional Vinho com Contatos Atualizados e Lema -->
+          <!-- Rodapé Institucional Responsivo (não encavala no celular!) -->
           <tr>
-            <td align="center" style="background-color:${paleta.primaria};padding:10px 24px 28px 24px;color:#FFFFFF;">
-              <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 14px auto;">
-                <tr>
-                  <td valign="middle" style="padding:0 12px;">
-                    <a href="https://instagram.com/nocompasso.acre" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      📷 @nocompasso.acre
-                    </a>
-                  </td>
-                  <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
-                  <td valign="middle" style="padding:0 12px;">
-                    <a href="https://wa.me/5568999533619" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      💬 (68) 99953-3619
-                    </a>
-                  </td>
-                  <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
-                  <td valign="middle" style="padding:0 12px;">
-                    <a href="${siteUrl}" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      📍 No Compasso Studio de Dança
-                    </a>
-                  </td>
-                </tr>
-              </table>
+            <td align="center" style="background-color:${paleta.primaria};padding:12px 20px 28px 20px;color:#FFFFFF;">
+              <div style="text-align:center;line-height:2.1;margin-bottom:12px;">
+                <a href="https://instagram.com/nocompasso.acre" target="_blank" style="display:inline-block;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:500;padding:2px 10px;white-space:nowrap;">
+                  📷 @nocompasso.acre
+                </a>
+                <a href="https://wa.me/5568999533619" target="_blank" style="display:inline-block;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:500;padding:2px 10px;white-space:nowrap;">
+                  💬 (68) 99953-3619
+                </a>
+                <a href="${siteUrl}" target="_blank" style="display:inline-block;color:#FFFFFF;text-decoration:none;font-size:13px;font-weight:500;padding:2px 10px;white-space:nowrap;">
+                  📍 No Compasso Studio de Dança
+                </a>
+              </div>
 
-              <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:25px;color:${paleta.douradoClaro};letter-spacing:0.2px;margin-top:4px;">
+              <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:24px;color:${paleta.douradoClaro};letter-spacing:0.2px;margin-top:4px;">
                 Juntos, seguimos dançando!
               </div>
 
               ${
                 rodapeObservacao
-                  ? `<div style="margin-top:12px;font-size:11px;color:#E7D4D8;opacity:0.85;">${escaparHtml(
+                  ? `<div style="margin-top:12px;font-size:11px;color:#E7D4D8;opacity:0.85;line-height:1.4;">${escaparHtml(
                       rodapeObservacao
                     )}</div>`
                   : ''
