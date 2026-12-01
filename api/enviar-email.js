@@ -26,34 +26,32 @@ function criarPngOndas({ width, height, tipo, cores }) {
   const cPrata = hexToRgb(cores.prata);
   const cCoral = hexToRgb(cores.coral);
 
-  // Cada linha tem 1 byte de filtro (0) + width * 3 bytes (RGB)
   const stride = 1 + width * 3;
   const raw = Buffer.alloc(height * stride);
 
   for (let y = 0; y < height; y++) {
     const rowOffset = y * stride;
-    raw[rowOffset] = 0; // Filtro None
+    raw[rowOffset] = 0;
 
     for (let x = 0; x < width; x++) {
-      const nx = x / width; // 0.0 -> 1.0
+      const nx = x / width;
       let rgb = cFundo;
 
       if (tipo === 'topo') {
-        // Curvas orgânicas sobrepostas (Vinho, Ouro, Teal, Coral e Prata)
+        // Ondas compactas e fluidas (Vinho, Ouro, Teal, Coral e Prata)
         const yVinho =
-          height * 0.66 +
-          Math.sin(nx * Math.PI * 1.65 + 0.4) * (height * 0.14) -
-          nx * (height * 0.06);
+          height * 0.42 +
+          Math.sin(nx * Math.PI * 1.65 + 0.4) * (height * 0.22) -
+          nx * (height * 0.08);
         const yOuro =
-          yVinho + 11 + Math.sin(nx * Math.PI * 2.1 - 0.3) * 4;
+          yVinho + 8 + Math.sin(nx * Math.PI * 2.1 - 0.3) * 3;
         const yTeal =
-          yVinho + 18 + Math.cos(nx * Math.PI * 1.8 + 0.8) * 6;
+          yVinho + 13 + Math.cos(nx * Math.PI * 1.8 + 0.8) * 4;
         const yCoral =
-          yVinho + 23 + Math.sin(nx * Math.PI * 2.4 + 1.2) * 5;
+          yVinho + 17 + Math.sin(nx * Math.PI * 2.4 + 1.2) * 3.5;
         const yPrata =
-          yVinho + 28 + Math.cos(nx * Math.PI * 1.5) * 4;
+          yVinho + 21 + Math.cos(nx * Math.PI * 1.5) * 3;
 
-        // Antialiasing suave de 1.5px nas bordas
         if (y < yPrata) {
           rgb = mix(cPrata, cFundo, Math.max(0, Math.min(1, (y - (yPrata - 1.5)) / 1.5)));
         }
@@ -70,12 +68,12 @@ function criarPngOndas({ width, height, tipo, cores }) {
           rgb = mix(cOuro, rgb, t);
         }
         if (y < yVinho) {
-          const gradVinho = mix(cVinhoEscuro, cVinho, Math.min(1, nx * 0.8 + (y / height) * 0.4));
+          const gradVinho = mix(cVinhoEscuro, cVinho, Math.min(1, nx * 0.85 + (y / height) * 0.25));
           const t = Math.max(0, Math.min(1, (y - (yVinho - 1.5)) / 1.5));
           rgb = mix(gradVinho, rgb, t);
         }
       } else {
-        // Ondas do rodapé (de baixo para cima)
+        // Ondas do rodapé
         const yVinho =
           height * 0.56 + Math.sin(nx * Math.PI * 1.75 + 2.3) * (height * 0.18);
         const yOuro =
@@ -116,7 +114,6 @@ function criarPngOndas({ width, height, tipo, cores }) {
     }
   }
 
-  // Monta chunks PNG válidos (IHDR, IDAT, IEND)
   const crcTable = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
     let c = n;
@@ -144,8 +141,8 @@ function criarPngOndas({ width, height, tipo, cores }) {
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(width, 0);
   ihdr.writeUInt32BE(height, 4);
-  ihdr[8] = 8; // bit depth
-  ihdr[9] = 2; // color type RGB
+  ihdr[8] = 8;
+  ihdr[9] = 2;
   ihdr[10] = 0;
   ihdr[11] = 0;
   ihdr[12] = 0;
@@ -221,7 +218,7 @@ export default async function handler(req, res) {
         textoBusca.includes('clássico') ||
         textoBusca.includes('sapatilha')));
 
-  // Paleta solicitada: Vinho, Teal, Prata, Coral e Ouro sobre Creme Quente
+  // Paleta: Vinho, Teal, Prata, Coral e Ouro sobre Creme Quente
   const paleta = isBallet
     ? {
         primaria: '#6E1432',
@@ -279,27 +276,25 @@ export default async function handler(req, res) {
       .replace(/\s+/g, ' ')
       .trim();
 
-  // Gera as duas ondas PNG em alta qualidade (Vinho, Teal, Prata, Coral e Ouro)
+  // Onda superior mais compacta (76px de altura) para aproximar a logo do assunto
   const ondaTopoBase64 = criarPngOndas({
     width: 600,
-    height: 156,
+    height: 76,
     tipo: 'topo',
     cores: paleta,
   });
 
   const ondaRodapeBase64 = criarPngOndas({
     width: 600,
-    height: 56,
+    height: 54,
     tipo: 'rodape',
     cores: paleta,
   });
 
-  // Título Hero inteligente (ex: "Aulas" + [Suspensas] ou "Edital nº 01/2027")
   const renderizarTituloHero = (tituloCru, subtituloCru) => {
     const limpo = String(tituloCru || '').trim();
     const palavras = limpo.split(/\s+/);
 
-    // Se a 2ª palavra for "nº" ou "n°", agrupa "Edital nº" na primeira linha e destaca o número na pílula
     if (palavras.length >= 3 && /^n[º°o]\.?$/i.test(palavras[1])) {
       const linha1 = escaparHtml(`${palavras[0]} ${palavras[1]}`);
       const destaque = escaparHtml(palavras[2]);
@@ -360,7 +355,6 @@ export default async function handler(req, res) {
     `;
   };
 
-  // Ícone Hero construído com HTML/CSS puro (100% compatível com Gmail, nunca some!)
   const obterEmblemaHeroHtml = () => {
     let simbolo = '📢';
     let corCirculo = paleta.primaria;
@@ -400,7 +394,6 @@ export default async function handler(req, res) {
     return validos.length > 0 ? validos : undefined;
   };
 
-  // Anexos inline (cid:) para as ondas gráficas renderizarem no Gmail sem bloqueio
   const attachments = [
     {
       name: 'onda-topo-nocompasso.png',
@@ -591,7 +584,7 @@ export default async function handler(req, res) {
   );
 
   const blocoProtocolo = protocolo
-    ? `<div style="margin-top:12px;">
+    ? `<div style="margin-top:10px;">
         <span style="display:inline-block;background-color:${paleta.fundoBox};color:${paleta.primaria};font-family:'Courier New',Courier,monospace;font-size:12px;font-weight:800;padding:5px 14px;border-radius:8px;border:1px solid ${paleta.bordaBox};letter-spacing:0.8px;">
           PROTOCOLO Nº ${escaparHtml(protocolo)}
         </span>
@@ -658,26 +651,25 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Cabeçalho com Fundo Vinho + Logo em Bolinha Branca -->
+          <!-- Cabeçalho Compacto com Fundo Vinho + Logo em Bolinha Branca -->
           <tr>
-            <td style="background-color:${paleta.primaria};padding:22px 28px 10px 28px;">
+            <td style="background-color:${paleta.primaria};padding:16px 28px 4px 28px;">
               <table role="presentation" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td width="82" valign="middle">
-                    <!-- Bolinha branca ao redor da logo para destacar -->
+                  <td width="76" valign="middle">
                     <table role="presentation" cellspacing="0" cellpadding="0">
                       <tr>
-                        <td align="center" valign="middle" width="76" height="76" style="width:76px;height:76px;border-radius:38px;background-color:#FFFFFF;border:2.5px solid ${paleta.ouro};padding:6px;box-shadow:0 4px 12px rgba(0,0,0,0.22);">
-                          <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="60" height="60" style="display:block;width:60px;height:60px;object-fit:contain;margin:0 auto;" />
+                        <td align="center" valign="middle" width="70" height="70" style="width:70px;height:70px;border-radius:35px;background-color:#FFFFFF;border:2.5px solid ${paleta.ouro};padding:5px;box-shadow:0 4px 12px rgba(0,0,0,0.22);">
+                          <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="56" height="56" style="display:block;width:56px;height:56px;object-fit:contain;margin:0 auto;" />
                         </td>
                       </tr>
                     </table>
                   </td>
-                  <td valign="middle" style="padding-left:16px;">
-                    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:32px;line-height:1.02;color:#FFFFFF;font-weight:400;letter-spacing:-0.3px;">
+                  <td valign="middle" style="padding-left:15px;">
+                    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:31px;line-height:1.02;color:#FFFFFF;font-weight:400;letter-spacing:-0.3px;">
                       No Compasso
                     </div>
-                    <div style="font-size:11px;letter-spacing:3.6px;text-transform:uppercase;color:${paleta.douradoClaro};margin-top:4px;font-weight:600;">
+                    <div style="font-size:10.5px;letter-spacing:3.5px;text-transform:uppercase;color:${paleta.douradoClaro};margin-top:3px;font-weight:600;">
                       STUDIO DE DANÇA
                     </div>
                   </td>
@@ -686,7 +678,7 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Ondas Gráficas PNG Inline (Vinho, Ouro, Teal, Coral e Prata) -->
+          <!-- Ondas Gráficas PNG Inline Compactas (Vinho, Ouro, Teal, Coral e Prata) -->
           <tr>
             <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};padding:0;">
               <img src="cid:onda-topo-nocompasso.png" alt="" width="600" style="display:block;width:100%;height:auto;border:0;" />
@@ -695,16 +687,16 @@ export default async function handler(req, res) {
 
           <!-- Seção Hero: Emblema + Linha Vertical Dourada + Título com Pílula Bordô -->
           <tr>
-            <td style="padding:4px 34px 22px 34px;">
+            <td style="padding:0 34px 20px 34px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td width="110" align="center" valign="middle" style="padding-right:16px;">
+                  <td width="106" align="center" valign="middle" style="padding-right:16px;">
                     ${obterEmblemaHeroHtml()}
                   </td>
-                  <td width="2" style="padding:6px 0;">
-                    <div style="width:1.5px;height:105px;background-color:${paleta.ouro};"></div>
+                  <td width="2" style="padding:4px 0;">
+                    <div style="width:1.5px;height:98px;background-color:${paleta.ouro};"></div>
                   </td>
-                  <td valign="middle" style="padding-left:22px;">
+                  <td valign="middle" style="padding-left:20px;">
                     ${renderizarTituloHero(tituloPrincipal, subtituloPrincipal)}
                     ${blocoProtocolo}
                   </td>
@@ -729,20 +721,20 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Rodapé Institucional Vinho com Contatos e Lema -->
+          <!-- Rodapé Institucional Vinho com Contatos Atualizados e Lema -->
           <tr>
             <td align="center" style="background-color:${paleta.primaria};padding:10px 24px 28px 24px;color:#FFFFFF;">
               <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 14px auto;">
                 <tr>
                   <td valign="middle" style="padding:0 12px;">
                     <a href="https://instagram.com/nocompasso.acre" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      📷 @nocompasso
+                      📷 @nocompasso.acre
                     </a>
                   </td>
                   <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
                   <td valign="middle" style="padding:0 12px;">
-                    <a href="https://wa.me/5568999263258" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      💬 (68) 99926-3258
+                    <a href="https://wa.me/5568999533619" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
+                      💬 (68) 99953-3619
                     </a>
                   </td>
                   <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
