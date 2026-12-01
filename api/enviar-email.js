@@ -5,29 +5,11 @@ export default async function handler(req, res) {
   }
 
   const {
-    to,
-    cc,
-    bcc,
-    replyTo,
-    subject,
-    preheader,
-    text,
-    html,
-    tema, // 'salao' | 'ballet' | 'auto'
-    badge,
-    tituloDestaque,
-    subtituloDestaque,
-    protocolo,
-    imagemUrl,
-    imagemBase64,
-    imagemLegenda,
-    ctaTexto,
-    ctaUrl,
-    ctaSecundarioTexto,
-    ctaSecundarioUrl,
-    googleCalendarUrl,
-    anexos,
-    rodapeObservacao,
+    to, cc, bcc, replyTo, subject, preheader, text, html,
+    tema, badge, tituloDestaque, subtituloDestaque, protocolo,
+    imagemUrl, imagemBase64, imagemLegenda,
+    ctaTexto, ctaUrl, ctaSecundarioTexto, ctaSecundarioUrl,
+    googleCalendarUrl, anexos, rodapeObservacao,
   } = req.body || {};
 
   if (!to || !subject || (!text && !html)) {
@@ -51,6 +33,7 @@ export default async function handler(req, res) {
   const logoUrl = `${siteUrl}/logo-studio.png`;
 
   const textoBusca = `${tema || ''} ${subject || ''} ${tituloDestaque || ''} ${badge || ''}`.toLowerCase();
+
   const isBallet =
     tema === 'ballet' ||
     (tema !== 'salao' &&
@@ -59,35 +42,41 @@ export default async function handler(req, res) {
         textoBusca.includes('clássico') ||
         textoBusca.includes('sapatilha')));
 
-  // Paleta fiel à identidade visual da arte (Bordô Imperial, Dourado e Creme Quente)
+  // PALETA INSTITUCIONAL NO COMPASSO
   const paleta = isBallet
     ? {
-        primaria: '#741C3A',
-        primariaEscura: '#4E0E24',
-        dourado: '#D49A9A',
-        douradoClaro: '#ECC5C5',
-        fundoExterno: '#F5ECEF',
-        fundoCard: '#FBF4F6',
-        fundoBox: '#F7E5EB',
-        bordaBox: '#DFB6C4',
-        textoEscuro: '#36101E',
-        textoCorpo: '#4A2B36',
-        textoSuave: '#7A5462',
-        subtituloHeader: 'Ballet Clássico',
+        primaria: '#641B35',
+        primariaEscura: '#3F1024',
+        dourado: '#C9A46A',
+        douradoClaro: '#E7D5B5',
+        fundoExterno: '#F1EEF0',
+        fundoCard: '#FFFFFF',
+        fundoBox: '#F8F0F1',
+        bordaBox: '#D9C6CE',
+        textoEscuro: '#321521',
+        textoCorpo: '#44343B',
+        textoSuave: '#75656C',
+        subtituloHeader: 'Comunicado do Studio',
+        coral: '#D97870',
+        teal: '#397F7D',
+        prata: '#D8D5D7',
       }
     : {
-        primaria: '#6B1329',
-        primariaEscura: '#4A0B1B',
-        dourado: '#C89B54',
-        douradoClaro: '#E6C78A',
-        fundoExterno: '#EFE7DF',
-        fundoCard: '#F7F0E8',
-        fundoBox: '#F3E3CF',
-        bordaBox: '#D8B78E',
-        textoEscuro: '#340A15',
-        textoCorpo: '#472830',
-        textoSuave: '#73575C',
-        subtituloHeader: 'Comunicado Oficial',
+        primaria: '#641B35',
+        primariaEscura: '#3F1024',
+        dourado: '#C9A46A',
+        douradoClaro: '#E7D5B5',
+        fundoExterno: '#F1EEF0',
+        fundoCard: '#FFFFFF',
+        fundoBox: '#F8F0F1',
+        bordaBox: '#D9C6CE',
+        textoEscuro: '#321521',
+        textoCorpo: '#44343B',
+        textoSuave: '#75656C',
+        subtituloHeader: 'Comunicado Importante',
+        coral: '#D97870',
+        teal: '#397F7D',
+        prata: '#D8D5D7',
       };
 
   const escaparHtml = (str) =>
@@ -104,32 +93,11 @@ export default async function handler(req, res) {
       .replace(/\s+/g, ' ')
       .trim();
 
-  // SVGs inline embutidos como Data URI para funcionar bem no Gmail e clientes modernos
   const svgToDataUri = (svg) =>
     `data:image/svg+xml;utf8,${encodeURIComponent(svg.replace(/\s+/g, ' ').trim())}`;
 
-  // Onda superior bordô e dourada (estilo banner da referência)
-  const ondaTopoUri = svgToDataUri(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 155" width="600" height="155" preserveAspectRatio="none">
-      <rect width="600" height="155" fill="${paleta.fundoCard}"/>
-      <path d="M0,0 L600,0 L600,118 C470,152 350,82 215,112 C110,135 45,132 0,116 Z" fill="${paleta.dourado}"/>
-      <path d="M0,0 L600,0 L600,104 C470,140 350,70 215,100 C110,124 45,120 0,105 Z" fill="${paleta.primaria}"/>
-      <path d="M0,0 L420,0 C310,45 180,85 0,98 Z" fill="${paleta.primariaEscura}" opacity="0.55"/>
-    </svg>
-  `);
-
-  // Onda inferior bordô e dourada (estilo rodapé da referência)
-  const ondaRodapeUri = svgToDataUri(`
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 54" width="600" height="54" preserveAspectRatio="none">
-      <rect width="600" height="54" fill="${paleta.fundoCard}"/>
-      <path d="M0,26 C150,4 320,46 470,18 C530,7 570,12 600,20 L600,54 L0,54 Z" fill="${paleta.dourado}"/>
-      <path d="M0,34 C150,14 320,52 470,26 C530,15 570,20 600,28 L600,54 L0,54 Z" fill="${paleta.primaria}"/>
-    </svg>
-  `);
-
-  // Ícone Hero contextual conforme o assunto do e-mail
+  // ÍCONES CONTEXTUAIS
   const obterSvgHero = () => {
-    // Calendário / Agenda / Período / Horário
     if (/(agenda|data|horário|período|cronograma|evento|ensaio|apresentação|espetáculo)/i.test(textoBusca)) {
       return svgToDataUri(`
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="84" height="84">
@@ -148,7 +116,6 @@ export default async function handler(req, res) {
       `);
     }
 
-    // Bolsa / Inscrição / Aprovação / Seleção / Certificado
     if (/(bolsa|inscrição|inscricao|seleção|selecao|resultado|aprovad|matrícula|matricula|edital)/i.test(textoBusca)) {
       return svgToDataUri(`
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="84" height="84">
@@ -161,7 +128,6 @@ export default async function handler(req, res) {
       `);
     }
 
-    // Pagamento / Mensalidade / Ingresso / Financeiro
     if (/(pagamento|mensalidade|fatura|pix|comprovante|ingresso|recibo|boleto)/i.test(textoBusca)) {
       return svgToDataUri(`
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="84" height="84">
@@ -174,7 +140,6 @@ export default async function handler(req, res) {
       `);
     }
 
-    // Padrão: Megafone de Comunicado / Aviso / Novidade (igual à referência visual)
     return svgToDataUri(`
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="84" height="84">
         <path d="M30,54 L36,75 C37,78 40,79 43,78 L47,76 C49,75 50,72 49,70 L43,52 Z" fill="${paleta.primariaEscura}"/>
@@ -188,7 +153,6 @@ export default async function handler(req, res) {
     `);
   };
 
-  // Ícone de calendário pequeno para caixas de destaque (Período, Data, Horário, Protocolo)
   const iconeBoxCalendarioUri = svgToDataUri(`
     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="44" height="44">
       <rect x="8" y="12" width="44" height="42" rx="8" fill="none" stroke="${paleta.primaria}" stroke-width="3.8"/>
@@ -205,18 +169,15 @@ export default async function handler(req, res) {
     </svg>
   `);
 
-  // Formata o título principal para destacar a palavra-chave dentro da pílula bordô
+  // TÍTULO PRINCIPAL
   const renderizarTituloHero = (tituloCru) => {
     const limpo = String(tituloCru || '').trim();
     const palavras = limpo.split(/\s+/);
 
     if (palavras.length <= 1) {
-      return `<div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:26px;font-weight:800;line-height:1.15;padding:7px 18px;border-radius:11px;">${escaparHtml(
-        limpo
-      )}</div>`;
+      return `<div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:26px;font-weight:800;line-height:1.15;padding:7px 18px;border-radius:11px;">${escaparHtml(limpo)}</div>`;
     }
 
-    // Se tiver 2 ou 3 palavras (ex: "Aulas Suspensas", "Inscrição Confirmada", "Bolsa Aprovada"), destaca a 2ª palavra
     const primeiraLinha = escaparHtml(palavras[0]);
     const palavraDestaque = escaparHtml(palavras[1]);
     const restante = palavras.slice(2).join(' ');
@@ -230,17 +191,17 @@ export default async function handler(req, res) {
       </div>
       ${
         restante
-          ? `<div style="font-size:16px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:8px;">${escaparHtml(
-              restante
-            )}</div>`
+          ? `<div style="font-size:16px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:8px;">${escaparHtml(restante)}</div>`
           : ''
       }
     `;
   };
 
+  // DESTINATÁRIOS
   const formatarDestinatarios = (dest) => {
     if (!dest) return undefined;
     const lista = Array.isArray(dest) ? dest : [dest];
+
     const validos = lista
       .map((item) => {
         if (typeof item === 'string') return { email: item.trim() };
@@ -248,23 +209,28 @@ export default async function handler(req, res) {
         return null;
       })
       .filter((item) => item && item.email);
+
     return validos.length > 0 ? validos : undefined;
   };
 
+  // ANEXOS E IMAGENS
   const attachments = [];
   let srcImagemFinal = '';
 
   if (imagemBase64 && typeof imagemBase64 === 'string' && imagemBase64.startsWith('data:image/')) {
     const match = imagemBase64.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+
     if (match) {
       const mime = match[1];
       const base64Limpo = match[2];
       const ext = mime.split('/')[1]?.replace('jpeg', 'jpg') || 'png';
       const nomeArquivoInline = `destaque-studio-${Date.now()}.${ext}`;
+
       attachments.push({
         name: nomeArquivoInline,
         content: base64Limpo,
       });
+
       srcImagemFinal = `cid:${nomeArquivoInline}`;
     }
   } else if (imagemUrl && /^https?:\/\//i.test(imagemUrl.trim())) {
@@ -275,6 +241,7 @@ export default async function handler(req, res) {
     anexos.forEach((anexo) => {
       if (anexo?.name && anexo?.content) {
         const conteudoLimpo = String(anexo.content).replace(/^data:[^;]+;base64,/, '');
+
         attachments.push({
           name: anexo.name,
           content: conteudoLimpo,
@@ -283,22 +250,23 @@ export default async function handler(req, res) {
     });
   }
 
+  // IMAGEM RESPONSIVA
   const blocoImagemCorpo = srcImagemFinal
-    ? `<div style="margin:0 0 22px 0;text-align:center;">
-        <div style="border-radius:14px;overflow:hidden;border:1.5px solid ${paleta.bordaBox};background-color:#FFFFFF;">
-          <img src="${srcImagemFinal}" alt="No Compasso Studio de Dança" style="display:block;width:100%;max-height:360px;object-fit:cover;margin:0 auto;" />
-          ${
-            imagemLegenda
-              ? `<div style="padding:10px 14px;font-size:12px;font-style:italic;color:${paleta.primaria};background-color:${paleta.fundoBox};border-top:1px solid ${paleta.bordaBox};">${escaparHtml(
-                  imagemLegenda
-                )}</div>`
-              : ''
-          }
-        </div>
+    ? `<div style="margin:18px 0 22px 0;text-align:center;">
+        <img
+          src="${srcImagemFinal}"
+          alt="${escaparHtml(imagemLegenda || 'Imagem do No Compasso Studio de Dança')}"
+          style="display:block;width:100%;max-width:100%;height:auto;border:0;border-radius:10px;margin:0 auto;"
+        />
+        ${
+          imagemLegenda
+            ? `<div style="padding:8px 4px 0;font-size:12px;font-style:italic;color:${paleta.textoSuave};">${escaparHtml(imagemLegenda)}</div>`
+            : ''
+        }
       </div>`
     : '';
 
-  // Motor inteligente de formatação do corpo
+  // FORMATAÇÃO AUTOMÁTICA DO TEXTO
   const formatarCorpoHtml = (textoCru) => {
     const linhas = String(textoCru || '').split('\n');
     const blocos = [];
@@ -313,7 +281,6 @@ export default async function handler(req, res) {
 
       const segura = escaparHtml(limpa);
 
-      // Saudação inicial em destaque vinho (ex: "Olá, alunas e alunos!" ou "Olá, Maria!")
       if (i <= 2 && /^(Olá|Oi|Prezad[oa]|Car[oa]|Querid[oa])/i.test(limpa) && limpa.length <= 75) {
         blocos.push(
           `<p style="margin:0 0 14px 0;font-size:17px;font-weight:700;color:${paleta.primaria};">${segura}</p>`
@@ -321,7 +288,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Fechamento caloroso (ex: "Agradecemos a compreensão...", "Conte conosco...")
       if (/^(Agradecemos|Contamos com|Nos vemos|Esperamos por)/i.test(limpa) && limpa.length <= 95) {
         blocos.push(
           `<p style="margin:18px 0 10px 0;font-size:15.5px;font-weight:700;color:${paleta.primaria};">${segura}</p>`
@@ -329,7 +295,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Assinatura final em itálico (ex: "Equipe No Compasso", "Atenciosamente,")
       if (/^(Equipe No Compasso|Atenciosamente|Cordialmente|Direção)/i.test(limpa)) {
         blocos.push(
           `<p style="margin:12px 0 4px 0;font-size:15px;font-style:italic;font-weight:700;color:${paleta.textoEscuro};">${segura}</p>`
@@ -337,11 +302,8 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Caixa de destaque estilo "Período da suspensão" da imagem (para datas, protocolos, horários, cursos, locais)
       if (
-        /^(Período|Protocolo|Edital|Curso|Turma|Modalidade|Candidato\(a\)|Aluno\(a\)|Professor\(a\)|Dias disponíveis|Dias de aula|Dias|Horário|Data e Horário|Data|Início|Término|Vigência|Local|Endereço|Valor|Forma de Pagamento|Status|Login|Usuário|📅|📍|💃|🕺|🎶|🎟️|💳):/i.test(
-          limpa
-        )
+        /^(Período|Protocolo|Edital|Curso|Turma|Modalidade|Candidato\(a\)|Aluno\(a\)|Professor\(a\)|Dias disponíveis|Dias de aula|Dias|Horário|Data e Horário|Data|Início|Término|Vigência|Local|Endereço|Valor|Forma de Pagamento|Status|Login|Usuário|📅|📍|💃|🕺|🎶|🎟️|💳):/i.test(limpa)
       ) {
         const idxDoisPontos = segura.indexOf(':');
         const rotulo = segura.slice(0, idxDoisPontos + 1);
@@ -367,7 +329,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Caixas de alerta / observação
       if (/^(ATENÇÃO|AVISO|IMPORTANTE|⚠️|🚨|Lembrete:|Observação:|Obs\.:)/i.test(limpa)) {
         blocos.push(
           `<div style="background-color:#FFF9EB;border:1.5px solid ${paleta.dourado};border-left:5px solid ${paleta.primaria};color:${paleta.textoEscuro};padding:13px 16px;border-radius:11px;margin:14px 0;font-size:14px;line-height:1.55;">${segura}</div>`
@@ -375,7 +336,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Subtítulos curtos terminados em ':'
       if (limpa.endsWith(':') && limpa.length <= 75 && !/^https?:\/\//i.test(limpa)) {
         blocos.push(
           `<h3 style="margin:20px 0 8px 0;font-size:16px;font-weight:800;color:${paleta.primaria};border-bottom:1.5px solid ${paleta.bordaBox};padding-bottom:5px;">${segura}</h3>`
@@ -383,9 +343,9 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Listas com marcadores
       if (/^[-•*]\s+/.test(limpa)) {
         const conteudoItem = escaparHtml(limpa.replace(/^[-•*]\s+/, ''));
+
         blocos.push(
           `<div style="margin:6px 0 6px 4px;font-size:15px;line-height:1.6;color:${paleta.textoCorpo};">
             <span style="color:${paleta.primaria};font-weight:900;margin-right:8px;">•</span>${conteudoItem}
@@ -394,20 +354,17 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Listas numeradas
       if (/^\d+\.\s+/.test(limpa)) {
         const matchNum = limpa.match(/^(\d+\.)\s+(.*)$/);
+
         blocos.push(
           `<div style="margin:7px 0 7px 4px;font-size:15px;line-height:1.6;color:${paleta.textoCorpo};">
-            <strong style="color:${paleta.primaria};margin-right:6px;">${escaparHtml(
-            matchNum[1]
-          )}</strong>${escaparHtml(matchNum[2])}
+            <strong style="color:${paleta.primaria};margin-right:6px;">${escaparHtml(matchNum[1])}</strong>${escaparHtml(matchNum[2])}
           </div>`
         );
         continue;
       }
 
-      // Links soltos
       if (/^https?:\/\/\S+$/i.test(limpa)) {
         blocos.push(
           `<div style="margin:20px 0;text-align:center;">
@@ -419,7 +376,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Parágrafo comum
       blocos.push(
         `<p style="margin:0 0 12px 0;font-size:15.5px;line-height:1.65;color:${paleta.textoCorpo};">${segura}</p>`
       );
@@ -431,6 +387,7 @@ export default async function handler(req, res) {
   const barraSuperiorTexto = escaparHtml(badge || paleta.subtituloHeader);
   const tituloPrincipal = tituloDestaque || subject;
   const subtituloPrincipal = subtituloDestaque ? escaparHtml(subtituloDestaque) : '';
+
   const preheaderTexto = escaparHtml(
     preheader || `${tituloPrincipal} — No Compasso Studio de Dança`
   );
@@ -443,7 +400,9 @@ export default async function handler(req, res) {
       </div>`
     : '';
 
+  // BOTÕES E LINKS
   const temAlgumCta = ctaTexto || ctaSecundarioTexto || googleCalendarUrl;
+
   const blocoCta = temAlgumCta
     ? `<div style="text-align:center;margin:24px 0 8px 0;">
         ${
@@ -470,135 +429,145 @@ export default async function handler(req, res) {
       </div>`
     : '';
 
+  // TEMPLATE HTML DO E-MAIL
   const templateHtmlProfissional = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
   <title>${escaparHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:${paleta.fundoExterno};font-family:'Segoe UI',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+
+<body style="margin:0;padding:0;background-color:${paleta.fundoExterno};font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+
   <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:${paleta.fundoExterno};">
     ${preheaderTexto}
   </div>
 
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.fundoExterno};padding:24px 10px;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%;background-color:${paleta.fundoExterno};">
     <tr>
-      <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:${paleta.fundoCard};border-radius:18px;overflow:hidden;box-shadow:0 12px 34px rgba(52,10,21,0.12);">
+      <td align="center" style="padding:22px 12px;">
 
-          <!-- Top Bar Institucional -->
+        <table role="presentation" width="620" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:620px;background-color:${paleta.fundoCard};border:1px solid ${paleta.prata};border-radius:8px;overflow:hidden;">
+
           <tr>
-            <td style="background-color:${paleta.primariaEscura};padding:10px 24px;border-bottom:1px solid rgba(255,255,255,0.12);">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
-                <tr>
-                  <td align="left" style="font-size:11.5px;color:#F8EFE6;font-weight:500;">
-                    No Compasso Studio de Dança &nbsp;|&nbsp; <strong style="color:${paleta.douradoClaro};">${barraSuperiorTexto}</strong>
-                  </td>
-                  <td align="right" style="font-size:11px;">
-                    <a href="${siteUrl}" target="_blank" style="color:#F8EFE6;text-decoration:underline;">Portal do Aluno</a>
-                  </td>
-                </tr>
-              </table>
-            </td>
+            <td style="height:7px;line-height:7px;font-size:0;background-color:${paleta.primaria};border-bottom:3px solid ${paleta.dourado};">&nbsp;</td>
           </tr>
 
-          <!-- Cabeçalho com Ondas Bordô & Dourado -->
+          <!-- CABEÇALHO -->
           <tr>
-            <td style="background-color:${paleta.primaria};background-image:url('${ondaTopoUri}');background-size:100% 100%;background-repeat:no-repeat;padding:24px 28px 42px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <td style="padding:22px 30px 18px;background-color:#FFFFFF;border-bottom:1px solid ${paleta.prata};">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td width="76" valign="middle">
-                    <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="68" style="display:block;width:68px;height:auto;border-radius:12px;" />
+                  <td width="58" valign="middle" style="width:58px;">
+                    <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="48" style="display:block;width:48px;max-width:48px;height:auto;border:0;border-radius:50%;" />
                   </td>
-                  <td valign="middle" style="padding-left:14px;">
-                    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:28px;line-height:1.05;color:#FFFFFF;font-weight:700;">
-                      No Compasso
+
+                  <td valign="middle" style="padding-left:12px;">
+                    <div style="font-size:16px;line-height:1.3;font-weight:700;color:${paleta.textoEscuro};">
+                      No Compasso Studio de Dança
                     </div>
-                    <div style="font-size:11px;letter-spacing:3.2px;text-transform:uppercase;color:${paleta.douradoClaro};margin-top:4px;font-weight:600;">
-                      STUDIO DE DANÇA
+                    <div style="font-size:11px;line-height:1.5;letter-spacing:1.7px;color:${paleta.textoSuave};text-transform:uppercase;margin-top:3px;">
+                      ${barraSuperiorTexto}
                     </div>
                   </td>
+
+                  <td align="right" valign="middle" style="font-size:11px;line-height:1.4;">
+                    <a href="${siteUrl}" target="_blank" style="color:${paleta.primaria};text-decoration:underline;">Visualizar online</a>
+                  </td>
                 </tr>
               </table>
             </td>
           </tr>
 
-          <!-- Seção Hero: Símbolo Contextual + Divisor Dourado + Título com Pílula Bordô -->
+          <!-- TÍTULO -->
           <tr>
-            <td style="padding:10px 32px 22px 32px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <td style="padding:28px 34px 10px;background-color:#FFFFFF;">
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                 <tr>
-                  <td width="98" align="center" valign="middle" style="padding-right:16px;">
-                    <img src="${obterSvgHero()}" alt="" width="84" height="84" style="display:block;width:84px;height:84px;margin:0 auto;" />
-                  </td>
-                  <td width="2" style="background-color:${paleta.dourado};"></td>
-                  <td valign="middle" style="padding-left:20px;">
-                    ${renderizarTituloHero(tituloPrincipal)}
-                    ${
-                      subtituloPrincipal
-                        ? `<div style="font-size:14.5px;color:${paleta.textoCorpo};margin-top:6px;line-height:1.4;">${subtituloPrincipal}</div>`
-                        : ''
-                    }
-                    ${blocoProtocolo}
+                  <td style="padding:5px 10px;border-radius:3px;background-color:${paleta.fundoBox};border-left:3px solid ${paleta.coral};font-size:10px;line-height:1.4;font-weight:700;letter-spacing:1.1px;text-transform:uppercase;color:${paleta.primaria};">
+                    ${barraSuperiorTexto}
                   </td>
                 </tr>
               </table>
+
+              <h1 style="margin:15px 0 0;font-size:29px;line-height:1.18;font-weight:750;letter-spacing:-0.5px;color:${paleta.textoEscuro};">
+                ${renderizarTituloHero(tituloPrincipal)}
+              </h1>
+
+              ${
+                subtituloPrincipal
+                  ? `<p style="margin:10px 0 0;font-size:15px;line-height:1.55;color:${paleta.textoSuave};">${subtituloPrincipal}</p>`
+                  : ''
+              }
+
+              ${blocoProtocolo}
             </td>
           </tr>
 
-          <!-- Corpo da Mensagem -->
+          <!-- TEXTO DO E-MAIL -->
           <tr>
-            <td style="padding:8px 34px 24px 34px;">
-              ${blocoImagemCorpo}
+            <td style="padding:18px 34px 30px;background-color:#FFFFFF;">
+              <div style="height:1px;background-color:${paleta.prata};margin:0 0 22px;"></div>
+
               ${html ? html : formatarCorpoHtml(text)}
+
+              ${blocoImagemCorpo}
+
               ${blocoCta}
             </td>
           </tr>
 
-          <!-- Onda de Transição para o Rodapé -->
+          <!-- RODAPÉ -->
           <tr>
-            <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};">
-              <img src="${ondaRodapeUri}" alt="" width="600" style="display:block;width:100%;height:46px;" />
-            </td>
-          </tr>
+            <td style="padding:22px 28px 24px;background-color:${paleta.primariaEscura};border-top:4px solid ${paleta.dourado};">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
 
-          <!-- Rodapé Institucional Vinho com Contatos e Lema -->
-          <tr>
-            <td align="center" style="background-color:${paleta.primaria};padding:12px 24px 26px 24px;color:#FFFFFF;">
-              <div style="font-size:12px;line-height:1.8;color:#F8EFE6;margin-bottom:12px;">
-                <a href="https://instagram.com/nocompasso.acre" target="_blank" style="color:#FFFFFF;text-decoration:none;font-weight:600;">
-                  📷 @nocompasso.acre
-                </a>
-                &nbsp;&nbsp;<span style="color:${paleta.dourado};">|</span>&nbsp;&nbsp;
-                <a href="https://wa.me/5568999816141" target="_blank" style="color:#FFFFFF;text-decoration:none;font-weight:600;">
-                  💬 (68) 99981-6141
-                </a>
-                &nbsp;&nbsp;<span style="color:${paleta.dourado};">|</span>&nbsp;&nbsp;
-                <span>📍 Estrada das Placas, 1909 — Rio Branco/AC</span>
-              </div>
+                <tr>
+                  <td align="center" style="font-size:12px;line-height:1.9;color:#FFFFFF;">
+                    <a href="https://instagram.com/nocompasso.acre" target="_blank" style="color:#FFFFFF;text-decoration:none;font-weight:700;">Instagram: @nocompasso.acre</a>
+                    <span style="color:${paleta.dourado};">&nbsp;&nbsp;|&nbsp;&nbsp;</span>
+                    <a href="https://wa.me/5568999816141" target="_blank" style="color:#FFFFFF;text-decoration:none;font-weight:700;">WhatsApp: (68) 99981-6141</a>
+                  </td>
+                </tr>
 
-              <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:22px;color:${paleta.douradoClaro};letter-spacing:0.3px;">
-                Juntos, seguimos dançando!
-              </div>
+                <tr>
+                  <td align="center" style="padding-top:7px;font-size:11px;line-height:1.6;color:#E9DDE1;">
+                    No Compasso Studio de Dança · Estrada das Placas, 1909 — Rio Branco/AC
+                  </td>
+                </tr>
 
-              ${
-                rodapeObservacao
-                  ? `<div style="margin-top:12px;font-size:11px;color:#E7D4D8;opacity:0.85;">${escaparHtml(
-                      rodapeObservacao
-                    )}</div>`
-                  : ''
-              }
+                <tr>
+                  <td align="center" style="padding-top:17px;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:19px;line-height:1.4;color:${paleta.douradoClaro};">
+                    Juntos, seguimos dançando!
+                  </td>
+                </tr>
+
+                ${
+                  rodapeObservacao
+                    ? `<tr><td align="center" style="padding-top:12px;font-size:10px;line-height:1.5;color:#E9DDE1;">${escaparHtml(rodapeObservacao)}</td></tr>`
+                    : ''
+                }
+
+              </table>
             </td>
           </tr>
 
         </table>
+
+        <div style="max-width:620px;padding:12px 8px 0;font-size:10px;line-height:1.5;color:${paleta.textoSuave};text-align:center;">
+          Esta mensagem foi enviada pelo No Compasso Studio de Dança.
+        </div>
+
       </td>
     </tr>
   </table>
+
 </body>
 </html>`;
 
+  // ENVIO PELO BREVO
   const textoPlanoFinal = (text && String(text).trim()) || removerTagsHtml(html);
 
   const payloadBrevo = {
@@ -648,6 +617,7 @@ export default async function handler(req, res) {
     }
 
     return res.status(200).json({ ok: true, messageId: data.messageId });
+
   } catch (err) {
     console.error('Falha de conexão com Brevo:', err);
     return res.status(500).json({ error: err.message });
