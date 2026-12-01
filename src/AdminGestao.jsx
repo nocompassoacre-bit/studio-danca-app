@@ -5,7 +5,8 @@ import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/
 import {
   UserPlus, Trash2, BookOpen, Calendar, Sparkles, Link2, Check,
   FolderOpen, Edit3, X, ShieldAlert, Search, Image as ImageIcon, Award, Lock,
-  Clock, TrendingUp, CheckSquare, Star, Save, Eye, EyeOff, KeyRound, Mail, MapPin, Users, Plus
+  Clock, TrendingUp, CheckSquare, Star, Save, Eye, EyeOff, KeyRound, Mail, MapPin, Users, Plus,
+  Send, MessageCircle
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -200,6 +201,19 @@ export default function AdminGestao({
   const [filtroFrente, setFiltroFrente] = useState('todas');
   const [buscaUsuario, setBuscaUsuario] = useState('');
 
+  // Modal de Envio de E-mail (Geral, por Categoria ou Individual)
+  const [modalEmailUsuariosAberto, setModalEmailUsuariosAberto] = useState(false);
+  const [escopoEmail, setEscopoEmail] = useState('todos'); // todos | categoria | pessoa
+  const [categoriaEmail, setCategoriaEmail] = useState('aluno'); // aluno | bolsista | prof | admin
+  const [pessoaEmailId, setPessoaEmailId] = useState('');
+  const [buscaPessoaEmail, setBuscaPessoaEmail] = useState('');
+  const [temaEmailUsuarios, setTemaEmailUsuarios] = useState('salao'); // salao | ballet
+  const [fotoEmailUsuariosBase64, setFotoEmailUsuariosBase64] = useState('');
+  const [fotoEmailUsuariosLegenda, setFotoEmailUsuariosLegenda] = useState('');
+  const [assuntoEmailUsuarios, setAssuntoEmailUsuarios] = useState('');
+  const [mensagemEmailUsuarios, setMensagemEmailUsuarios] = useState('');
+  const [enviandoEmailUsuarios, setEnviandoEmailUsuarios] = useState(false);
+
   // Mostrar/Ocultar Senha
   const [mostrarSenha, setMostrarSenha] = useState(false);
   const [novaSenhaAdmin, setNovaSenhaAdmin] = useState('');
@@ -265,7 +279,7 @@ export default function AdminGestao({
   const [profIdSelecionado, setProfIdSelecionado] = useState('');
   const [ementaInicial, setEmentaInicial] = useState('');
   const [cardCursoUrl, setCardCursoUrl] = useState('');
-  const [cardPosicao, setCardPosicao] = useState('contain'); // 'contain' | 'top' | 'center' | 'bottom'
+  const [cardPosicao, setCardPosicao] = useState('contain');
 
   // Estados para Cadastro de Eventos, Bilheteria Multi-Dias e Escala de Bolsistas
   const [tituloEvento, setTituloEvento] = useState('');
@@ -300,6 +314,134 @@ export default function AdminGestao({
   const listaBolsistasSistema = usuarios.filter((u) =>
     Array.isArray(u.roles) ? u.roles.includes('bolsista') : u.role === 'bolsista'
   );
+
+  // Abrir WhatsApp direto de qualquer aluno, bolsista ou professor
+  const abrirWhatsAppUsuario = (u) => {
+    const foneLimpo = (u.telefoneRaw || u.telefone || '').replace(/\D/g, '');
+    if (foneLimpo.length < 10) {
+      alert(`O cadastro de ${u.nome} não possui um número de WhatsApp válido.`);
+      return;
+    }
+    const numeroComDdi = foneLimpo.startsWith('55') ? foneLimpo : `55${foneLimpo}`;
+    const saudacao = `Olá, *${u.nome}*! Tudo bem? Aqui é da Coordenação do *No Compasso Studio de Dança*.`;
+    window.open(`https://wa.me/${numeroComDdi}?text=${encodeURIComponent(saudacao)}`, '_blank');
+  };
+
+  // Abrir modal de e-mail já focado em uma pessoa específica
+  const abrirEmailIndividualUsuario = (u) => {
+    if (!u.email) {
+      alert(`${u.nome} não possui e-mail cadastrado.`);
+      return;
+    }
+    setEscopoEmail('pessoa');
+    setPessoaEmailId(u.id);
+    setBuscaPessoaEmail(u.nome);
+    const frentes = Array.isArray(u.frentes) ? u.frentes.join(' ').toLowerCase() : '';
+    setTemaEmailUsuarios(frentes.includes('ballet') ? 'ballet' : 'salao');
+    setModalEmailUsuariosAberto(true);
+  };
+
+  // Lista calculada de destinatários para o envio de e-mail
+  const destinatariosEmailUsuarios = usuarios.filter((u) => {
+    if (!u.email || !u.email.includes('@')) return false;
+    const papeis = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
+
+    if (escopoEmail === 'todos') {
+      return u.status !== 'inativo';
+    }
+    if (escopoEmail === 'categoria') {
+      return papeis.includes(categoriaEmail);
+    }
+    if (escopoEmail === 'pessoa') {
+      return u.id === pessoaEmailId;
+    }
+    return false;
+  });
+
+  const handleDispararEmailUsuarios = async (e) => {
+    e.preventDefault();
+    if (!assuntoEmailUsuarios.trim() || !mensagemEmailUsuarios.trim()) {
+      alert('Preencha o assunto e a mensagem do e-mail.');
+      return;
+    }
+    if (destinatariosEmailUsuarios.length === 0) {
+      alert('Nenhum destinatário válido selecionado.');
+      return;
+    }
+
+    if (
+      !window.confirm(
+        `Confirmar o envio deste e-mail para ${destinatariosEmailUsuarios.length} destinatário(s)?`
+      )
+    ) {
+      return;
+    }
+
+    setEnviandoEmailUsuarios(true);
+    let enviados = 0;
+    const falhas = [];
+
+    try {
+      for (const dest of destinatariosEmailUsuarios) {
+        const textoPersonalizado = `Olá, ${dest.nome}!\n\n${mensagemEmailUsuarios.trim()}\n\nAtenciosamente,\nCoordenação — Studio de Dança No Compasso`;
+
+        try {
+          const resp = await fetch('/api/enviar-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              to: dest.email,
+              subject: assuntoEmailUsuarios.trim(),
+              tema: temaEmailUsuarios,
+              badge:
+                temaEmailUsuarios === 'ballet'
+                  ? 'Ballet Clássico • Comunicado Oficial'
+                  : 'Dança de Salão • Comunicado Oficial',
+              tituloDestaque: assuntoEmailUsuarios.trim(),
+              imagemBase64: fotoEmailUsuariosBase64 || undefined,
+              imagemLegenda: fotoEmailUsuariosLegenda.trim() || undefined,
+              text: textoPersonalizado,
+            }),
+          });
+
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            throw new Error(data.error || `Erro HTTP ${resp.status}`);
+          }
+
+          await addDoc(collection(db, 'comunicados_email'), {
+            tipo: `comunicado_${escopoEmail}`,
+            destinatarioEmail: dest.email,
+            destinatarioNome: dest.nome,
+            assunto: assuntoEmailUsuarios.trim(),
+            mensagem: textoPersonalizado,
+            statusEnvio: 'enviado',
+            messageId: data.messageId || '',
+            criadoEm: new Date().toISOString(),
+          });
+
+          enviados++;
+        } catch (errEnv) {
+          falhas.push(`${dest.nome} (${dest.email}): ${errEnv.message}`);
+        }
+      }
+
+      if (falhas.length > 0) {
+        alert(
+          `⚠️ ${enviados} e-mail(s) enviado(s), mas ${falhas.length} falharam:\n\n${falhas.join('\n')}`
+        );
+      } else {
+        alert(`✅ E-mail enviado com sucesso para ${enviados} destinatário(s)!`);
+        setModalEmailUsuariosAberto(false);
+        setAssuntoEmailUsuarios('');
+        setMensagemEmailUsuarios('');
+        setFotoEmailUsuariosBase64('');
+        setFotoEmailUsuariosLegenda('');
+      }
+    } finally {
+      setEnviandoEmailUsuarios(false);
+    }
+  };
 
   const toggleRole = (roleId) => {
     setRolesSelecionados((prev) => {
@@ -749,6 +891,13 @@ export default function AdminGestao({
         (u.email || '').toLowerCase().includes(termo)
       );
     });
+
+    const pessoasSugeridasEmail = usuarios
+      .filter((u) =>
+        (u.nome || '').toLowerCase().includes(buscaPessoaEmail.toLowerCase()) ||
+        (u.email || '').toLowerCase().includes(buscaPessoaEmail.toLowerCase())
+      )
+      .slice(0, 8);
 
     return (
       <div className="space-y-6">
@@ -1224,15 +1373,28 @@ export default function AdminGestao({
               Base de Usuários ({usuariosFiltrados.length})
             </h3>
 
-            <div className="relative w-full sm:w-64">
-              <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
-              <input
-                type="text"
-                value={buscaUsuario}
-                onChange={(e) => setBuscaUsuario(e.target.value)}
-                placeholder="Buscar nome, CPF ou e-mail..."
-                className="w-full rounded-xl border border-zinc-300 pl-9 pr-3 py-2 text-xs text-zinc-900"
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setEscopoEmail('todos');
+                  setModalEmailUsuariosAberto(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-bold uppercase text-white shadow-sm transition"
+              >
+                <Send size={14} /> Enviar E-mail / Comunicado
+              </button>
+
+              <div className="relative w-full sm:w-56">
+                <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
+                <input
+                  type="text"
+                  value={buscaUsuario}
+                  onChange={(e) => setBuscaUsuario(e.target.value)}
+                  placeholder="Buscar nome, CPF ou e-mail..."
+                  className="w-full rounded-xl border border-zinc-300 pl-9 pr-3 py-2 text-xs text-zinc-900"
+                />
+              </div>
             </div>
           </div>
 
@@ -1322,6 +1484,23 @@ export default function AdminGestao({
 
                       <td className="py-3 px-2 text-right whitespace-nowrap space-x-1">
                         <button
+                          type="button"
+                          onClick={() => abrirWhatsAppUsuario(u)}
+                          className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1.5"
+                          title={`Enviar WhatsApp para ${u.nome}`}
+                        >
+                          <MessageCircle size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => abrirEmailIndividualUsuario(u)}
+                          className="text-sky-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg p-1.5"
+                          title={`Enviar E-mail para ${u.nome}`}
+                        >
+                          <Send size={15} />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => handleEnviarResetSenhaAdmin(u.email)}
                           className="text-zinc-500 hover:text-[#D81B60] p-1.5"
                           title="Enviar link de redefinição de senha por e-mail"
@@ -1329,6 +1508,7 @@ export default function AdminGestao({
                           <KeyRound size={16} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => carregarUsuarioParaEdicao(u)}
                           className="text-zinc-500 hover:text-amber-600 p-1.5"
                           title="Editar cadastro e senha"
@@ -1336,6 +1516,7 @@ export default function AdminGestao({
                           <Edit3 size={16} />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleExcluirUsuario(u)}
                           className="text-zinc-400 hover:text-red-600 p-1.5"
                           title="Excluir usuário"
@@ -1351,6 +1532,226 @@ export default function AdminGestao({
           </div>
         </div>
         </div>
+
+        {/* MODAL DE ENVIO DE E-MAIL (GERAL, POR CATEGORIA OU PESSOA ESPECÍFICA) */}
+        {modalEmailUsuariosAberto && (
+          <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
+            <form
+              onSubmit={handleDispararEmailUsuarios}
+              className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-sky-600 block">
+                    Comunicação Direta • Coordenação
+                  </span>
+                  <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                    Enviar E-mail para Alunos, Bolsistas ou Profs
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalEmailUsuariosAberto(false)}
+                  className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              {/* ESCOPO DE ENVIO */}
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1.5">
+                  Quem deve receber este e-mail?
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'todos', label: 'Todos (Geral)' },
+                    { id: 'categoria', label: 'Por Categoria' },
+                    { id: 'pessoa', label: 'Pessoa Específica' },
+                  ].map((op) => (
+                    <button
+                      type="button"
+                      key={op.id}
+                      onClick={() => setEscopoEmail(op.id)}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold uppercase border transition ${
+                        escopoEmail === op.id
+                          ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-300 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {op.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {escopoEmail === 'categoria' && (
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                    Selecione a Categoria *
+                  </label>
+                  <select
+                    value={categoriaEmail}
+                    onChange={(e) => setCategoriaEmail(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs font-bold text-zinc-900"
+                  >
+                    <option value="aluno">Todos os Alunos(as)</option>
+                    <option value="bolsista">Todos os Bolsistas</option>
+                    <option value="prof">Todos os Professores(as)</option>
+                    <option value="admin">Coordenação / Admin</option>
+                  </select>
+                </div>
+              )}
+
+              {escopoEmail === 'pessoa' && (
+                <div className="space-y-2">
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600">
+                    Buscar e Selecionar Pessoa *
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Digite o nome ou e-mail..."
+                    value={buscaPessoaEmail}
+                    onChange={(e) => setBuscaPessoaEmail(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs"
+                  />
+                  <div className="max-h-36 overflow-y-auto rounded-xl border border-zinc-200 divide-y divide-zinc-100">
+                    {pessoasSugeridasEmail.map((u) => (
+                      <button
+                        type="button"
+                        key={u.id}
+                        onClick={() => {
+                          setPessoaEmailId(u.id);
+                          setBuscaPessoaEmail(u.nome);
+                        }}
+                        className={`w-full text-left px-3 py-2 text-xs flex items-center justify-between hover:bg-pink-50 ${
+                          pessoaEmailId === u.id ? 'bg-pink-100 font-bold text-[#4A041C]' : 'text-zinc-800'
+                        }`}
+                      >
+                        <span>{u.nome}</span>
+                        <span className="text-[11px] text-zinc-500">{u.email}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* PALETA VISUAL E FOTO NO CORPO */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                    Paleta Visual do E-mail
+                  </label>
+                  <select
+                    value={temaEmailUsuarios}
+                    onChange={(e) => setTemaEmailUsuarios(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-bold text-zinc-900"
+                  >
+                    <option value="salao">Dança de Salão (Vinho, Marsala e Prata)</option>
+                    <option value="ballet">Ballet (Marsala, Rosa e Clarinho)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1 flex items-center gap-1">
+                    <ImageIcon size={13} className="text-[#D81B60]" /> Foto / Banner no Corpo
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => processarImagemCard(e.target.files?.[0], setFotoEmailUsuariosBase64)}
+                    className="w-full rounded-xl border border-zinc-300 p-1.5 text-xs text-zinc-700"
+                  />
+                </div>
+              </div>
+
+              {fotoEmailUsuariosBase64 && (
+                <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-emerald-700">
+                      ✓ Foto carregada para o corpo do e-mail
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFotoEmailUsuariosBase64('');
+                        setFotoEmailUsuariosLegenda('');
+                      }}
+                      className="text-[11px] font-bold text-red-600 hover:underline"
+                    >
+                      Remover foto
+                    </button>
+                  </div>
+                  <img
+                    src={fotoEmailUsuariosBase64}
+                    alt="Prévia da foto"
+                    className="max-h-36 rounded-xl object-cover border border-zinc-300"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Legenda opcional abaixo da foto..."
+                    value={fotoEmailUsuariosLegenda}
+                    onChange={(e) => setFotoEmailUsuariosLegenda(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 p-2 text-xs"
+                  />
+                </div>
+              )}
+
+              <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-semibold">
+                Destinatários selecionados: <strong>{destinatariosEmailUsuarios.length}</strong>{' '}
+                pessoa(s)
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                  Assunto do E-mail *
+                </label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Aviso sobre Ensaio Geral / Horários da Semana"
+                  value={assuntoEmailUsuarios}
+                  onChange={(e) => setAssuntoEmailUsuarios(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                  Mensagem *
+                </label>
+                <textarea
+                  rows="4"
+                  required
+                  placeholder="Escreva a mensagem (o sistema inclui automaticamente 'Olá, [Nome]!' no início)..."
+                  value={mensagemEmailUsuarios}
+                  onChange={(e) => setMensagemEmailUsuarios(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-xs leading-relaxed"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setModalEmailUsuariosAberto(false)}
+                  className="rounded-xl border border-zinc-300 px-4 py-2.5 text-xs font-bold uppercase text-zinc-700"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={enviandoEmailUsuarios || destinatariosEmailUsuarios.length === 0}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-5 py-2.5 text-xs font-bold uppercase text-white disabled:opacity-50"
+                >
+                  <Send size={14} />
+                  {enviandoEmailUsuarios
+                    ? 'Enviando E-mails...'
+                    : `Enviar para ${destinatariosEmailUsuarios.length} Pessoa(s)`}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
       </div>
     );
   }
