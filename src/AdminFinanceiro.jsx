@@ -27,6 +27,7 @@ import {
   ChevronDown,
   ChevronUp,
   UserPlus,
+  Activity,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -136,7 +137,6 @@ export default function AdminFinanceiro({
     [usuarios]
   );
 
-  // Usuários que ainda não estão na lista de admins autorizados (para poder adicionar novo acesso)
   const usuariosDisponiveisParaLiberar = useMemo(
     () =>
       usuarios
@@ -410,7 +410,7 @@ export default function AdminFinanceiro({
   }, [calculoProfModal.totalAulas, bonificacao]);
 
   // =========================================================================
-  // FILTRAGEM E INDICADORES DO CAIXA
+  // FILTRAGEM E INDICADORES DO CAIXA (RECEBIDO, A RECEBER, PAGO PROFS, A PAGAR PROFS, RESULTADO OPERACIONAL)
   // =========================================================================
   const lancamentosFiltrados = useMemo(() => {
     const lista =
@@ -430,25 +430,44 @@ export default function AdminFinanceiro({
   const resumo = useMemo(() => {
     const hoje = new Date().toISOString().split('T')[0];
     let recebidas = 0;
-    let aReceber = 0;
+    let aReceberNoPrazo = 0;
     let vencidos = 0;
     let pagoProfs = 0;
+    let cotaTotalProfsPrevista = 0;
 
     lancamentosFiltrados.forEach((item) => {
       const val = Number(item.valor) || 0;
       if (item.tipo === 'receita') {
-        if (item.status === 'pago') recebidas += val;
-        else if (item.status === 'pendente') {
+        if (item.status === 'pago') {
+          recebidas += val;
+          // Se a receita pertence a uma turma com professores vinculados, 50% é direito dos professores
+          const profsTurma = item.cursoId ? mapaProfsPorCurso[item.cursoId] || [] : [];
+          if (profsTurma.length > 0) {
+            cotaTotalProfsPrevista += val * 0.5;
+          }
+        } else if (item.status === 'pendente') {
           if (item.dataVencimento && item.dataVencimento < hoje) vencidos += val;
-          else aReceber += val;
+          else aReceberNoPrazo += val;
         }
       } else if (item.tipo === 'despesa_prof' && item.status === 'pago') {
         pagoProfs += val;
       }
     });
 
-    return { recebidas, aReceber, vencidos, pagoProfs, liquido: recebidas - pagoProfs };
-  }, [lancamentosFiltrados]);
+    const aReceberTotal = aReceberNoPrazo + vencidos;
+    const aPagarProfs = Math.max(0, Number((cotaTotalProfsPrevista - pagoProfs).toFixed(2)));
+    const resultadoOperacional = Number((recebidas - pagoProfs).toFixed(2));
+
+    return {
+      recebidas,
+      aReceberNoPrazo,
+      vencidos,
+      aReceberTotal,
+      pagoProfs,
+      aPagarProfs,
+      resultadoOperacional,
+    };
+  }, [lancamentosFiltrados, mapaProfsPorCurso]);
 
   const rankingCursos = useMemo(() => {
     const mapa = {};
@@ -716,7 +735,7 @@ export default function AdminFinanceiro({
   };
 
   // =========================================================================
-  // CADASTRAR NOVO ACESSO AO FINANCEIRO (PROMOVE USUÁRIO E DEFINE SENHA)
+  // CADASTRAR NOVO ACESSO AO FINANCEIRO
   // =========================================================================
   const handleCadastrarNovoAcessoFinanceiro = async (e) => {
     e.preventDefault();
@@ -1098,54 +1117,113 @@ export default function AdminFinanceiro({
             </div>
           </div>
 
+          {/* 4 INDICADORES PRINCIPAIS DO PERÍODO */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-              <div className="flex items-center justify-between text-emerald-600 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Receitas Recebidas</span>
-                <TrendingUp size={20} />
+            {/* 1. RECEITAS RECEBIDAS */}
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-emerald-600 mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    Receitas Recebidas
+                  </span>
+                  <TrendingUp size={20} />
+                </div>
+                <p className="text-3xl font-bold font-condensed text-zinc-900">
+                  R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
+                </p>
               </div>
-              <p className="text-3xl font-bold font-condensed text-zinc-900">
-                R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
+              <p className="text-xs text-zinc-500 mt-2">
+                Total que já entrou no caixa
               </p>
-              <p className="text-xs text-zinc-500 mt-1">
-                Saldo em caixa após profs:{' '}
-                <strong className="text-emerald-700">
-                  R$ {resumo.liquido.toFixed(2).replace('.', ',')}
+            </div>
+
+            {/* 2. RECEITAS A RECEBER (NO PRAZO + VENCIDOS) */}
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-sky-600 mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    Receitas a Receber
+                  </span>
+                  <Clock size={20} />
+                </div>
+                <p className="text-3xl font-bold font-condensed text-zinc-900">
+                  R$ {resumo.aReceberTotal.toFixed(2).replace('.', ',')}
+                </p>
+              </div>
+              <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-[11px]">
+                <span className="text-zinc-500">
+                  No prazo:{' '}
+                  <strong className="text-sky-700">
+                    R$ {resumo.aReceberNoPrazo.toFixed(2).replace('.', ',')}
+                  </strong>
+                </span>
+                <span className="text-zinc-500">
+                  Vencidas:{' '}
+                  <strong className={resumo.vencidos > 0 ? 'text-red-600' : 'text-zinc-600'}>
+                    R$ {resumo.vencidos.toFixed(2).replace('.', ',')}
+                  </strong>
+                </span>
+              </div>
+            </div>
+
+            {/* 3. REPASSE PROFESSORES (PAGO & A PAGAR) */}
+            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between text-[#4A041C] mb-2">
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    Repasse Professores
+                  </span>
+                  <DollarSign size={20} />
+                </div>
+                <p className="text-3xl font-bold font-condensed text-zinc-900">
+                  R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
+                </p>
+                <span className="text-[11px] font-semibold text-zinc-500 block">
+                  Valor já pago no período
+                </span>
+              </div>
+              <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-xs">
+                <span className="font-semibold text-zinc-600">A pagar (50%):</span>
+                <strong
+                  className={
+                    resumo.aPagarProfs > 0 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold'
+                  }
+                >
+                  R$ {resumo.aPagarProfs.toFixed(2).replace('.', ',')}
                 </strong>
-              </p>
+              </div>
             </div>
 
-            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-              <div className="flex items-center justify-between text-sky-600 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Valores a Receber</span>
-                <Clock size={20} />
+            {/* 4. RESULTADO OPERACIONAL (TUDO RECEBIDO - TUDO PAGO AOS PROFS) */}
+            <div
+              className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between ${
+                resumo.resultadoOperacional >= 0
+                  ? 'bg-emerald-50/40 border-emerald-200'
+                  : 'bg-red-50/40 border-red-200'
+              }`}
+            >
+              <div>
+                <div
+                  className={`flex items-center justify-between mb-2 ${
+                    resumo.resultadoOperacional >= 0 ? 'text-emerald-700' : 'text-red-700'
+                  }`}
+                >
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    Resultado Operacional
+                  </span>
+                  <Activity size={20} />
+                </div>
+                <p
+                  className={`text-3xl font-bold font-condensed ${
+                    resumo.resultadoOperacional >= 0 ? 'text-emerald-950' : 'text-red-700'
+                  }`}
+                >
+                  R$ {resumo.resultadoOperacional.toFixed(2).replace('.', ',')}
+                </p>
               </div>
-              <p className="text-3xl font-bold font-condensed text-zinc-900">
-                R$ {resumo.aReceber.toFixed(2).replace('.', ',')}
+              <p className="text-xs text-zinc-600 mt-2">
+                Recebido (-) Pago aos professores
               </p>
-              <p className="text-xs text-zinc-500 mt-1">Parcelas dentro do prazo</p>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-red-200 shadow-sm">
-              <div className="flex items-center justify-between text-red-600 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Valores Vencidos</span>
-                <AlertTriangle size={20} />
-              </div>
-              <p className="text-3xl font-bold font-condensed text-red-600">
-                R$ {resumo.vencidos.toFixed(2).replace('.', ',')}
-              </p>
-              <p className="text-xs text-zinc-500 mt-1">Inadimplência em aberto</p>
-            </div>
-
-            <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-              <div className="flex items-center justify-between text-[#4A041C] mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Repasse Professores</span>
-                <DollarSign size={20} />
-              </div>
-              <p className="text-3xl font-bold font-condensed text-zinc-900">
-                R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
-              </p>
-              <p className="text-xs text-zinc-500 mt-1">Prazo máximo: 5º dia útil</p>
             </div>
           </div>
 
@@ -1443,7 +1521,6 @@ export default function AdminFinanceiro({
       {/* ===================================================================== */}
       {subAba === 'acessos' && (
         <div className="space-y-6">
-          {/* FORMULÁRIO PARA CADASTRAR / LIBERAR NOVO ACESSO AO FINANCEIRO */}
           <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
             <div>
               <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
@@ -1515,7 +1592,6 @@ export default function AdminFinanceiro({
             </form>
           </div>
 
-          {/* LISTA DOS ADMINISTRADORES JÁ CADASTRADOS */}
           <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
             <div>
               <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
@@ -1787,7 +1863,7 @@ export default function AdminFinanceiro({
       )}
 
       {/* ===================================================================== */}
-      {/* MODAL 2: PAGAR PROFESSOR (SENHA SOMENTE AQUI + 5º DIA ÚTIL + X FIXO)  */}
+      {/* MODAL 2: PAGAR PROFESSOR                                              */}
       {/* ===================================================================== */}
       {modalPagarProfAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
@@ -1994,7 +2070,6 @@ export default function AdminFinanceiro({
                 </div>
               </div>
 
-              {/* Rodapé Fixo com Total Líquido, Senha Financeira (com olhinho) e Botão */}
               <div className="p-4 bg-emerald-50 border-t border-emerald-200 space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase text-emerald-950">
