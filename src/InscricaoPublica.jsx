@@ -118,23 +118,24 @@ export default function InscricaoPublica() {
   useEffect(() => {
     const carregarItem = async () => {
       try {
+        let dadosItemCarregado = null;
         const colecao = tipo === 'evento' ? 'eventos' : 'cursos';
         const snap = await getDoc(doc(db, colecao, id));
         if (snap.exists()) {
-          const dados = { id: snap.id, ...snap.data() };
-          setItem(dados);
+          dadosItemCarregado = { id: snap.id, ...snap.data() };
+          setItem(dadosItemCarregado);
 
           if (tipo === 'evento') {
             const listaSessoes =
-              Array.isArray(dados.sessoes) && dados.sessoes.length > 0
-                ? dados.sessoes
+              Array.isArray(dadosItemCarregado.sessoes) && dadosItemCarregado.sessoes.length > 0
+                ? dadosItemCarregado.sessoes
                 : [
                     {
                       id: 'sessao_1',
-                      data: dados.data,
-                      horaInicio: dados.horaInicio || '19:00',
-                      horaFim: dados.horaFim || '22:00',
-                      capacidadeTotal: dados.capacidadeGeral || 100,
+                      data: dadosItemCarregado.data,
+                      horaInicio: dadosItemCarregado.horaInicio || '19:00',
+                      horaFim: dadosItemCarregado.horaFim || '22:00',
+                      capacidadeTotal: dadosItemCarregado.capacidadeGeral || 100,
                     },
                   ];
             setSessaoSelecionadaId(listaSessoes[0].id);
@@ -194,6 +195,21 @@ export default function InscricaoPublica() {
                   });
                 }
               }
+
+              // Disparo automático do e-mail de confirmação com dias e Google Agenda
+              enviarEmailConfirmacaoInscricao({
+                nomeAluno: finData.alunoNomeAvulso,
+                emailAluno: finData.compradorEmail,
+                tipo,
+                item: dadosItemCarregado || {
+                  titulo: finData.tituloItem,
+                  dataInfo: finData.dataSessao,
+                },
+                dataSessao: finData.dataSessao,
+                horarioSessao: finData.horarioSessao,
+                protocolo: finData.codigoComprovante,
+                parceiroNome: finData.parceiroNome || '',
+              });
             }
 
             setComprovante({
@@ -566,6 +582,36 @@ export default function InscricaoPublica() {
         criadoEm: new Date().toISOString(),
       });
 
+      const horarioFormatado = `${sessaoAtual?.horaInicio || item.horaInicio || '19:00'} às ${
+        sessaoAtual?.horaFim || item.horarioFim || item.horaFim || '21:00'
+      }`;
+
+      // Envia e-mail automático para o titular
+      enviarEmailConfirmacaoInscricao({
+        nomeAluno: nome,
+        emailAluno: email.trim(),
+        tipo,
+        item,
+        dataSessao: sessaoAtual?.data || item.data || '',
+        horarioSessao: horarioFormatado,
+        protocolo: codigoComprovante,
+        parceiroNome: isCasal ? nomeParceiro : '',
+      });
+
+      // Envia também para o(a) parceiro(a) se for inscrição em casal
+      if (isCasal && emailParceiro) {
+        enviarEmailConfirmacaoInscricao({
+          nomeAluno: nomeParceiro,
+          emailAluno: emailParceiro.trim(),
+          tipo,
+          item,
+          dataSessao: sessaoAtual?.data || item.data || '',
+          horarioSessao: horarioFormatado,
+          protocolo: codigoComprovante,
+          parceiroNome: nome,
+        });
+      }
+
       setComprovante({
         codigo: codigoComprovante,
         nome: isCasal ? `${nome} & ${nomeParceiro}` : nome,
@@ -575,9 +621,7 @@ export default function InscricaoPublica() {
           tipo === 'evento'
             ? (sessaoAtual?.data || item.data)?.split('-').reverse().join('/')
             : item.dataInfo,
-        horario: `${sessaoAtual?.horaInicio || item.horaInicio || '19:00'} às ${
-          sessaoAtual?.horaFim || item.horarioFim || item.horaFim || '21:00'
-        }`,
+        horario: horarioFormatado,
         valor: valorTotalCalculado,
         metodo: isGratuito ? 'Gratuito' : `${metodoPagamento} • Ref: ${idTransacao}`,
         detalheIngressos:
@@ -1143,4 +1187,129 @@ export default function InscricaoPublica() {
       </div>
     </div>
   );
+}
+
+// =========================================================================
+// FUNÇÕES DE NOTIFICAÇÃO E GOOGLE AGENDA
+// =========================================================================
+
+function gerarLinkGoogleAgenda(item, tipo = 'curso', dataSessao = '', horarioSessao = '') {
+  const tituloAtividade = item?.titulo || item?.nome || 'No Compasso Studio';
+  const titulo = encodeURIComponent(
+    tipo === 'evento'
+      ? `${tituloAtividade} — No Compasso`
+      : `Aula: ${tituloAtividade} — No Compasso`
+  );
+  const local = encodeURIComponent(
+    item?.local || 'No Compasso Studio de Dança — Estrada das Placas, 1909, Rio Branco - AC'
+  );
+  const detalhes = encodeURIComponent(
+    `Confirmação No Compasso Studio de Dança!\nAtividade: ${tituloAtividade}\nDias: ${
+      item?.dataInfo || dataSessao || ''
+    }\nHorário: ${horarioSessao || `${item?.horaInicio || '19:00'} às ${item?.horarioFim || '21:00'}`}`
+  );
+
+  let dataBase = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+  if (tipo === 'evento' && dataSessao) {
+    dataBase = dataSessao.includes('/')
+      ? dataSessao.split('/').reverse().join('')
+      : dataSessao.replace(/-/g, '');
+  } else if (Array.isArray(item?.datasAulas) && item.datasAulas.length > 0) {
+    dataBase = item.datasAulas[0].replace(/-/g, '');
+  } else if (item?.data) {
+    dataBase = item.data.replace(/-/g, '');
+  }
+
+  let horaIniStr = item?.horaInicio || '19:00';
+  let horaFimStr = item?.horarioFim || item?.horaFim || '21:00';
+  if (horarioSessao && horarioSessao.includes('às')) {
+    const partes = horarioSessao.split('às').map((p) => p.trim());
+    if (partes[0]) horaIniStr = partes[0];
+    if (partes[1]) horaFimStr = partes[1];
+  }
+
+  const horaIni = horaIniStr.replace(':', '') + '00';
+  const horaFim = horaFimStr.replace(':', '') + '00';
+
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titulo}&dates=${dataBase}T${horaIni}/${dataBase}T${horaFim}&details=${detalhes}&location=${local}&ctz=America/Rio_Branco`;
+}
+
+async function enviarEmailConfirmacaoInscricao({
+  nomeAluno,
+  emailAluno,
+  tipo = 'curso',
+  item,
+  dataSessao = '',
+  horarioSessao = '',
+  protocolo = '',
+  parceiroNome = '',
+}) {
+  if (!emailAluno) return;
+
+  const tituloAtividade = item?.titulo || item?.nome || 'No Compasso Studio';
+  const isEvento = tipo === 'evento';
+
+  const diasFormatados = isEvento
+    ? dataSessao
+      ? dataSessao.includes('-')
+        ? dataSessao.split('-').reverse().join('/')
+        : dataSessao
+      : 'Conforme ingresso'
+    : Array.isArray(item?.datasAulas) && item.datasAulas.length > 0
+    ? item.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')
+    : item?.dataInfo || 'A confirmar';
+
+  const horarioFinal =
+    horarioSessao ||
+    `${item?.horaInicio || '19:00'}${
+      item?.horarioFim || item?.horaFim ? ` às ${item?.horarioFim || item?.horaFim}` : ''
+    }`;
+
+  const linhasTexto = [
+    `Olá, ${nomeAluno}!`,
+    ``,
+    isEvento
+      ? `Seu ingresso está garantido! Agradecemos por prestigiar o No Compasso Studio de Dança.`
+      : `Que alegria ter você na pista com a gente! Sua matrícula foi confirmada com sucesso.`,
+    ``,
+    `${isEvento ? 'Evento' : 'Curso'}: ${tituloAtividade}`,
+    parceiroNome ? `Dupla / Parceiro(a): ${parceiroNome}` : null,
+    isEvento ? `Data da Sessão: ${diasFormatados}` : `Dias de aula: ${item?.dataInfo || diasFormatados}`,
+    `Horário: ${horarioFinal}`,
+    !isEvento && Array.isArray(item?.datasAulas) && item.datasAulas.length > 0
+      ? `Datas previstas: ${diasFormatados}`
+      : null,
+    `Local: ${item?.local || 'No Compasso Studio de Dança — Estrada das Placas, 1909'}`,
+    ``,
+    isEvento
+      ? `Lembrete: Apresente o código de registro na entrada do evento.`
+      : `Lembrete: Chegue com 10 minutinhos de antecedência e venha com roupas confortáveis para dançar.`,
+    ``,
+    `Nos vemos na pista!`,
+    `Equipe No Compasso Studio de Dança`,
+  ].filter((l) => l !== null);
+
+  try {
+    await fetch('/api/enviar-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: emailAluno,
+        subject: isEvento
+          ? `Ingresso Confirmado: ${tituloAtividade} — No Compasso`
+          : `Matrícula Confirmada: ${tituloAtividade} — No Compasso`,
+        badge: isEvento ? 'Ingresso Confirmado' : 'Matrícula Confirmada',
+        tituloDestaque: isEvento
+          ? `Nos vemos no ${tituloAtividade}!`
+          : `Bem-vindo(a) à turma de ${tituloAtividade}!`,
+        protocolo,
+        text: linhasTexto.join('\n'),
+        ctaTexto: 'Acessar Portal No Compasso',
+        ctaUrl: window.location.origin,
+        googleCalendarUrl: gerarLinkGoogleAgenda(item, tipo, dataSessao, horarioFinal),
+      }),
+    });
+  } catch (e) {
+    console.error('Erro ao enviar e-mail de confirmação:', e);
+  }
 }
