@@ -2,10 +2,47 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/logo-studio.png" />
+    <link id="favicon" rel="icon" type="image/png" href="/logo-studio.png" />
     <link rel="apple-touch-icon" href="/logo-studio.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>No Compasso Studio de Dança</title>
+
+    <script>
+      (function () {
+        const img = new Image();
+        img.src = '/logo-studio.png';
+        img.onload = function () {
+          const size = 64;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d');
+
+          // Desenha o círculo branco de fundo
+          ctx.beginPath();
+          ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+
+          // Calcula proporção para centralizar a logo sem distorcer (com margem interna)
+          const padding = 8;
+          const maxArea = size - padding * 2;
+          const ratio = Math.min(maxArea / img.width, maxArea / img.height);
+          const w = img.width * ratio;
+          const h = img.height * ratio;
+          const x = (size - w) / 2;
+          const y = (size - h) / 2;
+
+          ctx.drawImage(img, x, y, w, h);
+
+          // Aplica o novo ícone gerado na aba do navegador
+          const link = document.getElementById('favicon');
+          if (link) {
+            link.href = canvas.toDataURL('image/png');
+          }
+        };
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
