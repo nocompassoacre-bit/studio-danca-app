@@ -165,8 +165,10 @@ export default function AdminFinanceiro({
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
 
+ const [enviandoEmailCobrancaId, setEnviandoEmailCobrancaId] = useState(null);
+
   // =========================================================================
-  // RADAR DE MENSALIDADES (EXCLUSIVO DA ABA FINANCEIRO - VENCIDAS VS A VENCER)
+  // RADAR DE MENSALIDADES (CORRIGIDO TELEFONE + E-MAIL + WHATSAPP)
   // =========================================================================
   const radarMensalidades = useMemo(() => {
     const hoje = new Date();
@@ -188,11 +190,14 @@ export default function AdminFinanceiro({
         const cursoObj = cursos.find((c) => c.id === f.cursoId);
         chavesJaListadas.add(`${f.alunoId}_${f.cursoId}`);
 
+        const foneBruto = alunoObj?.telefoneRaw || alunoObj?.telefone || f.telefone || '';
+
         const item = {
           id: f.id,
           alunoId: f.alunoId,
           alunoNome: alunoObj?.nome || f.alunoNomeAvulso || f.alunoNome || 'Aluno(a)',
-          telefone: (alunoObj?.telefone || f.telefone || '').replace(/\D/g, ''),
+          email: (alunoObj?.email || f.email || '').trim(),
+          telefone: foneBruto.replace(/\D/g, ''),
           cursoTitulo: cursoObj?.titulo || f.tituloItem || 'Turma / Mensalidade',
           valor: Number(f.valor || 0),
           diffDias,
@@ -238,11 +243,14 @@ export default function AdminFinanceiro({
 
       const diffDias = Math.ceil((dataAlvo.getTime() - hoje.getTime()) / (1000 * 60 * 60 * 24));
       if (diffDias <= 7) {
+        const foneBruto = alunoObj?.telefoneRaw || alunoObj?.telefone || mat.telefone || '';
+
         const item = {
           id: `mat_${mat.id}`,
           alunoId: mat.alunoId,
           alunoNome: alunoObj?.nome || mat.alunoNome || 'Aluno(a)',
-          telefone: (alunoObj?.telefone || '').replace(/\D/g, ''),
+          email: (alunoObj?.email || mat.email || '').trim(),
+          telefone: foneBruto.replace(/\D/g, ''),
           cursoTitulo: cursoObj.titulo,
           valor: Number(cursoObj.valor || 0),
           diffDias,
@@ -268,34 +276,78 @@ export default function AdminFinanceiro({
 
   const gerarLinkWhatsAppCobranca = (item) => {
     const fone = item.telefone.startsWith('55') ? item.telefone : `55${item.telefone}`;
+    const valorFormatado = item.valor.toFixed(2).replace('.', ',');
     const texto =
       item.diffDias < 0
-        ? `Olá, ${item.alunoNome}! Tudo bem? Consta em aberto a mensalidade da turma *${item.cursoTitulo}* (R$ ${item.valor
-            .toFixed(2)
-            .replace('.', ',')}), vencida em *${item.vencimentoBr}*. Podemos te ajudar com o pagamento? — No Compasso Studio de Dança 💃🕺`
-        : `Olá, ${item.alunoNome}! Tudo bem? Passando para lembrar com carinho da mensalidade da turma *${item.cursoTitulo}* (R$ ${item.valor
-            .toFixed(2)
-            .replace('.', ',')}), que vence em *${item.vencimentoBr}*. Qualquer dúvida, estamos à disposição! — No Compasso Studio de Dança 💃🕺`;
+        ? `Olá, *${item.alunoNome}*! Tudo bem?\n\nEsta é uma mensagem automática do *No Compasso Studio de Dança*. Informamos que consta em aberto a mensalidade da turma *${item.cursoTitulo}* no valor de *R$ ${valorFormatado}*, vencida em *${item.vencimentoBr}*.\n\nEntre em contato conosco para regularizar sua matrícula! 💃🕺`
+        : item.diffDias === 0
+        ? `Olá, *${item.alunoNome}*! Tudo bem?\n\nEsta é uma mensagem automática do *No Compasso Studio de Dança*. Informamos que a sua mensalidade da turma *${item.cursoTitulo}* no valor de *R$ ${valorFormatado}* *vence hoje (${item.vencimentoBr})*.\n\nEntre em contato conosco ou acesse o portal do aluno para regularizar sua matrícula! 💃🕺`
+        : `Olá, *${item.alunoNome}*! Tudo bem?\n\nEsta é uma mensagem automática do *No Compasso Studio de Dança*. Lembramos que a sua mensalidade da turma *${item.cursoTitulo}* no valor de *R$ ${valorFormatado}* vence em *${item.vencimentoBr}*.\n\nQualquer dúvida, estamos à disposição! 💃🕺`;
     return `https://wa.me/${fone}?text=${encodeURIComponent(texto)}`;
   };
 
-  const alunos = useMemo(
-    () =>
-      usuarios.filter((u) =>
-        Array.isArray(u.roles)
-          ? u.roles.includes('aluno') || u.roles.includes('bolsista')
-          : u.role === 'aluno' || u.role === 'bolsista'
-      ),
-    [usuarios]
-  );
+  const handleEnviarEmailCobranca = async (item) => {
+    if (!item.email) {
+      alert(`O aluno ${item.alunoNome} não possui e-mail cadastrado.`);
+      return;
+    }
+    setEnviandoEmailCobrancaId(item.id);
+    const valorFormatado = item.valor.toFixed(2).replace('.', ',');
+    const isVencida = item.diffDias < 0;
+    const isHoje = item.diffDias === 0;
 
-  const profs = useMemo(
-    () =>
-      usuarios.filter((u) =>
-        Array.isArray(u.roles) ? u.roles.includes('prof') : u.role === 'prof'
-      ),
-    [usuarios]
-  );
+    const assunto = isVencida
+      ? `Mensalidade em Aberto — ${item.cursoTitulo} | No Compasso`
+      : isHoje
+      ? `Sua Mensalidade Vence Hoje — ${item.cursoTitulo} | No Compasso`
+      : `Lembrete de Mensalidade — ${item.cursoTitulo} | No Compasso`;
+
+    const textoEmail = [
+      `Olá, ${item.alunoNome}!`,
+      ``,
+      `Esta é uma mensagem automática do No Compasso Studio de Dança.`,
+      isVencida
+        ? `Informamos que a sua mensalidade referente à turma "${item.cursoTitulo}" venceu em ${item.vencimentoBr} e encontra-se pendente.`
+        : isHoje
+        ? `Informamos que a sua mensalidade referente à turma "${item.cursoTitulo}" vence hoje (${item.vencimentoBr}).`
+        : `Lembramos com carinho que a sua mensalidade referente à turma "${item.cursoTitulo}" vence em ${item.vencimentoBr}.`,
+      ``,
+      `Curso / Turma: ${item.cursoTitulo}`,
+      `Valor: R$ ${valorFormatado}`,
+      `Data de Vencimento: ${item.vencimentoBr}`,
+      ``,
+      `Entre em contato conosco pelo WhatsApp (68) 99981-6141 ou acesse o Portal do Aluno para regularizar sua matrícula.`,
+      ``,
+      `Agradecemos a preferência!`,
+      `Equipe No Compasso`,
+    ].join('\n');
+
+    try {
+      const resp = await fetch('/api/enviar-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          to: item.email,
+          subject: assunto,
+          tituloDestaque: isVencida
+            ? 'Mensalidade Pendente'
+            : isHoje
+            ? 'Mensalidade Hoje'
+            : 'Lembrete Mensalidade',
+          text: textoEmail,
+          ctaTexto: 'Falar no WhatsApp do Studio',
+          ctaUrl: 'https://wa.me/5568999816141',
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || 'Erro ao enviar e-mail.');
+      alert(`✅ E-mail de lembrete enviado para ${item.alunoNome} (${item.email})!`);
+    } catch (err) {
+      alert('Erro ao enviar e-mail: ' + err.message);
+    } finally {
+      setEnviandoEmailCobrancaId(null);
+    }
+  };
 
   // =========================================================================
   // MAPA DE PROFESSORES POR TURMA (MATRÍCULAS + PROFID DO CURSO)
@@ -979,6 +1031,7 @@ export default function AdminFinanceiro({
                             key={item.id}
                             className="p-3 rounded-xl bg-white border border-red-200 flex items-center justify-between gap-2 text-xs"
                           >
+                            
                             <div>
                               <strong className="text-zinc-900 block">{item.alunoNome}</strong>
                               <span className="text-[11px] text-zinc-500 block">
