@@ -38,8 +38,10 @@ import { db } from './firebase';
 import { useAuth } from './AuthContext';
 import {
   TEXTO_EDITAL_PADRAO,
-  criarSecoesConfigPadrao,
-  normalizarSecoesConfig,
+  PERGUNTAS_PADRAO_EDITAL,
+  SECAO1_TERMOS_PADRAO,
+  SECAO2_CAMPOS_PADRAO,
+  SECAO4_TERMOS_PADRAO,
 } from './InscricaoBolsaPublica';
 
 export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
@@ -48,35 +50,59 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
   const [solicitacoes, setSolicitacoes] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
+  // Controle de Criação vs Edição Pós-Lançamento
   const [mostrarFormEdital, setMostrarFormEdital] = useState(false);
-  const [editalEditandoId, setEditalEditandoId] = useState(null);
-  const [abaSecaoEditor, setAbaSecaoEditor] = useState(1);
+  const [editalEmEdicaoId, setEditalEmEdicaoId] = useState(null);
+  const [abaEditorSecao, setAbaEditorSecao] = useState(1); // 1 | 2 | 3 | 4
 
-  const [tituloEdital, setTituloEdital] = useState(
-    'Edital nº 02/2026 — Bolsas Dança de Salão'
-  );
+  // Dados gerais do edital
+  const [tituloEdital, setTituloEdital] = useState('Edital nº 02/2026 — Bolsas Dança de Salão');
   const [dataAvaliacao, setDataAvaliacao] = useState(
     '09 de janeiro de 2027 (sábado), das 14h às 16h'
   );
   const [dataInicioBolsa, setDataInicioBolsa] = useState('2027-01-11');
   const [vigenciaMeses, setVigenciaMeses] = useState('12');
   const [textoEdital, setTextoEdital] = useState(TEXTO_EDITAL_PADRAO);
-  const [secoesEdital, setSecoesEdital] = useState(() => criarSecoesConfigPadrao());
 
-  // Novos itens dinâmicos por seção
-  const [novoAceiteTexto, setNovoAceiteTexto] = useState('');
-  const [novoCampoSecao2Label, setNovoCampoSecao2Label] = useState('');
-  const [novoCampoSecao2Placeholder, setNovoCampoSecao2Placeholder] = useState('');
+  // SEÇÃO 1: Checkboxes de ciência editáveis
+  const [secao1Termos, setSecao1Termos] = useState(() =>
+    SECAO1_TERMOS_PADRAO.map((t) => ({ ...t }))
+  );
+  const [novoTermoS1, setNovoTermoS1] = useState('');
 
+  // SEÇÃO 2: Perguntas complementares editáveis
+  const [secao2Campos, setSecao2Campos] = useState(() =>
+    SECAO2_CAMPOS_PADRAO.map((c) => ({ ...c }))
+  );
+  const [novaPerguntaS2Texto, setNovaPerguntaS2Texto] = useState('');
+  const [novaPerguntaS2Tipo, setNovaPerguntaS2Tipo] = useState('text');
+  const [novaPerguntaS2Opcoes, setNovaPerguntaS2Opcoes] = useState('');
+  const [novaPerguntaS2Obrigatoria, setNovaPerguntaS2Obrigatoria] = useState(true);
+
+  // SEÇÃO 3: Perguntas artísticas + configurações de disponibilidade
+  const [perguntasEdital, setPerguntasEdital] = useState(() =>
+    PERGUNTAS_PADRAO_EDITAL.map((p) => ({ ...p }))
+  );
   const [novaPerguntaTexto, setNovaPerguntaTexto] = useState('');
   const [novaPerguntaTipo, setNovaPerguntaTipo] = useState('textarea');
   const [novaPerguntaOpcoes, setNovaPerguntaOpcoes] = useState('');
   const [novaPerguntaObrigatoria, setNovaPerguntaObrigatoria] = useState(true);
-  const [novoDiaUtilTexto, setNovoDiaUtilTexto] = useState('');
-  const [novoEstiloTexto, setNovoEstiloTexto] = useState('');
 
-  const [novoTermoTitulo, setNovoTermoTitulo] = useState('');
-  const [novoTermoTexto, setNovoTermoTexto] = useState('');
+  const [secao3Config, setSecao3Config] = useState({
+    exibirSabado: true,
+    textoSabado: 'Sábado (15h às 20h) — Obrigatório',
+    exibirDiasUteis: true,
+    textoDiasUteis: 'Marque os dias úteis que você tem livre das 18h às 21h (mínimo 1 dia):',
+    exibirEstilos: true,
+    textoEstilos: 'Estilos de Dança de Salão que mais quer aprender *',
+  });
+
+  // SEÇÃO 4: Termos finais editáveis
+  const [secao4Termos, setSecao4Termos] = useState(() =>
+    SECAO4_TERMOS_PADRAO.map((t) => ({ ...t }))
+  );
+  const [novoTermoS4Titulo, setNovoTermoS4Titulo] = useState('');
+  const [novoTermoS4Texto, setNovoTermoS4Texto] = useState('');
 
   // Modal de Comunicado Geral Personalizado por E-mail
   const [modalEmailGeralAberto, setModalEmailGeralAberto] = useState(false);
@@ -126,149 +152,126 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
     carregarDados();
   }, []);
 
-  const resetarFormularioEdital = () => {
-    setEditalEditandoId(null);
-    setAbaSecaoEditor(1);
+  const abrirFormularioNovoEdital = () => {
+    if (mostrarFormEdital && !editalEmEdicaoId) {
+      setMostrarFormEdital(false);
+      return;
+    }
+    setEditalEmEdicaoId(null);
+    setAbaEditorSecao(1);
     setTituloEdital('Edital nº 02/2026 — Bolsas Dança de Salão');
     setDataAvaliacao('09 de janeiro de 2027 (sábado), das 14h às 16h');
     setDataInicioBolsa('2027-01-11');
     setVigenciaMeses('12');
     setTextoEdital(TEXTO_EDITAL_PADRAO);
-    setSecoesEdital(criarSecoesConfigPadrao());
-  };
-
-  const abrirNovoEdital = () => {
-    resetarFormularioEdital();
+    setSecao1Termos(SECAO1_TERMOS_PADRAO.map((t) => ({ ...t })));
+    setSecao2Campos(SECAO2_CAMPOS_PADRAO.map((c) => ({ ...c })));
+    setPerguntasEdital(PERGUNTAS_PADRAO_EDITAL.map((p) => ({ ...p })));
+    setSecao3Config({
+      exibirSabado: true,
+      textoSabado: 'Sábado (15h às 20h) — Obrigatório',
+      exibirDiasUteis: true,
+      textoDiasUteis: 'Marque os dias úteis que você tem livre das 18h às 21h (mínimo 1 dia):',
+      exibirEstilos: true,
+      textoEstilos: 'Estilos de Dança de Salão que mais quer aprender *',
+    });
+    setSecao4Termos(SECAO4_TERMOS_PADRAO.map((t) => ({ ...t })));
     setMostrarFormEdital(true);
   };
 
   const abrirEdicaoEditalExistente = (ed) => {
-    setEditalEditandoId(ed.id);
-    setAbaSecaoEditor(1);
+    setEditalEmEdicaoId(ed.id);
+    setAbaEditorSecao(1);
     setTituloEdital(ed.titulo || '');
-    setDataAvaliacao(
-      ed.dataAvaliacao || '09 de janeiro de 2027 (sábado), das 14h às 16h'
-    );
+    setDataAvaliacao(ed.dataAvaliacao || '');
     setDataInicioBolsa(ed.dataInicioBolsa || '2027-01-11');
     setVigenciaMeses(String(ed.vigenciaMeses || 12));
     setTextoEdital(ed.textoEdital || TEXTO_EDITAL_PADRAO);
-    setSecoesEdital(normalizarSecoesConfig(ed));
+
+    setSecao1Termos(
+      Array.isArray(ed.secao1Termos) && ed.secao1Termos.length > 0
+        ? ed.secao1Termos.map((t) => ({ ...t }))
+        : SECAO1_TERMOS_PADRAO.map((t) => ({ ...t }))
+    );
+
+    setSecao2Campos(
+      Array.isArray(ed.secao2Campos)
+        ? ed.secao2Campos.map((c) => ({ ...c }))
+        : SECAO2_CAMPOS_PADRAO.map((c) => ({ ...c }))
+    );
+
+    setPerguntasEdital(
+      Array.isArray(ed.perguntas) && ed.perguntas.length > 0
+        ? ed.perguntas.map((p) => ({ ...p }))
+        : PERGUNTAS_PADRAO_EDITAL.map((p) => ({ ...p }))
+    );
+
+    setSecao3Config({
+      exibirSabado: ed.secao3Config?.exibirSabado !== false,
+      textoSabado: ed.secao3Config?.textoSabado || 'Sábado (15h às 20h) — Obrigatório',
+      exibirDiasUteis: ed.secao3Config?.exibirDiasUteis !== false,
+      textoDiasUteis:
+        ed.secao3Config?.textoDiasUteis ||
+        'Marque os dias úteis que você tem livre das 18h às 21h (mínimo 1 dia):',
+      exibirEstilos: ed.secao3Config?.exibirEstilos !== false,
+      textoEstilos:
+        ed.secao3Config?.textoEstilos ||
+        'Estilos de Dança de Salão que mais quer aprender *',
+    });
+
+    setSecao4Termos(
+      Array.isArray(ed.secao4Termos) && ed.secao4Termos.length > 0
+        ? ed.secao4Termos.map((t) => ({ ...t }))
+        : SECAO4_TERMOS_PADRAO.map((t) => ({ ...t }))
+    );
+
     setMostrarFormEdital(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // --- SEÇÃO 1: Aceites ---
-  const editarAceiteSecao1 = (idx, novoTexto) => {
-    setSecoesEdital((prev) => ({
+  // --- Handlers Seção 1 ---
+  const adicionarTermoSecao1 = () => {
+    if (!novoTermoS1.trim()) return;
+    setSecao1Termos((prev) => [
       ...prev,
-      secao1: {
-        ...prev.secao1,
-        aceites: prev.secao1.aceites.map((a, i) =>
-          i === idx ? { ...a, texto: novoTexto } : a
-        ),
-      },
-    }));
+      { id: `s1_${Date.now()}`, texto: novoTermoS1.trim(), obrigatoria: true },
+    ]);
+    setNovoTermoS1('');
   };
 
-  const alternarObrigatorioAceite = (idx) => {
-    setSecoesEdital((prev) => ({
+  // --- Handlers Seção 2 ---
+  const adicionarPerguntaSecao2 = () => {
+    if (!novaPerguntaS2Texto.trim()) return;
+    const opcoesArr =
+      novaPerguntaS2Tipo === 'select'
+        ? novaPerguntaS2Opcoes
+            .split(',')
+            .map((o) => o.trim())
+            .filter(Boolean)
+        : [];
+    if (novaPerguntaS2Tipo === 'select' && opcoesArr.length < 2) {
+      alert('Para múltipla escolha, informe pelo menos 2 opções separadas por vírgula.');
+      return;
+    }
+    setSecao2Campos((prev) => [
       ...prev,
-      secao1: {
-        ...prev.secao1,
-        aceites: prev.secao1.aceites.map((a, i) =>
-          i === idx ? { ...a, obrigatorio: a.obrigatorio === false } : a
-        ),
+      {
+        id: `s2_${Date.now()}`,
+        enunciado: novaPerguntaS2Texto.trim(),
+        tipo: novaPerguntaS2Tipo,
+        obrigatoria: novaPerguntaS2Obrigatoria,
+        opcoes: opcoesArr,
       },
-    }));
+    ]);
+    setNovaPerguntaS2Texto('');
+    setNovaPerguntaS2Opcoes('');
   };
 
-  const excluirAceiteSecao1 = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao1: {
-        ...prev.secao1,
-        aceites: prev.secao1.aceites.filter((_, i) => i !== idx),
-      },
-    }));
-  };
-
-  const adicionarAceiteSecao1 = () => {
-    if (!novoAceiteTexto.trim()) return;
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao1: {
-        ...prev.secao1,
-        aceites: [
-          ...prev.secao1.aceites,
-          {
-            id: `aceite_${Date.now()}`,
-            texto: novoAceiteTexto.trim(),
-            obrigatorio: true,
-          },
-        ],
-      },
-    }));
-    setNovoAceiteTexto('');
-  };
-
-  // --- SEÇÃO 2: Campos de Dados Pessoais ---
-  const editarCampoSecao2 = (idx, patch) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao2: {
-        ...prev.secao2,
-        campos: prev.secao2.campos.map((c, i) =>
-          i === idx ? { ...c, ...patch } : c
-        ),
-      },
-    }));
-  };
-
-  const excluirCampoSecao2 = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao2: {
-        ...prev.secao2,
-        campos: prev.secao2.campos.filter((_, i) => i !== idx),
-      },
-    }));
-  };
-
-  const adicionarCampoSecao2 = () => {
-    if (!novoCampoSecao2Label.trim()) return;
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao2: {
-        ...prev.secao2,
-        campos: [
-          ...prev.secao2.campos,
-          {
-            id: `campo2_${Date.now()}`,
-            label: novoCampoSecao2Label.trim(),
-            placeholder: novoCampoSecao2Placeholder.trim(),
-            obrigatorio: false,
-            visivel: true,
-          },
-        ],
-      },
-    }));
-    setNovoCampoSecao2Label('');
-    setNovoCampoSecao2Placeholder('');
-  };
-
-  // --- SEÇÃO 3: Perguntas, Dias Úteis & Estilos ---
-  const perguntasEdital = secoesEdital.secao3.perguntas || [];
-
+  // --- Handlers Seção 3 ---
   const editarEnunciadoPergunta = (idx, novoTexto) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        perguntas: prev.secao3.perguntas.map((p, i) =>
-          i === idx ? { ...p, enunciado: novoTexto } : p
-        ),
-      },
-    }));
+    setPerguntasEdital((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, enunciado: novoTexto } : p))
+    );
   };
 
   const editarOpcoesPergunta = (idx, textoOpcoes) => {
@@ -276,37 +279,19 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
       .split(',')
       .map((o) => o.trim())
       .filter(Boolean);
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        perguntas: prev.secao3.perguntas.map((p, i) =>
-          i === idx ? { ...p, opcoes: arr } : p
-        ),
-      },
-    }));
+    setPerguntasEdital((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, opcoes: arr } : p))
+    );
   };
 
   const alternarObrigatoriaPergunta = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        perguntas: prev.secao3.perguntas.map((p, i) =>
-          i === idx ? { ...p, obrigatoria: !p.obrigatoria } : p
-        ),
-      },
-    }));
+    setPerguntasEdital((prev) =>
+      prev.map((p, i) => (i === idx ? { ...p, obrigatoria: !p.obrigatoria } : p))
+    );
   };
 
   const excluirPerguntaEdital = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        perguntas: prev.secao3.perguntas.filter((_, i) => i !== idx),
-      },
-    }));
+    setPerguntasEdital((prev) => prev.filter((_, i) => i !== idx));
   };
 
   const adicionarNovaPerguntaEdital = () => {
@@ -320,133 +305,43 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
         : [];
 
     if (novaPerguntaTipo === 'select' && opcoesArr.length < 2) {
-      alert(
-        'Para perguntas de múltipla escolha, informe pelo menos 2 opções separadas por vírgula.'
-      );
+      alert('Para perguntas de múltipla escolha, informe pelo menos 2 opções separadas por vírgula.');
       return;
     }
 
-    setSecoesEdital((prev) => ({
+    setPerguntasEdital((prev) => [
       ...prev,
-      secao3: {
-        ...prev.secao3,
-        perguntas: [
-          ...prev.secao3.perguntas,
-          {
-            id: `custom_${Date.now()}`,
-            enunciado: novaPerguntaTexto.trim(),
-            tipo: novaPerguntaTipo,
-            obrigatoria: novaPerguntaObrigatoria,
-            opcoes: opcoesArr,
-          },
-        ],
+      {
+        id: `custom_${Date.now()}`,
+        enunciado: novaPerguntaTexto.trim(),
+        tipo: novaPerguntaTipo,
+        obrigatoria: novaPerguntaObrigatoria,
+        opcoes: opcoesArr,
       },
-    }));
+    ]);
     setNovaPerguntaTexto('');
     setNovaPerguntaOpcoes('');
   };
 
-  const adicionarDiaUtilOpcao = () => {
-    if (!novoDiaUtilTexto.trim()) return;
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        diasUteisOpcoes: [
-          ...(prev.secao3.diasUteisOpcoes || []),
-          novoDiaUtilTexto.trim(),
-        ],
-      },
-    }));
-    setNovoDiaUtilTexto('');
-  };
-
-  const excluirDiaUtilOpcao = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        diasUteisOpcoes: (prev.secao3.diasUteisOpcoes || []).filter(
-          (_, i) => i !== idx
-        ),
-      },
-    }));
-  };
-
-  const adicionarEstiloOpcao = () => {
-    if (!novoEstiloTexto.trim()) return;
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        estilosDanca: [
-          ...(prev.secao3.estilosDanca || []),
-          novoEstiloTexto.trim(),
-        ],
-      },
-    }));
-    setNovoEstiloTexto('');
-  };
-
-  const excluirEstiloOpcao = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao3: {
-        ...prev.secao3,
-        estilosDanca: (prev.secao3.estilosDanca || []).filter(
-          (_, i) => i !== idx
-        ),
-      },
-    }));
-  };
-
-  // --- SEÇÃO 4: Termos Finais ---
-  const editarTermoSecao4 = (idx, patch) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao4: {
-        ...prev.secao4,
-        termos: prev.secao4.termos.map((t, i) =>
-          i === idx ? { ...t, ...patch } : t
-        ),
-      },
-    }));
-  };
-
-  const excluirTermoSecao4 = (idx) => {
-    setSecoesEdital((prev) => ({
-      ...prev,
-      secao4: {
-        ...prev.secao4,
-        termos: prev.secao4.termos.filter((_, i) => i !== idx),
-      },
-    }));
-  };
-
+  // --- Handlers Seção 4 ---
   const adicionarTermoSecao4 = () => {
-    if (!novoTermoTexto.trim()) return;
-    setSecoesEdital((prev) => ({
+    if (!novoTermoS4Texto.trim()) return;
+    setSecao4Termos((prev) => [
       ...prev,
-      secao4: {
-        ...prev.secao4,
-        termos: [
-          ...prev.secao4.termos,
-          {
-            id: `termo_${Date.now()}`,
-            titulo: novoTermoTitulo.trim(),
-            texto: novoTermoTexto.trim(),
-            obrigatorio: true,
-          },
-        ],
+      {
+        id: `s4_${Date.now()}`,
+        titulo: novoTermoS4Titulo.trim(),
+        texto: novoTermoS4Texto.trim(),
+        obrigatoria: true,
       },
-    }));
-    setNovoTermoTitulo('');
-    setNovoTermoTexto('');
+    ]);
+    setNovoTermoS4Titulo('');
+    setNovoTermoS4Texto('');
   };
 
   const handleSalvarEdital = async (e) => {
     e.preventDefault();
-    if ((secoesEdital.secao3.perguntas || []).length === 0) {
+    if (perguntasEdital.length === 0) {
       alert('Mantenha pelo menos 1 pergunta na Seção 3 do formulário.');
       return;
     }
@@ -458,35 +353,39 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
       ? fimObj.toISOString().split('T')[0]
       : '2028-01-11';
 
-    const payloadEdital = {
+    const payload = {
       titulo: tituloEdital.trim(),
       dataAvaliacao: dataAvaliacao.trim(),
       dataInicioBolsa,
       dataFimBolsa: dataFimIso,
       vigenciaMeses: mesesConfigurados,
       textoEdital,
-      perguntas: secoesEdital.secao3.perguntas,
-      secoesConfig: secoesEdital,
+      secao1Termos,
+      secao2Campos,
+      perguntas: perguntasEdital,
+      secao3Config,
+      secao4Termos,
     };
 
     try {
-      if (editalEditandoId) {
-        await updateDoc(doc(db, 'editais_bolsa', editalEditandoId), {
-          ...payloadEdital,
+      if (editalEmEdicaoId) {
+        await updateDoc(doc(db, 'editais_bolsa', editalEmEdicaoId), {
+          ...payload,
+          atualizadoPor: userData?.nome || 'Coordenação',
           atualizadoEm: new Date().toISOString(),
         });
-        alert('Alterações das 4 seções salvas no edital com sucesso!');
+        alert('✅ Alterações do edital salvas com sucesso (já refletem no link público)!');
       } else {
         await addDoc(collection(db, 'editais_bolsa'), {
-          ...payloadEdital,
+          ...payload,
           status: 'aberto',
           criadoPor: userData?.nome || 'Coordenação',
           criadoEm: new Date().toISOString(),
         });
-        alert('Edital publicado e link público gerado com sucesso!');
+        alert('✅ Edital publicado e link público gerado com sucesso!');
       }
       setMostrarFormEdital(false);
-      resetarFormularioEdital();
+      setEditalEmEdicaoId(null);
       carregarDados();
     } catch (err) {
       alert('Erro ao salvar edital: ' + err.message);
@@ -500,9 +399,7 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
   };
 
   const excluirEdital = async (ed) => {
-    const qtdInscritosNeste = solicitacoes.filter(
-      (s) => s.editalId === ed.id
-    ).length;
+    const qtdInscritosNeste = solicitacoes.filter((s) => s.editalId === ed.id).length;
     const avisoExtra =
       qtdInscritosNeste > 0
         ? `\n\n⚠️ Atenção: existem ${qtdInscritosNeste} inscrição(ões) vinculada(s) a este edital (elas continuarão salvas no histórico).`
@@ -613,9 +510,7 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
 
     const data = await resp.json().catch(() => ({}));
     if (!resp.ok) {
-      throw new Error(
-        data.error || `Falha HTTP ${resp.status} ao enviar e-mail.`
-      );
+      throw new Error(data.error || `Falha HTTP ${resp.status} ao enviar e-mail.`);
     }
 
     await addDoc(collection(db, 'comunicados_email'), {
@@ -637,8 +532,7 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
     setProcessandoId(sol.id);
     try {
       const dataEncontro =
-        sol.dataAvaliacaoPresencial ||
-        '09 de janeiro de 2027 (sábado), das 14h às 16h';
+        sol.dataAvaliacaoPresencial || '09 de janeiro de 2027 (sábado), das 14h às 16h';
       const assunto = `Lembrete: Avaliação Presencial de Bolsistas — ${sol.editalTitulo}`;
       const texto = `Olá, ${sol.nome}!
 
@@ -679,9 +573,7 @@ Direção — Studio de Dança No Compasso`;
   };
 
   const handleEnviarLembreteTodosPendentes = async () => {
-    const pendentes = solicitacoes.filter(
-      (s) => s.status === 'pendente' && s.email
-    );
+    const pendentes = solicitacoes.filter((s) => s.status === 'pendente' && s.email);
     if (pendentes.length === 0) {
       alert('Não há candidatos pendentes para receber lembrete.');
       return;
@@ -701,8 +593,7 @@ Direção — Studio de Dança No Compasso`;
     try {
       for (const sol of pendentes) {
         const dataEncontro =
-          sol.dataAvaliacaoPresencial ||
-          '09 de janeiro de 2027 (sábado), das 14h às 16h';
+          sol.dataAvaliacaoPresencial || '09 de janeiro de 2027 (sábado), das 14h às 16h';
         const assunto = `Lembrete: Avaliação Presencial de Bolsistas — ${sol.editalTitulo}`;
         const texto = `Olá, ${sol.nome}!
 
@@ -739,14 +630,10 @@ Direção — Studio de Dança No Compasso`;
 
       if (falhas.length > 0) {
         alert(
-          `⚠️ ${enviados} enviado(s) com sucesso, mas ${falhas.length} falharam:\n\n${falhas.join(
-            '\n'
-          )}`
+          `⚠️ ${enviados} enviado(s) com sucesso, mas ${falhas.length} falharam:\n\n${falhas.join('\n')}`
         );
       } else {
-        alert(
-          `✅ Lembretes enviados com sucesso para todos os ${enviados} candidato(s)!`
-        );
+        alert(`✅ Lembretes enviados com sucesso para todos os ${enviados} candidato(s)!`);
       }
       carregarDados();
     } finally {
@@ -817,14 +704,10 @@ Direção — Studio de Dança No Compasso`;
 
       if (falhas.length > 0) {
         alert(
-          `⚠️ ${enviados} e-mail(s) enviado(s), mas ${falhas.length} falharam:\n\n${falhas.join(
-            '\n'
-          )}`
+          `⚠️ ${enviados} e-mail(s) enviado(s), mas ${falhas.length} falharam:\n\n${falhas.join('\n')}`
         );
       } else {
-        alert(
-          `✅ Comunicado enviado com sucesso para ${enviados} inscrito(s)!`
-        );
+        alert(`✅ Comunicado enviado com sucesso para ${enviados} inscrito(s)!`);
         setModalEmailGeralAberto(false);
         setAssuntoEmailGeral('');
         setMensagemEmailGeral('');
@@ -839,13 +722,9 @@ Direção — Studio de Dança No Compasso`;
   const abrirWhatsAppLembrete = (sol) => {
     const foneLimpo = (sol.telefone || '').replace(/\D/g, '');
     const dataEncontro =
-      sol.dataAvaliacaoPresencial ||
-      '09/01/2027 (sábado), das 14h às 16h';
+      sol.dataAvaliacaoPresencial || '09/01/2027 (sábado), das 14h às 16h';
     const msg = `Olá, *${sol.nome}*! Passando para lembrar da sua Avaliação Presencial de Bolsistas do *No Compasso Studio de Dança* (Protocolo *${sol.protocolo}*).\n\n📅 *Data/Hora:* ${dataEncontro}\n📍 *Local:* Estrada das Placas, 1909.\n\nVá com roupa confortável para dançar! Até lá!`;
-    window.open(
-      `https://wa.me/55${foneLimpo}?text=${encodeURIComponent(msg)}`,
-      '_blank'
-    );
+    window.open(`https://wa.me/55${foneLimpo}?text=${encodeURIComponent(msg)}`, '_blank');
   };
 
   const exportarPlanilhaSolicitacoes = () => {
@@ -870,6 +749,7 @@ Direção — Studio de Dança No Compasso`;
       'Endereco',
       'Responsavel Legal',
       'Contato Responsavel',
+      'Respostas Extras Secao 2',
       'Nivel Conhecimento',
       'Experiencia Danca',
       'Conhece Studio',
@@ -877,6 +757,7 @@ Direção — Studio de Dança No Compasso`;
       'Motivacao',
       'Como Pode Colaborar',
       'Observacoes Extras',
+      'Todas Respostas Secao 3',
       'Sabado Livre',
       'Dias Uteis Disponiveis',
       'Estilos de Interesse',
@@ -888,15 +769,24 @@ Direção — Studio de Dança No Compasso`;
       return `"${str.replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
     };
 
-    const linhas = solicitacoes.map((s) =>
-      [
+    const linhas = solicitacoes.map((s) => {
+      const resumoS2 = Array.isArray(s.secao2RespostasDetalhadas)
+        ? s.secao2RespostasDetalhadas
+            .map((item) => `${item.enunciado}: ${item.resposta}`)
+            .join(' | ')
+        : '';
+      const resumoS3 = Array.isArray(s.perguntasDetalhadas)
+        ? s.perguntasDetalhadas
+            .map((item) => `${item.enunciado}: ${item.resposta}`)
+            .join(' | ')
+        : '';
+
+      return [
         s.protocolo || '',
         s.editalTitulo || '',
         (s.status || 'pendente').toUpperCase(),
         s.acessoPortalHabilitado ? 'HABILITADO' : 'BLOQUEADO',
-        s.dataInscricao
-          ? new Date(s.dataInscricao).toLocaleString('pt-BR')
-          : '',
+        s.dataInscricao ? new Date(s.dataInscricao).toLocaleString('pt-BR') : '',
         s.nome || '',
         s.cpf || '',
         s.dataNascimento || '',
@@ -907,6 +797,7 @@ Direção — Studio de Dança No Compasso`;
         s.endereco || '',
         s.nomeResponsavelLegal || '',
         s.telefoneResponsavelLegal || '',
+        resumoS2,
         s.conhecimentoPrevio || '',
         s.experienciaSalao || '',
         s.conheceStudio || '',
@@ -914,13 +805,14 @@ Direção — Studio de Dança No Compasso`;
         s.motivacaoStudio || '',
         s.comoPodeColaborar || '',
         s.observacoesExtras || '',
+        resumoS3,
         s.disponibilidadeSabado ? 'Sim' : 'Não',
         s.diasUteisDisponiveis || [],
         s.estilosInteresse || [],
       ]
         .map(escaparCsv)
-        .join(';')
-    );
+        .join(';');
+    });
 
     const conteudoCsv = '\uFEFF' + [cabecalhos.join(';'), ...linhas].join('\r\n');
     const blob = new Blob([conteudoCsv], { type: 'text/csv;charset=utf-8;' });
@@ -928,9 +820,7 @@ Direção — Studio de Dança No Compasso`;
 
     const link = document.createElement('a');
     link.href = url;
-    link.download = `solicitacoes-bolsa-nocompasso-${
-      new Date().toISOString().split('T')[0]
-    }.csv`;
+    link.download = `solicitacoes-bolsa-nocompasso-${new Date().toISOString().split('T')[0]}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -1088,9 +978,7 @@ Direção — Studio de Dança No Compasso`;
     return bateStatus && bateBusca;
   });
 
-  const qtdPendentes = solicitacoes.filter(
-    (s) => s.status === 'pendente'
-  ).length;
+  const qtdPendentes = solicitacoes.filter((s) => s.status === 'pendente').length;
   const qtdHistorico = solicitacoes.filter(
     (s) => s.status === 'aprovado' || s.status === 'reprovado'
   ).length;
@@ -1146,43 +1034,50 @@ Direção — Studio de Dança No Compasso`;
 
             <button
               type="button"
-              onClick={() => {
-                if (mostrarFormEdital) {
-                  setMostrarFormEdital(false);
-                  resetarFormularioEdital();
-                } else {
-                  abrirNovoEdital();
-                }
-              }}
+              onClick={abrirFormularioNovoEdital}
               className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-4 py-2.5 text-xs font-bold uppercase text-white transition"
             >
               <PlusCircle size={15} />
-              {mostrarFormEdital
-                ? 'Fechar Editor'
+              {mostrarFormEdital && !editalEmEdicaoId
+                ? 'Fechar Formulário'
                 : 'Abrir Novo Edital / Link Público'}
             </button>
           </div>
         </div>
 
-        {/* EDITOR COMPLETO DAS 4 SEÇÕES */}
+        {/* FORMULÁRIO COMPLETO PARA CRIAR OU EDITAR AS 4 SEÇÕES DO EDITAL */}
         {mostrarFormEdital && (
           <form
             onSubmit={handleSalvarEdital}
             className="p-5 rounded-2xl bg-pink-50/60 border border-[#D81B60]/30 space-y-5"
           >
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <h4 className="text-sm font-bold uppercase text-[#4A041C]">
-                {editalEditandoId
-                  ? 'Editando Edital & Perguntas das 4 Seções'
-                  : 'Configurar Edital & Perguntas das 4 Seções'}
-              </h4>
-              {editalEditandoId && (
-                <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2.5 py-1 rounded-full">
-                  Modo Edição de Edital Existente
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#D81B60]/20 pb-3">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-[#D81B60] block">
+                  {editalEmEdicaoId
+                    ? 'Modo de Edição Pós-Lançamento'
+                    : 'Novo Processo Seletivo'}
                 </span>
-              )}
+                <h4 className="text-base font-bold uppercase text-[#4A041C]">
+                  {editalEmEdicaoId
+                    ? `Editando: ${tituloEdital}`
+                    : 'Configurar Edital & Perguntas das 4 Seções'}
+                </h4>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMostrarFormEdital(false);
+                  setEditalEmEdicaoId(null);
+                }}
+                className="self-start sm:self-center inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-3 py-1.5 text-xs font-bold uppercase text-zinc-600 hover:bg-zinc-100"
+              >
+                <X size={14} /> Cancelar
+              </button>
             </div>
 
+            {/* CAMPOS GERAIS DO EDITAL */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
@@ -1241,316 +1136,420 @@ Direção — Studio de Dança No Compasso`;
               </div>
             </div>
 
-            {/* SELETOR DE SEÇÃO (1 A 4) */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-white p-2 rounded-2xl border border-zinc-200">
-              {[
-                { num: 1, label: 'Seção 1: Edital & Aceites' },
-                { num: 2, label: 'Seção 2: Dados Pessoais' },
-                { num: 3, label: 'Seção 3: Dança & Horários' },
-                { num: 4, label: 'Seção 4: Termos & Senha' },
-              ].map((aba) => (
-                <button
-                  type="button"
-                  key={aba.num}
-                  onClick={() => setAbaSecaoEditor(aba.num)}
-                  className={`py-2 px-3 rounded-xl text-xs font-bold uppercase transition ${
-                    abaSecaoEditor === aba.num
-                      ? 'bg-[#4A041C] text-white'
-                      : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                  }`}
-                >
-                  {aba.label}
-                </button>
-              ))}
-            </div>
-
-            {/* ABA 1: TEXTO DO EDITAL + CHECKBOXES DE ACEITE */}
-            {abaSecaoEditor === 1 && (
-              <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-4">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-                    Texto Completo do Edital (Seção 1)
-                  </label>
-                  <textarea
-                    rows="5"
-                    required
-                    value={textoEdital}
-                    onChange={(e) => setTextoEdital(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 bg-zinc-50 p-3 text-xs leading-relaxed"
-                  />
-                </div>
-
-                <div className="space-y-2 pt-2 border-t border-zinc-200">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold uppercase text-[#4A041C]">
-                      Perguntas / Checkboxes de Aceite da Seção 1 (
-                      {secoesEdital.secao1.aceites.length})
-                    </p>
-                    <span className="text-[10px] text-zinc-500">
-                      Use {'{{DATA_AVALIACAO}}'} para inserir a data automaticamente
-                    </span>
-                  </div>
-
-                  {secoesEdital.secao1.aceites.map((aceite, idx) => (
-                    <div
-                      key={aceite.id}
-                      className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col sm:flex-row gap-2"
-                    >
-                      <textarea
-                        rows="2"
-                        value={aceite.texto}
-                        onChange={(e) =>
-                          editarAceiteSecao1(idx, e.target.value)
-                        }
-                        className="flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-xs"
-                      />
-                      <div className="flex items-center gap-2 self-end sm:self-center">
-                        <button
-                          type="button"
-                          onClick={() => alternarObrigatorioAceite(idx)}
-                          className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
-                            aceite.obrigatorio !== false
-                              ? 'bg-pink-100 text-[#4A041C]'
-                              : 'bg-zinc-200 text-zinc-600'
-                          }`}
-                        >
-                          {aceite.obrigatorio !== false
-                            ? 'Obrigatório'
-                            : 'Opcional'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => excluirAceiteSecao1(idx)}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="flex flex-col sm:flex-row gap-2 pt-2">
-                    <input
-                      type="text"
-                      placeholder="Novo texto de confirmação/aceite para a Seção 1..."
-                      value={novoAceiteTexto}
-                      onChange={(e) => setNovoAceiteTexto(e.target.value)}
-                      className="flex-1 rounded-lg border border-zinc-300 p-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={adicionarAceiteSecao1}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase px-4 py-2 hover:bg-[#D81B60]"
-                    >
-                      <Plus size={14} /> Adicionar Aceite
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ABA 2: CAMPOS DE DADOS PESSOAIS & FOTO */}
-            {abaSecaoEditor === 2 && (
-              <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                      Título do Bloco da Seção 2
-                    </label>
-                    <input
-                      type="text"
-                      value={secoesEdital.secao2.tituloBloco}
-                      onChange={(e) =>
-                        setSecoesEdital((prev) => ({
-                          ...prev,
-                          secao2: {
-                            ...prev.secao2,
-                            tituloBloco: e.target.value,
-                          },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-zinc-300 p-2 text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                      Rótulo da Foto de Perfil
-                    </label>
-                    <input
-                      type="text"
-                      value={secoesEdital.secao2.tituloFoto}
-                      onChange={(e) =>
-                        setSecoesEdital((prev) => ({
-                          ...prev,
-                          secao2: {
-                            ...prev.secao2,
-                            tituloFoto: e.target.value,
-                          },
-                        }))
-                      }
-                      className="w-full rounded-lg border border-zinc-300 p-2 text-xs font-semibold"
-                    />
-                  </div>
-                </div>
-
-                <p className="text-xs font-bold uppercase text-[#4A041C]">
-                  Campos & Perguntas da Seção 2 ({secoesEdital.secao2.campos.length})
-                </p>
-
-                <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {secoesEdital.secao2.campos.map((campo, idx) => (
-                    <div
-                      key={campo.id}
-                      className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center"
-                    >
-                      <input
-                        type="text"
-                        value={campo.label}
-                        onChange={(e) =>
-                          editarCampoSecao2(idx, { label: e.target.value })
-                        }
-                        placeholder="Rótulo / Pergunta do campo"
-                        className="sm:col-span-5 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
-                      />
-                      <input
-                        type="text"
-                        value={campo.placeholder || ''}
-                        onChange={(e) =>
-                          editarCampoSecao2(idx, {
-                            placeholder: e.target.value,
-                          })
-                        }
-                        placeholder="Placeholder / Dica"
-                        className="sm:col-span-4 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                      <div className="sm:col-span-3 flex items-center justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            editarCampoSecao2(idx, {
-                              obrigatorio: campo.obrigatorio === false,
-                            })
-                          }
-                          className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
-                            campo.obrigatorio !== false
-                              ? 'bg-pink-100 text-[#4A041C]'
-                              : 'bg-zinc-200 text-zinc-600'
-                          }`}
-                        >
-                          {campo.obrigatorio !== false
-                            ? 'Obrigatório'
-                            : 'Opcional'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => excluirCampoSecao2(idx)}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="pt-2 border-t border-zinc-200 grid grid-cols-1 sm:grid-cols-12 gap-2">
-                  <input
-                    type="text"
-                    placeholder="Novo campo extra (Ex: Bairro de Referência)..."
-                    value={novoCampoSecao2Label}
-                    onChange={(e) => setNovoCampoSecao2Label(e.target.value)}
-                    className="sm:col-span-5 rounded-lg border border-zinc-300 p-2 text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Placeholder opcional..."
-                    value={novoCampoSecao2Placeholder}
-                    onChange={(e) =>
-                      setNovoCampoSecao2Placeholder(e.target.value)
-                    }
-                    className="sm:col-span-4 rounded-lg border border-zinc-300 p-2 text-xs"
-                  />
+            {/* NAVEGAÇÃO POR SEÇÕES (1, 2, 3 e 4) */}
+            <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { num: 1, label: 'Seção 1 • Edital & Ciência' },
+                  { num: 2, label: 'Seção 2 • Dados Pessoais' },
+                  { num: 3, label: 'Seção 3 • Dança & Horários' },
+                  { num: 4, label: 'Seção 4 • Termos Finais' },
+                ].map((aba) => (
                   <button
+                    key={aba.num}
                     type="button"
-                    onClick={adicionarCampoSecao2}
-                    className="sm:col-span-3 inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase py-2 hover:bg-[#D81B60]"
+                    onClick={() => setAbaEditorSecao(aba.num)}
+                    className={`py-2.5 px-3 rounded-xl text-[11px] font-bold uppercase transition ${
+                      abaEditorSecao === aba.num
+                        ? 'bg-[#4A041C] text-white shadow-xs'
+                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                    }`}
                   >
-                    <Plus size={14} /> Add Campo
+                    {aba.label}
                   </button>
-                </div>
+                ))}
               </div>
-            )}
 
-            {/* ABA 3: PERGUNTAS, DIAS ÚTEIS & ESTILOS */}
-            {abaSecaoEditor === 3 && (
-              <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-5">
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
-                      <Edit3 size={14} className="text-[#D81B60]" /> Perguntas da
-                      Seção 3 ({perguntasEdital.length})
-                    </p>
-                    <span className="text-[10px] text-zinc-500">
-                      Edite enunciados, opções ou exclua perguntas
-                    </span>
+              {/* ABA SEÇÃO 1 */}
+              {abaEditorSecao === 1 && (
+                <div className="space-y-4 pt-2">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                      Texto Completo do Edital (Exibido na Seção 1)
+                    </label>
+                    <textarea
+                      rows="6"
+                      required
+                      value={textoEdital}
+                      onChange={(e) => setTextoEdital(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-3 text-xs leading-relaxed"
+                    />
                   </div>
 
-                  <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
-                    {perguntasEdital.map((p, idx) => (
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase text-[#4A041C]">
+                      Checkboxes de Confirmação de Leitura e Ciência ({secao1Termos.length})
+                    </p>
+                    {secao1Termos.map((termo, idx) => (
                       <div
-                        key={p.id}
-                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col gap-2"
+                        key={termo.id}
+                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col sm:flex-row sm:items-center gap-2"
                       >
-                        <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                          <input
-                            type="text"
-                            value={p.enunciado}
-                            onChange={(e) =>
-                              editarEnunciadoPergunta(idx, e.target.value)
+                        <textarea
+                          rows="2"
+                          value={termo.texto}
+                          onChange={(e) =>
+                            setSecao1Termos((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, texto: e.target.value } : item
+                              )
+                            )
+                          }
+                          className="flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs text-zinc-900"
+                        />
+                        <div className="flex items-center gap-2 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSecao1Termos((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, obrigatoria: item.obrigatoria === false }
+                                    : item
+                                )
+                              )
                             }
-                            className="flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900"
-                          />
+                            className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
+                              termo.obrigatoria !== false
+                                ? 'bg-pink-100 text-[#4A041C]'
+                                : 'bg-zinc-200 text-zinc-600'
+                            }`}
+                          >
+                            {termo.obrigatoria !== false ? 'Obrigatória' : 'Opcional'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSecao1Termos((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                            title="Excluir item"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="flex flex-col sm:flex-row gap-2 pt-2">
+                      <input
+                        type="text"
+                        placeholder="Adicionar nova declaração de ciência na Seção 1..."
+                        value={novoTermoS1}
+                        onChange={(e) => setNovoTermoS1(e.target.value)}
+                        className="flex-1 rounded-lg border border-zinc-300 p-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={adicionarTermoSecao1}
+                        className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase px-4 py-2 hover:bg-[#D81B60]"
+                      >
+                        <Plus size={14} /> Incluir Termo
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ABA SEÇÃO 2 */}
+              {abaEditorSecao === 2 && (
+                <div className="space-y-4 pt-2">
+                  <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-[11px] text-zinc-600">
+                    <strong>Campos fixos de identificação do sistema:</strong> Foto de Perfil, CPF
+                    (usado para localizar e editar inscrição), Nome Completo, Data de Nascimento,
+                    WhatsApp, E-mail, Instagram e Endereço. Abaixo você pode adicionar ou editar{' '}
+                    <strong>perguntas extras personalizadas</strong> na Seção 2:
+                  </div>
+
+                  {secao2Campos.length > 0 && (
+                    <div className="space-y-2">
+                      {secao2Campos.map((c, idx) => (
+                        <div
+                          key={c.id}
+                          className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col sm:flex-row sm:items-center gap-2"
+                        >
+                          <div className="flex-1 space-y-1.5">
+                            <input
+                              type="text"
+                              value={c.enunciado}
+                              onChange={(e) =>
+                                setSecao2Campos((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx ? { ...item, enunciado: e.target.value } : item
+                                  )
+                                )
+                              }
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold"
+                            />
+                            {c.tipo === 'select' && (
+                              <input
+                                type="text"
+                                value={(c.opcoes || []).join(', ')}
+                                onChange={(e) =>
+                                  setSecao2Campos((prev) =>
+                                    prev.map((item, i) =>
+                                      i === idx
+                                        ? {
+                                            ...item,
+                                            opcoes: e.target.value
+                                              .split(',')
+                                              .map((o) => o.trim())
+                                              .filter(Boolean),
+                                          }
+                                        : item
+                                    )
+                                  )
+                                }
+                                placeholder="Opções separadas por vírgula..."
+                                className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px]"
+                              />
+                            )}
+                          </div>
+
                           <div className="flex items-center gap-2 self-end sm:self-center">
                             <button
                               type="button"
-                              onClick={() => alternarObrigatoriaPergunta(idx)}
+                              onClick={() =>
+                                setSecao2Campos((prev) =>
+                                  prev.map((item, i) =>
+                                    i === idx
+                                      ? { ...item, obrigatoria: !item.obrigatoria }
+                                      : item
+                                  )
+                                )
+                              }
                               className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
-                                p.obrigatoria
+                                c.obrigatoria
                                   ? 'bg-pink-100 text-[#4A041C]'
                                   : 'bg-zinc-200 text-zinc-600'
                               }`}
                             >
-                              {p.obrigatoria ? 'Obrigatória' : 'Opcional'}
+                              {c.obrigatoria ? 'Obrigatória' : 'Opcional'}
                             </button>
                             <button
                               type="button"
-                              onClick={() => excluirPerguntaEdital(idx)}
+                              onClick={() =>
+                                setSecao2Campos((prev) => prev.filter((_, i) => i !== idx))
+                              }
                               className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                              title="Excluir pergunta"
                             >
                               <Trash2 size={14} />
                             </button>
                           </div>
                         </div>
+                      ))}
+                    </div>
+                  )}
 
-                        {p.tipo === 'select' && (
+                  <div className="pt-2 border-t border-zinc-200 space-y-2">
+                    <p className="text-[11px] font-bold uppercase text-zinc-600">
+                      + Adicionar Pergunta Personalizada na Seção 2
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Ex: Profissão / Curso / Escolaridade..."
+                        value={novaPerguntaS2Texto}
+                        onChange={(e) => setNovaPerguntaS2Texto(e.target.value)}
+                        className="sm:col-span-6 rounded-lg border border-zinc-300 p-2 text-xs"
+                      />
+                      <select
+                        value={novaPerguntaS2Tipo}
+                        onChange={(e) => setNovaPerguntaS2Tipo(e.target.value)}
+                        className="sm:col-span-3 rounded-lg border border-zinc-300 p-2 text-xs font-semibold"
+                      >
+                        <option value="text">Texto Curto</option>
+                        <option value="textarea">Texto Longo</option>
+                        <option value="select">Múltipla Escolha</option>
+                      </select>
+                      <button
+                        type="button"
+                        onClick={adicionarPerguntaSecao2}
+                        className="sm:col-span-3 inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase py-2 hover:bg-[#D81B60]"
+                      >
+                        <Plus size={14} /> Incluir
+                      </button>
+                    </div>
+                    {novaPerguntaS2Tipo === 'select' && (
+                      <input
+                        type="text"
+                        placeholder="Opções separadas por vírgula..."
+                        value={novaPerguntaS2Opcoes}
+                        onChange={(e) => setNovaPerguntaS2Opcoes(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 p-2 text-xs"
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* ABA SEÇÃO 3 */}
+              {abaEditorSecao === 3 && (
+                <div className="space-y-4 pt-2">
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                      <Edit3 size={14} className="text-[#D81B60]" /> Perguntas da Seção 3 (
+                      {perguntasEdital.length})
+                    </p>
+                  </div>
+
+                  <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                    {perguntasEdital.map((p, idx) => (
+                      <div
+                        key={p.id}
+                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col sm:flex-row sm:items-center gap-2"
+                      >
+                        <div className="flex-1 space-y-1.5">
                           <input
                             type="text"
-                            value={(p.opcoes || []).join(', ')}
-                            onChange={(e) =>
-                              editarOpcoesPergunta(idx, e.target.value)
-                            }
-                            placeholder="Opções separadas por vírgula"
-                            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px] text-zinc-700"
+                            value={p.enunciado}
+                            onChange={(e) => editarEnunciadoPergunta(idx, e.target.value)}
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-zinc-900"
                           />
-                        )}
+                          {p.tipo === 'select' && (
+                            <input
+                              type="text"
+                              value={(p.opcoes || []).join(', ')}
+                              onChange={(e) => editarOpcoesPergunta(idx, e.target.value)}
+                              placeholder="Opções separadas por vírgula..."
+                              className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-[11px] text-zinc-700"
+                            />
+                          )}
+                          <div className="flex flex-wrap items-center gap-2 text-[10px] text-zinc-500">
+                            <span className="uppercase font-bold">
+                              Tipo:{' '}
+                              {p.tipo === 'select'
+                                ? 'Múltipla Escolha'
+                                : p.tipo === 'textarea'
+                                ? 'Texto Longo'
+                                : 'Texto Curto'}
+                            </span>
+                            {p.ocultarSeIniciante && (
+                              <span className="px-1.5 py-0.5 rounded bg-cyan-100 text-cyan-800 font-bold">
+                                Oculta se iniciante
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => alternarObrigatoriaPergunta(idx)}
+                            className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
+                              p.obrigatoria
+                                ? 'bg-pink-100 text-[#4A041C]'
+                                : 'bg-zinc-200 text-zinc-600'
+                            }`}
+                          >
+                            {p.obrigatoria ? 'Obrigatória' : 'Opcional'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => excluirPerguntaEdital(idx)}
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                            title="Excluir pergunta"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
 
+                  {/* Blocos de Disponibilidade da Seção 3 */}
+                  <div className="p-3 rounded-xl bg-cyan-50/60 border border-cyan-200 space-y-2.5">
+                    <p className="text-[11px] font-bold uppercase text-cyan-950">
+                      Textos dos Blocos de Disponibilidade & Estilos (Seção 3)
+                    </p>
+                    <div className="space-y-2">
+                      <label className="flex items-center gap-2 text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={secao3Config.exibirSabado}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              exibirSabado: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Exibir checkbox de Sábado:</span>
+                      </label>
+                      {secao3Config.exibirSabado && (
+                        <input
+                          type="text"
+                          value={secao3Config.textoSabado}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              textoSabado: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      )}
+
+                      <label className="flex items-center gap-2 text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={secao3Config.exibirDiasUteis}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              exibirDiasUteis: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Exibir seleção de Dias Úteis:</span>
+                      </label>
+                      {secao3Config.exibirDiasUteis && (
+                        <input
+                          type="text"
+                          value={secao3Config.textoDiasUteis}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              textoDiasUteis: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      )}
+
+                      <label className="flex items-center gap-2 text-xs font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={secao3Config.exibirEstilos}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              exibirEstilos: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Exibir seleção de Estilos de Dança:</span>
+                      </label>
+                      {secao3Config.exibirEstilos && (
+                        <input
+                          type="text"
+                          value={secao3Config.textoEstilos}
+                          onChange={(e) =>
+                            setSecao3Config((prev) => ({
+                              ...prev,
+                              textoEstilos: e.target.value,
+                            }))
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Adicionar Nova Pergunta na Seção 3 */}
                   <div className="pt-2 border-t border-zinc-200 space-y-2">
                     <p className="text-[11px] font-bold uppercase text-zinc-600">
-                      + Adicionar Nova Pergunta à Seção 3
+                      + Adicionar Nova Pergunta na Seção 3
                     </p>
                     <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
                       <input
@@ -1589,189 +1588,121 @@ Direção — Studio de Dança No Compasso`;
                     )}
                   </div>
                 </div>
+              )}
 
-                {/* DIAS ÚTEIS EDITÁVEIS */}
-                <div className="pt-3 border-t border-zinc-200 space-y-2">
+              {/* ABA SEÇÃO 4 */}
+              {abaEditorSecao === 4 && (
+                <div className="space-y-4 pt-2">
                   <p className="text-xs font-bold uppercase text-[#4A041C]">
-                    Opções de Dias Úteis (Seção 3)
+                    Termos de Autorização & Conclusão da Seção 4 ({secao4Termos.length})
                   </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(secoesEdital.secao3.diasUteisOpcoes || []).map(
-                      (dia, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-zinc-100 border border-zinc-300 text-xs font-semibold"
-                        >
-                          {dia}
+
+                  <div className="space-y-2">
+                    {secao4Termos.map((termo, idx) => (
+                      <div
+                        key={termo.id}
+                        className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 flex flex-col sm:flex-row sm:items-center gap-2"
+                      >
+                        <div className="flex-1 space-y-1.5">
+                          <input
+                            type="text"
+                            placeholder="Título em negrito (opcional)"
+                            value={termo.titulo || ''}
+                            onChange={(e) =>
+                              setSecao4Termos((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, titulo: e.target.value } : item
+                                )
+                              )
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1 text-xs font-bold"
+                          />
+                          <textarea
+                            rows="2"
+                            value={termo.texto}
+                            onChange={(e) =>
+                              setSecao4Termos((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx ? { ...item, texto: e.target.value } : item
+                                )
+                              )
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-2 self-end sm:self-center">
                           <button
                             type="button"
-                            onClick={() => excluirDiaUtilOpcao(idx)}
-                            className="text-red-500 hover:text-red-700"
+                            onClick={() =>
+                              setSecao4Termos((prev) =>
+                                prev.map((item, i) =>
+                                  i === idx
+                                    ? { ...item, obrigatoria: item.obrigatoria === false }
+                                    : item
+                                )
+                              )
+                            }
+                            className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
+                              termo.obrigatoria !== false
+                                ? 'bg-pink-100 text-[#4A041C]'
+                                : 'bg-zinc-200 text-zinc-600'
+                            }`}
                           >
-                            ×
+                            {termo.obrigatoria !== false ? 'Obrigatória' : 'Opcional'}
                           </button>
-                        </span>
-                      )
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Ex: Quarta-feira (19h às 21h)..."
-                      value={novoDiaUtilTexto}
-                      onChange={(e) => setNovoDiaUtilTexto(e.target.value)}
-                      className="flex-1 rounded-lg border border-zinc-300 p-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={adicionarDiaUtilOpcao}
-                      className="rounded-lg bg-zinc-800 text-white text-xs font-bold uppercase px-3 py-2"
-                    >
-                      + Dia
-                    </button>
-                  </div>
-                </div>
-
-                {/* ESTILOS DE DANÇA EDITÁVEIS */}
-                <div className="pt-3 border-t border-zinc-200 space-y-2">
-                  <p className="text-xs font-bold uppercase text-[#4A041C]">
-                    Estilos de Dança (Seção 3)
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(secoesEdital.secao3.estilosDanca || []).map((est, idx) => (
-                      <span
-                        key={idx}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-pink-50 border border-pink-300 text-xs font-semibold text-[#4A041C]"
-                      >
-                        {est}
-                        <button
-                          type="button"
-                          onClick={() => excluirEstiloOpcao(idx)}
-                          className="text-red-500 hover:text-red-700"
-                        >
-                          ×
-                        </button>
-                      </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSecao4Termos((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </div>
                     ))}
                   </div>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Ex: Zouk, Kizomba..."
-                      value={novoEstiloTexto}
-                      onChange={(e) => setNovoEstiloTexto(e.target.value)}
-                      className="flex-1 rounded-lg border border-zinc-300 p-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={adicionarEstiloOpcao}
-                      className="rounded-lg bg-zinc-800 text-white text-xs font-bold uppercase px-3 py-2"
-                    >
-                      + Estilo
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
 
-            {/* ABA 4: TERMOS FINAIS & CREDENCIAL */}
-            {abaSecaoEditor === 4 && (
-              <div className="p-4 rounded-2xl bg-white border border-zinc-200 space-y-4">
-                <p className="text-xs font-bold uppercase text-[#4A041C]">
-                  Termos & Confirmações da Seção 4 (
-                  {secoesEdital.secao4.termos.length})
-                </p>
-
-                <div className="space-y-2">
-                  {secoesEdital.secao4.termos.map((termo, idx) => (
-                    <div
-                      key={termo.id}
-                      className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2"
-                    >
-                      <div className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={termo.titulo || ''}
-                          onChange={(e) =>
-                            editarTermoSecao4(idx, { titulo: e.target.value })
-                          }
-                          placeholder="Título do termo"
-                          className="flex-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-bold"
-                        />
-                        <button
-                          type="button"
-                          onClick={() =>
-                            editarTermoSecao4(idx, {
-                              obrigatorio: termo.obrigatorio === false,
-                            })
-                          }
-                          className={`px-2 py-1 rounded text-[10px] font-bold uppercase ${
-                            termo.obrigatorio !== false
-                              ? 'bg-pink-100 text-[#4A041C]'
-                              : 'bg-zinc-200 text-zinc-600'
-                          }`}
-                        >
-                          {termo.obrigatorio !== false
-                            ? 'Obrigatório'
-                            : 'Opcional'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => excluirTermoSecao4(idx)}
-                          className="p-1.5 rounded-lg text-red-500 hover:bg-red-50"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                      <textarea
-                        rows="2"
-                        value={termo.texto}
-                        onChange={(e) =>
-                          editarTermoSecao4(idx, { texto: e.target.value })
-                        }
-                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                  <div className="pt-2 border-t border-zinc-200 space-y-2">
+                    <p className="text-[11px] font-bold uppercase text-zinc-600">
+                      + Adicionar Novo Termo na Seção 4
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                      <input
+                        type="text"
+                        placeholder="Título curto (Ex: Compromisso de Frequência)"
+                        value={novoTermoS4Titulo}
+                        onChange={(e) => setNovoTermoS4Titulo(e.target.value)}
+                        className="sm:col-span-4 rounded-lg border border-zinc-300 p-2 text-xs"
                       />
+                      <input
+                        type="text"
+                        placeholder="Texto completo do termo..."
+                        value={novoTermoS4Texto}
+                        onChange={(e) => setNovoTermoS4Texto(e.target.value)}
+                        className="sm:col-span-6 rounded-lg border border-zinc-300 p-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={adicionarTermoSecao4}
+                        className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase py-2 hover:bg-[#D81B60]"
+                      >
+                        <Plus size={14} /> Incluir
+                      </button>
                     </div>
-                  ))}
-                </div>
-
-                <div className="pt-2 border-t border-zinc-200 space-y-2">
-                  <p className="text-[11px] font-bold uppercase text-zinc-600">
-                    + Adicionar Novo Termo à Seção 4
-                  </p>
-                  <input
-                    type="text"
-                    placeholder="Título do termo (opcional)..."
-                    value={novoTermoTitulo}
-                    onChange={(e) => setNovoTermoTitulo(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 p-2 text-xs"
-                  />
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <input
-                      type="text"
-                      placeholder="Texto do termo de confirmação..."
-                      value={novoTermoTexto}
-                      onChange={(e) => setNovoTermoTexto(e.target.value)}
-                      className="flex-1 rounded-lg border border-zinc-300 p-2 text-xs"
-                    />
-                    <button
-                      type="button"
-                      onClick={adicionarTermoSecao4}
-                      className="inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white text-xs font-bold uppercase px-4 py-2 hover:bg-[#D81B60]"
-                    >
-                      <Plus size={14} /> Add Termo
-                    </button>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
             <button
               type="submit"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-6 py-2.5 text-xs font-bold uppercase text-white"
+              className="inline-flex items-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-6 py-3 text-xs font-bold uppercase text-white shadow-sm"
             >
               <Save size={15} />
-              {editalEditandoId
+              {editalEmEdicaoId
                 ? 'Salvar Alterações do Edital'
                 : 'Publicar Edital & Gerar Link'}
             </button>
@@ -1795,9 +1726,7 @@ Direção — Studio de Dança No Compasso`;
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <strong className="text-xs text-zinc-900 block">
-                          {ed.titulo}
-                        </strong>
+                        <strong className="text-xs text-zinc-900 block">{ed.titulo}</strong>
                         <span className="text-[11px] text-zinc-500">
                           Avaliação: {ed.dataAvaliacao}
                         </span>
@@ -1825,27 +1754,21 @@ Direção — Studio de Dança No Compasso`;
                         onClick={() => copiarLinkPublico(ed.id)}
                         className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] hover:bg-[#D81B60] px-3 py-1.5 text-[11px] font-bold text-white"
                       >
-                        {copiadoId === ed.id ? (
-                          <Check size={13} />
-                        ) : (
-                          <Link2 size={13} />
-                        )}
+                        {copiadoId === ed.id ? <Check size={13} /> : <Link2 size={13} />}
                         {copiadoId === ed.id ? 'Copiado!' : 'Copiar Link'}
                       </button>
                       <button
                         type="button"
                         onClick={() => abrirEdicaoEditalExistente(ed)}
-                        title="Editar perguntas das 4 seções deste edital"
-                        className="p-1.5 rounded-lg border border-zinc-300 bg-white text-[#4A041C] hover:bg-pink-50"
+                        title="Editar texto e perguntas das 4 seções deste edital"
+                        className="p-1.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
                       >
                         <Edit3 size={14} />
                       </button>
                       <button
                         type="button"
                         onClick={() => alternarStatusEdital(ed)}
-                        title={
-                          aberto ? 'Encerrar inscrições' : 'Reabrir inscrições'
-                        }
+                        title={aberto ? 'Encerrar inscrições' : 'Reabrir inscrições'}
                         className="p-1.5 rounded-lg border border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-100"
                       >
                         {aberto ? <Lock size={14} /> : <Unlock size={14} />}
@@ -1973,19 +1896,15 @@ Direção — Studio de Dança No Compasso`;
 
               <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-1">
                 <p className="text-zinc-700">
-                  <strong>Dias Úteis:</strong>{' '}
-                  {(sol.diasUteisDisponiveis || []).join(', ')}
+                  <strong>Dias Úteis:</strong> {(sol.diasUteisDisponiveis || []).join(', ')}
                 </p>
                 <p className="text-zinc-700">
-                  <strong>Estilos:</strong>{' '}
-                  {(sol.estilosInteresse || []).join(', ')}
+                  <strong>Estilos:</strong> {(sol.estilosInteresse || []).join(', ')}
                 </p>
                 {sol.ultimoLembreteEnviadoEm && (
                   <p className="text-[10px] font-bold text-amber-700">
                     🔔 Último lembrete enviado em:{' '}
-                    {new Date(sol.ultimoLembreteEnviadoEm).toLocaleString(
-                      'pt-BR'
-                    )}
+                    {new Date(sol.ultimoLembreteEnviadoEm).toLocaleString('pt-BR')}
                   </p>
                 )}
               </div>
@@ -2105,12 +2024,8 @@ Direção — Studio de Dança No Compasso`;
                   onChange={(e) => setPublicoEmailGeral(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-semibold"
                 >
-                  <option value="todos">
-                    Todos os Inscritos (exceto reprovados)
-                  </option>
-                  <option value="pendente">
-                    Apenas Pendentes / Aguardando Banca
-                  </option>
+                  <option value="todos">Todos os Inscritos (exceto reprovados)</option>
+                  <option value="pendente">Apenas Pendentes / Aguardando Banca</option>
                   <option value="aprovado">Apenas Aprovados</option>
                 </select>
               </div>
@@ -2126,19 +2041,14 @@ Direção — Studio de Dança No Compasso`;
                   onChange={(e) => setTemaEmailGeral(e.target.value)}
                   className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-bold text-zinc-900"
                 >
-                  <option value="salao">
-                    Dança de Salão (Vinho, Marsala e Prata)
-                  </option>
-                  <option value="ballet">
-                    Ballet (Marsala, Rosa e Clarinho)
-                  </option>
+                  <option value="salao">Dança de Salão (Vinho, Marsala e Prata)</option>
+                  <option value="ballet">Ballet (Marsala, Rosa e Clarinho)</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1 flex items-center gap-1">
-                  <ImageIcon size={13} className="text-[#D81B60]" /> Foto / Banner
-                  no Corpo
+                  <ImageIcon size={13} className="text-[#D81B60]" /> Foto / Banner no Corpo
                 </label>
                 <input
                   type="file"
@@ -2182,8 +2092,7 @@ Direção — Studio de Dança No Compasso`;
             )}
 
             <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-semibold">
-              Destinatários selecionados:{' '}
-              <strong>{destinatariosComunicadoGeral.length}</strong>{' '}
+              Destinatários selecionados: <strong>{destinatariosComunicadoGeral.length}</strong>{' '}
               candidato(s)
             </div>
 
@@ -2225,10 +2134,7 @@ Direção — Studio de Dança No Compasso`;
               </button>
               <button
                 type="submit"
-                disabled={
-                  enviandoComunicadoGeral ||
-                  destinatariosComunicadoGeral.length === 0
-                }
+                disabled={enviandoComunicadoGeral || destinatariosComunicadoGeral.length === 0}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-5 py-2.5 text-xs font-bold uppercase text-white disabled:opacity-50"
               >
                 <Send size={14} />
@@ -2258,12 +2164,9 @@ Direção — Studio de Dança No Compasso`;
                   <span className="text-[11px] font-mono font-bold text-[#D81B60]">
                     {candidatoAberto.protocolo}
                   </span>
-                  <h3 className="text-xl font-bold text-zinc-900">
-                    {candidatoAberto.nome}
-                  </h3>
+                  <h3 className="text-xl font-bold text-zinc-900">{candidatoAberto.nome}</h3>
                   <p className="text-xs text-zinc-500">
-                    CPF: {candidatoAberto.cpf} • Nasc:{' '}
-                    {candidatoAberto.dataNascimento} (
+                    CPF: {candidatoAberto.cpf} • Nasc: {candidatoAberto.dataNascimento} (
                     {candidatoAberto.idadeInscricao} anos)
                   </p>
                 </div>
@@ -2294,11 +2197,16 @@ Direção — Studio de Dança No Compasso`;
               </p>
               {candidatoAberto.isMenorDe18 && (
                 <p className="sm:col-span-2 text-amber-900 bg-amber-100 p-2 rounded-lg">
-                  <strong>Responsável Legal:</strong>{' '}
-                  {candidatoAberto.nomeResponsavelLegal} (
+                  <strong>Responsável Legal:</strong> {candidatoAberto.nomeResponsavelLegal} (
                   {candidatoAberto.telefoneResponsavelLegal})
                 </p>
               )}
+              {Array.isArray(candidatoAberto.secao2RespostasDetalhadas) &&
+                candidatoAberto.secao2RespostasDetalhadas.map((item, idx) => (
+                  <p key={idx} className="sm:col-span-2">
+                    <strong>{item.enunciado}:</strong> {item.resposta}
+                  </p>
+                ))}
             </div>
 
             <div className="space-y-3 text-xs">
@@ -2315,24 +2223,18 @@ Direção — Studio de Dança No Compasso`;
                   {(candidatoAberto.diasUteisDisponiveis || []).join(', ')}
                 </p>
                 <p>
-                  <strong>Estilos:</strong>{' '}
-                  {(candidatoAberto.estilosInteresse || []).join(', ')}
+                  <strong>Estilos:</strong> {(candidatoAberto.estilosInteresse || []).join(', ')}
                 </p>
               </div>
 
               {Array.isArray(candidatoAberto.perguntasDetalhadas) &&
               candidatoAberto.perguntasDetalhadas.length > 0 ? (
                 candidatoAberto.perguntasDetalhadas.map((item, i) => (
-                  <div
-                    key={i}
-                    className="p-3.5 rounded-xl border border-zinc-200 space-y-1"
-                  >
+                  <div key={i} className="p-3.5 rounded-xl border border-zinc-200 space-y-1">
                     <strong className="text-[#4A041C] uppercase block">
                       {item.enunciado}
                     </strong>
-                    <p className="text-zinc-700 leading-relaxed">
-                      {item.resposta}
-                    </p>
+                    <p className="text-zinc-700 leading-relaxed">{item.resposta}</p>
                   </div>
                 ))
               ) : (
@@ -2344,15 +2246,13 @@ Direção — Studio de Dança No Compasso`;
                     <strong>Nível:</strong> {candidatoAberto.conhecimentoPrevio}
                   </p>
                   <p>
-                    <strong>Experiência:</strong>{' '}
-                    {candidatoAberto.experienciaSalao}
+                    <strong>Experiência:</strong> {candidatoAberto.experienciaSalao}
                   </p>
                   <p>
                     <strong>Como soube:</strong> {candidatoAberto.comoSoube}
                   </p>
                   <p>
-                    <strong>Motivação:</strong>{' '}
-                    {candidatoAberto.motivacaoStudio}
+                    <strong>Motivação:</strong> {candidatoAberto.motivacaoStudio}
                   </p>
                 </div>
               )}
