@@ -12,8 +12,8 @@ export default async function handler(req, res) {
     badge,
     tituloDestaque,
     protocolo,
-    imagemUrl, // URL pública opcional
-    imagemBase64, // DataURL (data:image/jpeg;base64,...) opcional do upload local
+    imagemUrl,
+    imagemBase64,
     imagemLegenda,
     ctaTexto,
     ctaUrl,
@@ -37,68 +37,67 @@ export default async function handler(req, res) {
   const siteUrl = host ? `${proto}://${host}` : 'https://studio-danca-app.vercel.app';
   const logoUrl = `${siteUrl}/logo-studio.png`;
 
-  // Detecta automaticamente se é Ballet ou Dança de Salão caso 'tema' não seja enviado explicitamente
   const textoBusca = `${tema || ''} ${subject || ''} ${tituloDestaque || ''} ${badge || ''}`.toLowerCase();
   const isBallet =
     tema === 'ballet' ||
     (tema !== 'salao' &&
       (textoBusca.includes('ballet') || textoBusca.includes('balé') || textoBusca.includes('clássico')));
 
-  // Paletas oficiais:
-  // Dança de Salão: Vinho (#3B0215), Marsala (#7A1C38) e Prata (#CBD5E1 / #E2E8F0)
-  // Ballet: Marsala (#882D4C), Rosa (#E17A9D) e Rosa Clarinho (#FFF5F8 / #FCE7F3)
+  // Paletas claras, luminosas e convidativas:
+  // Dança de Salão: Fundo claro acetinado, Prata luminoso, Marsala e Vinho elegante
+  // Ballet: Fundo Rosa bem clarinho, Rosa pastel e Marsala suave
   const paleta = isBallet
     ? {
         nomeTema: 'Ballet Clássico',
-        bgExterno: '#FDF2F6',
+        bgExterno: '#FFF5F8', // Rosa muito clarinho
         cardBg: '#FFFFFF',
-        cardBorder: '#F9A8D4',
-        topBar: 'linear-gradient(90deg, #882D4C 0%, #F472B6 50%, #FBCFE8 100%)',
-        topBarFallback: '#E17A9D',
-        headerBg: 'linear-gradient(135deg, #882D4C 0%, #C0567B 55%, #E895B2 100%)',
-        headerFallback: '#9D3B5C',
-        headerBadgeColor: '#FFE4E6',
+        cardBorder: '#FBCFE8',
+        topBar: 'linear-gradient(90deg, #9D3B5C 0%, #F472B6 50%, #FBCFE8 100%)',
+        topBarFallback: '#EC4899',
+        headerBg: 'linear-gradient(135deg, #9D3B5C 0%, #D96B93 55%, #F4A5C1 100%)',
+        headerFallback: '#B84A70',
+        headerBadgeColor: '#FFF1F5',
         headerTitleColor: '#FFFFFF',
-        protocoloBg: '#FFF1F5',
-        protocoloColor: '#882D4C',
+        protocoloBg: '#FFFFFF',
+        protocoloColor: '#9D3B5C',
         accentBoxBg: '#FFF5F8',
         accentBoxBorder: '#F9A8D4',
-        accentLabelColor: '#882D4C',
-        ctaBg: 'linear-gradient(90deg, #882D4C 0%, #D95B87 100%)',
-        ctaFallback: '#B8446C',
+        accentLabelColor: '#9D3B5C',
+        ctaBg: 'linear-gradient(90deg, #9D3B5C 0%, #EC4899 100%)',
+        ctaFallback: '#C04872',
         ctaColor: '#FFFFFF',
         contactBg: '#FFF1F5',
         contactBorder: '#FBCFE8',
-        contactTitleColor: '#882D4C',
-        footerBg: '#6E213C',
+        contactTitleColor: '#9D3B5C',
+        footerBg: '#882D4C',
         footerText: '#FCE7F3',
-        footerLink: '#F9A8D4',
+        footerLink: '#FFFFFF',
       }
     : {
         nomeTema: 'Dança de Salão',
-        bgExterno: '#1E1B1E',
+        bgExterno: '#F3F4F6', // Prata clarinho luminoso
         cardBg: '#FFFFFF',
-        cardBorder: '#CBD5E1',
-        topBar: 'linear-gradient(90deg, #3B0215 0%, #94A3B8 50%, #7A1C38 100%)',
-        topBarFallback: '#94A3B8',
-        headerBg: 'linear-gradient(135deg, #2D0210 0%, #580822 50%, #7A1C38 100%)',
-        headerFallback: '#4A041C',
-        headerBadgeColor: '#E2E8F0', // Prata claro
+        cardBorder: '#CBD5E1', // Prata
+        topBar: 'linear-gradient(90deg, #6B142E 0%, #CBD5E1 50%, #8E2443 100%)',
+        topBarFallback: '#8E2443',
+        headerBg: 'linear-gradient(135deg, #5C0E26 0%, #8E2443 60%, #A83858 100%)', // Vinho e Marsala iluminados
+        headerFallback: '#7A1C38',
+        headerBadgeColor: '#F1F5F9', // Prata claro
         headerTitleColor: '#FFFFFF',
-        protocoloBg: '#E2E8F0', // Prata
-        protocoloColor: '#2D0210',
-        accentBoxBg: '#F8FAFC', // Prata suave
-        accentBoxBorder: '#CBD5E1', // Borda prata
-        accentLabelColor: '#580822', // Marsala
-        ctaBg: 'linear-gradient(90deg, #3B0215 0%, #7A1C38 100%)',
-        ctaFallback: '#580822',
-        ctaColor: '#F8FAFC',
+        protocoloBg: '#F1F5F9', // Prata luminoso
+        protocoloColor: '#5C0E26',
+        accentBoxBg: '#F8FAFC', // Prata acetinado
+        accentBoxBorder: '#CBD5E1', // Prata
+        accentLabelColor: '#7A1C38', // Marsala
+        ctaBg: 'linear-gradient(90deg, #6B142E 0%, #9E2A4B 100%)',
+        ctaFallback: '#7A1C38',
+        ctaColor: '#FFFFFF',
         contactBg: '#F1F5F9', // Prata claro
         contactBorder: '#CBD5E1',
-        contactTitleColor: '#3B0215',
-        footerBg: '#23020D',
-        footerText: '#CBD5E1', // Prata
-        footerLink: '#F8FAFC',
+        contactTitleColor: '#5C0E26',
+        footerBg: '#5C0E26', // Vinho marsala suave (sem preto)
+        footerText: '#E2E8F0', // Prata
+        footerLink: '#FFFFFF',
       };
 
   const escaparHtml = (str) =>
@@ -107,7 +106,6 @@ export default async function handler(req, res) {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;');
 
-  // Trata imagem enviada via upload (Base64) como anexo inline CID ou URL externa
   const attachments = [];
   let srcImagemFinal = '';
 
@@ -130,7 +128,7 @@ export default async function handler(req, res) {
 
   const blocoImagemCorpo = srcImagemFinal
     ? `<div style="margin:0 0 22px 0;text-align:center;">
-        <div style="border-radius:16px;overflow:hidden;border:2px solid ${paleta.cardBorder};background-color:${paleta.accentBoxBg};">
+        <div style="border-radius:16px;overflow:hidden;border:1px solid ${paleta.cardBorder};background-color:${paleta.accentBoxBg};">
           <img src="${srcImagemFinal}" alt="Destaque Studio de Dança No Compasso" style="display:block;width:100%;max-height:360px;object-fit:cover;margin:0 auto;" />
           ${
             imagemLegenda
@@ -177,7 +175,7 @@ export default async function handler(req, res) {
           return `<div style="margin:16px 0;text-align:center;"><a href="${limpa}" target="_blank" style="display:inline-block;background:${paleta.ctaBg};background-color:${paleta.ctaFallback};color:${paleta.ctaColor};text-decoration:none;font-weight:700;font-size:13px;padding:13px 26px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;">Acessar Link Exclusivo</a></div>`;
         }
 
-        return `<p style="margin:0 0 9px 0;font-size:14.5px;line-height:1.68;color:#27272A;">${segura}</p>`;
+        return `<p style="margin:0 0 9px 0;font-size:14.5px;line-height:1.68;color:#334155;">${segura}</p>`;
       })
       .join('');
   };
@@ -210,30 +208,27 @@ export default async function handler(req, res) {
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.bgExterno};padding:28px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:${paleta.cardBg};border-radius:22px;overflow:hidden;box-shadow:0 12px 32px rgba(0,0,0,0.18);border:1px solid ${paleta.cardBorder};">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:${paleta.cardBg};border-radius:22px;overflow:hidden;box-shadow:0 8px 24px rgba(107,20,46,0.08);border:1px solid ${paleta.cardBorder};">
           
-          <!-- FAIXA METÁLICA / ROSA SUPERIOR -->
           <tr>
-            <td style="height:7px;background:${paleta.topBar};background-color:${paleta.topBarFallback};"></td>
+            <td style="height:6px;background:${paleta.topBar};background-color:${paleta.topBarFallback};"></td>
           </tr>
 
-          <!-- CABEÇALHO IMERSIVO -->
           <tr>
-            <td align="center" style="background:${paleta.headerBg};background-color:${paleta.headerFallback};padding:32px 26px 30px 26px;">
-              <div style="display:inline-block;padding:6px;border-radius:18px;background-color:#FFFFFF;box-shadow:0 6px 18px rgba(0,0,0,0.22);margin-bottom:14px;border:2px solid ${paleta.cardBorder};">
-                <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="90" style="display:block;max-width:90px;height:auto;border-radius:12px;" />
+            <td align="center" style="background:${paleta.headerBg};background-color:${paleta.headerFallback};padding:30px 26px 28px 26px;">
+              <div style="display:inline-block;padding:6px;border-radius:18px;background-color:#FFFFFF;box-shadow:0 4px 12px rgba(0,0,0,0.12);margin-bottom:14px;">
+                <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="88" style="display:block;max-width:88px;height:auto;border-radius:12px;" />
               </div>
-              <div style="font-size:11px;font-weight:800;letter-spacing:2.2px;text-transform:uppercase;color:${paleta.headerBadgeColor};margin-bottom:8px;">
+              <div style="font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:${paleta.headerBadgeColor};margin-bottom:8px;">
                 ${badgeTexto}
               </div>
-              <h1 style="margin:0;font-size:22px;line-height:1.3;font-weight:800;color:${paleta.headerTitleColor};">
+              <h1 style="margin:0;font-size:21px;line-height:1.32;font-weight:800;color:${paleta.headerTitleColor};">
                 ${tituloHeader}
               </h1>
               ${blocoProtocolo}
             </td>
           </tr>
 
-          <!-- CORPO DO E-MAIL + FOTO OPCIONAL -->
           <tr>
             <td style="padding:28px 28px 22px 28px;background-color:${paleta.cardBg};">
               ${blocoImagemCorpo}
@@ -242,7 +237,6 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- BLOCO DE CONTATO RÁPIDO -->
           <tr>
             <td style="padding:0 28px 26px 28px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.contactBg};border:1px solid ${paleta.contactBorder};border-radius:16px;">
@@ -263,10 +257,9 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- RODAPÉ INSTITUCIONAL -->
           <tr>
-            <td align="center" style="background-color:${paleta.footerBg};padding:22px 20px;color:${paleta.footerText};font-size:11.5px;line-height:1.6;">
-              <strong style="color:#FFFFFF;font-size:13.5px;display:block;margin-bottom:3px;letter-spacing:0.3px;">
+            <td align="center" style="background-color:${paleta.footerBg};padding:20px;color:${paleta.footerText};font-size:11.5px;line-height:1.6;">
+              <strong style="color:#FFFFFF;font-size:13.5px;display:block;margin-bottom:3px;">
                 No Compasso Studio de Dança
               </strong>
               Estrada das Placas, 1909 — Rio Branco, Acre<br/>
