@@ -188,7 +188,7 @@ function processarImagemCard(file, callback) {
 export default function AdminGestao({
   aba,
   usuarios,
-  cursos,
+  ,
   eventos,
   financeiro = [],
   avaliacoesBolsistas = [],
@@ -262,7 +262,7 @@ export default function AdminGestao({
 
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Estados para Cadastro de Cursos
+  // Estados para Cadastro de 
   const [frente, setFrente] = useState('Dança de Salão');
   const [tituloCurso, setTituloCurso] = useState('');
   const [tipoCurso, setTipoCurso] = useState('fixo');
@@ -744,7 +744,7 @@ export default function AdminGestao({
     const datasOrdenadas = [...datasAulas].sort();
 
     try {
-      await addDoc(collection(db, 'cursos'), {
+      await addDoc(collection(db, ''), {
         frente,
         titulo: tituloCurso,
         tipo: tipoCurso,
@@ -784,7 +784,7 @@ export default function AdminGestao({
   };
 
   const handleAlternarStatusCurso = async (curso) => {
-    await updateDoc(doc(db, 'cursos', curso.id), { ativo: !curso.ativo });
+    await updateDoc(doc(db, '', curso.id), { ativo: !curso.ativo });
     recarregar();
   };
 
@@ -2228,6 +2228,9 @@ export default function AdminGestao({
       filtroFrente === 'todas' ? true : (c.frente || 'Dança de Salão') === filtroFrente
     );
 
+    const cursosAtivos = cursosFiltrados.filter((c) => c.ativo !== false);
+    const cursosEncerrados = cursosFiltrados.filter((c) => c.ativo === false);
+
     const estiloPreviewCard =
       cardPosicao === 'contain'
         ? 'w-full h-auto max-h-60 object-contain bg-zinc-950'
@@ -2238,6 +2241,84 @@ export default function AdminGestao({
               ? 'object-bottom'
               : 'object-center'
           }`;
+
+    const renderCardCurso = (c, encerrado = false) => (
+      <div
+        key={c.id}
+        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border transition ${
+          encerrado
+            ? 'border-zinc-200 bg-zinc-100/80 opacity-75 hover:opacity-100'
+            : 'border-zinc-200 bg-zinc-50 hover:border-[#4A041C]/40'
+        }`}
+      >
+        <div className="flex items-center gap-3.5">
+          {c.cardUrl && (
+            <img
+              src={c.cardUrl}
+              alt={c.titulo}
+              className={`w-16 h-16 rounded-xl object-cover border border-zinc-300 shrink-0 ${
+                encerrado ? 'grayscale' : ''
+              }`}
+            />
+          )}
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
+                {c.frente || 'Dança de Salão'}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                  c.tipo === 'fixo' ? 'bg-zinc-800 text-white' : 'bg-[#D81B60] text-white'
+                }`}
+              >
+                {c.tipoLabel || c.tipo}
+              </span>
+              <h4 className="font-bold text-zinc-900">{c.titulo}</h4>
+            </div>
+            <p className="text-xs text-zinc-600 mt-1">
+              {c.estilo} • Prof: <strong>{c.professoresNomes}</strong> • {c.dataInfo} (
+              {c.horaInicio || '19:00'} às {c.horarioFim || '21:00'}) •{' '}
+              <strong>R$ {c.valor}</strong>
+            </p>
+            {Array.isArray(c.datasAulas) && c.datasAulas.length > 0 && (
+              <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
+                📅 Encontros:{' '}
+                {c.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')}
+              </p>
+            )}
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => setCursoAbertoId(c.id)}
+            className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2D0210] transition shadow-sm"
+          >
+            <FolderOpen size={14} />
+            Abrir Curso
+          </button>
+
+          <button
+            onClick={() => copiarLinkInscricao('curso', c.id)}
+            className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-2 text-xs font-bold text-[#D81B60] hover:bg-pink-100 transition"
+          >
+            {copiadoId === c.id ? <Check size={14} /> : <Link2 size={14} />}
+            {copiadoId === c.id ? 'Copiado!' : 'Link Form'}
+          </button>
+
+          <button
+            onClick={() => handleAlternarStatusCurso(c)}
+            className={`px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase ${
+              c.ativo
+                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                : 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
+            }`}
+          >
+            {c.ativo ? 'Ativo' : 'Encerrado'}
+          </button>
+        </div>
+      </div>
+    );
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -2543,10 +2624,10 @@ export default function AdminGestao({
           </form>
         </div>
 
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-              Cursos & Turmas ({cursosFiltrados.length})
+              Turmas Ativas ({cursosAtivos.length})
             </h3>
 
             <div className="flex gap-1.5">
@@ -2564,71 +2645,28 @@ export default function AdminGestao({
             </div>
           </div>
 
-          <div className="space-y-3">
-            {cursosFiltrados.map((c) => (
-              <div key={c.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border border-zinc-200 bg-zinc-50 hover:border-[#4A041C]/40 transition">
-                <div className="flex items-center gap-3.5">
-                  {c.cardUrl && (
-                    <img
-                      src={c.cardUrl}
-                      alt={c.titulo}
-                      className="w-16 h-16 rounded-xl object-cover border border-zinc-300 shrink-0"
-                    />
-                  )}
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
-                        {c.frente || 'Dança de Salão'}
-                      </span>
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                        c.tipo === 'fixo' ? 'bg-zinc-800 text-white' : 'bg-[#D81B60] text-white'
-                      }`}>
-                        {c.tipoLabel || c.tipo}
-                      </span>
-                      <h4 className="font-bold text-zinc-900">{c.titulo}</h4>
-                    </div>
-                    <p className="text-xs text-zinc-600 mt-1">
-                      {c.estilo} • Prof: <strong>{c.professoresNomes}</strong> • {c.dataInfo} ({c.horaInicio || '19:00'} às {c.horarioFim || '21:00'}) • <strong>R$ {c.valor}</strong>
-                    </p>
-                    {Array.isArray(c.datasAulas) && c.datasAulas.length > 0 && (
-                      <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
-                        📅 Encontros: {c.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')}
-                      </p>
-                    )}
-                  </div>
-                </div>
+          {cursosAtivos.length === 0 ? (
+            <p className="text-sm text-zinc-400 py-6 text-center">
+              Nenhuma turma ativa nesta frente.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {cursosAtivos.map((c) => renderCardCurso(c, false))}
+            </div>
+          )}
 
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    onClick={() => setCursoAbertoId(c.id)}
-                    className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2D0210] transition shadow-sm"
-                  >
-                    <FolderOpen size={14} />
-                    Abrir Curso
-                  </button>
-
-                  <button
-                    onClick={() => copiarLinkInscricao('curso', c.id)}
-                    className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-2 text-xs font-bold text-[#D81B60] hover:bg-pink-100 transition"
-                  >
-                    {copiadoId === c.id ? <Check size={14} /> : <Link2 size={14} />}
-                    {copiadoId === c.id ? 'Copiado!' : 'Link Form'}
-                  </button>
-
-                  <button
-                    onClick={() => handleAlternarStatusCurso(c)}
-                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase ${
-                      c.ativo
-                        ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                        : 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
-                    }`}
-                  >
-                    {c.ativo ? 'Ativo' : 'Encerrado'}
-                  </button>
-                </div>
+          {cursosEncerrados.length > 0 && (
+            <div className="pt-5 border-t border-zinc-200 space-y-3">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-bold uppercase font-condensed text-zinc-500 tracking-wider">
+                  Finalizados / Encerrados ({cursosEncerrados.length})
+                </h4>
               </div>
-            ))}
-          </div>
+              <div className="space-y-3">
+                {cursosEncerrados.map((c) => renderCardCurso(c, true))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     );
