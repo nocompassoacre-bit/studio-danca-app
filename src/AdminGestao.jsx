@@ -188,7 +188,7 @@ function processarImagemCard(file, callback) {
 export default function AdminGestao({
   aba,
   usuarios,
-  ,
+  cursos,
   eventos,
   financeiro = [],
   avaliacoesBolsistas = [],
@@ -262,7 +262,7 @@ export default function AdminGestao({
 
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Estados para Cadastro de 
+  // Estados para Cadastro de Cursos
   const [frente, setFrente] = useState('Dança de Salão');
   const [tituloCurso, setTituloCurso] = useState('');
   const [tipoCurso, setTipoCurso] = useState('fixo');
@@ -744,7 +744,7 @@ export default function AdminGestao({
     const datasOrdenadas = [...datasAulas].sort();
 
     try {
-      await addDoc(collection(db, ''), {
+      await addDoc(collection(db, 'cursos'), {
         frente,
         titulo: tituloCurso,
         tipo: tipoCurso,
@@ -784,7 +784,7 @@ export default function AdminGestao({
   };
 
   const handleAlternarStatusCurso = async (curso) => {
-    await updateDoc(doc(db, '', curso.id), { ativo: !curso.ativo });
+    await updateDoc(doc(db, 'cursos', curso.id), { ativo: !curso.ativo });
     recarregar();
   };
 
@@ -2208,7 +2208,7 @@ export default function AdminGestao({
   }
 
   // =========================================================================
-  // ABA 2: CURSOS & TURMAS
+  // ABA 2: CURSOS & TURMAS (ATIVOS NO TOPO E FINALIZADOS EMBAIXO)
   // =========================================================================
   if (aba === 'cursos') {
     const cursoDetalhe = cursos.find((c) => c.id === cursoAbertoId);
