@@ -1,4 +1,166 @@
 // api/enviar-email.js
+import zlib from 'zlib';
+
+// Gerador nativo de PNG em memória (100% compatível com Gmail via cid: sem dependências externas)
+function criarPngOndas({ width, height, tipo, cores }) {
+  const hexToRgb = (hex) => {
+    const clean = hex.replace('#', '');
+    return [
+      parseInt(clean.substring(0, 2), 16),
+      parseInt(clean.substring(2, 4), 16),
+      parseInt(clean.substring(4, 6), 16),
+    ];
+  };
+
+  const mix = (c1, c2, t) => [
+    Math.round(c1[0] + (c2[0] - c1[0]) * t),
+    Math.round(c1[1] + (c2[1] - c1[1]) * t),
+    Math.round(c1[2] + (c2[2] - c1[2]) * t),
+  ];
+
+  const cFundo = hexToRgb(cores.fundoCard);
+  const cVinho = hexToRgb(cores.primaria);
+  const cVinhoEscuro = hexToRgb(cores.primariaEscura);
+  const cOuro = hexToRgb(cores.ouro);
+  const cTeal = hexToRgb(cores.teal);
+  const cPrata = hexToRgb(cores.prata);
+  const cCoral = hexToRgb(cores.coral);
+
+  // Cada linha tem 1 byte de filtro (0) + width * 3 bytes (RGB)
+  const stride = 1 + width * 3;
+  const raw = Buffer.alloc(height * stride);
+
+  for (let y = 0; y < height; y++) {
+    const rowOffset = y * stride;
+    raw[rowOffset] = 0; // Filtro None
+
+    for (let x = 0; x < width; x++) {
+      const nx = x / width; // 0.0 -> 1.0
+      let rgb = cFundo;
+
+      if (tipo === 'topo') {
+        // Curvas orgânicas sobrepostas (Vinho, Ouro, Teal, Coral e Prata)
+        const yVinho =
+          height * 0.66 +
+          Math.sin(nx * Math.PI * 1.65 + 0.4) * (height * 0.14) -
+          nx * (height * 0.06);
+        const yOuro =
+          yVinho + 11 + Math.sin(nx * Math.PI * 2.1 - 0.3) * 4;
+        const yTeal =
+          yVinho + 18 + Math.cos(nx * Math.PI * 1.8 + 0.8) * 6;
+        const yCoral =
+          yVinho + 23 + Math.sin(nx * Math.PI * 2.4 + 1.2) * 5;
+        const yPrata =
+          yVinho + 28 + Math.cos(nx * Math.PI * 1.5) * 4;
+
+        // Antialiasing suave de 1.5px nas bordas
+        if (y < yPrata) {
+          rgb = mix(cPrata, cFundo, Math.max(0, Math.min(1, (y - (yPrata - 1.5)) / 1.5)));
+        }
+        if (y < yCoral && nx > 0.42) {
+          const t = Math.max(0, Math.min(1, (y - (yCoral - 1.5)) / 1.5));
+          rgb = mix(cCoral, rgb, t);
+        }
+        if (y < yTeal && nx > 0.25) {
+          const t = Math.max(0, Math.min(1, (y - (yTeal - 1.5)) / 1.5));
+          rgb = mix(cTeal, rgb, t);
+        }
+        if (y < yOuro) {
+          const t = Math.max(0, Math.min(1, (y - (yOuro - 1.5)) / 1.5));
+          rgb = mix(cOuro, rgb, t);
+        }
+        if (y < yVinho) {
+          const gradVinho = mix(cVinhoEscuro, cVinho, Math.min(1, nx * 0.8 + (y / height) * 0.4));
+          const t = Math.max(0, Math.min(1, (y - (yVinho - 1.5)) / 1.5));
+          rgb = mix(gradVinho, rgb, t);
+        }
+      } else {
+        // Ondas do rodapé (de baixo para cima)
+        const yVinho =
+          height * 0.56 + Math.sin(nx * Math.PI * 1.75 + 2.3) * (height * 0.18);
+        const yOuro =
+          yVinho - 9 + Math.cos(nx * Math.PI * 2.0) * 3.5;
+        const yTeal =
+          yVinho - 15 + Math.sin(nx * Math.PI * 1.9 + 0.5) * 4.5;
+        const yCoral =
+          yVinho - 19 + Math.cos(nx * Math.PI * 2.3 + 1.1) * 3.5;
+        const yPrata =
+          yVinho - 23 + Math.sin(nx * Math.PI * 1.5) * 3;
+
+        if (y > yPrata) {
+          const t = Math.max(0, Math.min(1, (yPrata + 1.5 - y) / 1.5));
+          rgb = mix(cPrata, cFundo, t);
+        }
+        if (y > yCoral && nx > 0.45) {
+          const t = Math.max(0, Math.min(1, (yCoral + 1.5 - y) / 1.5));
+          rgb = mix(cCoral, rgb, t);
+        }
+        if (y > yTeal && nx > 0.3) {
+          const t = Math.max(0, Math.min(1, (yTeal + 1.5 - y) / 1.5));
+          rgb = mix(cTeal, rgb, t);
+        }
+        if (y > yOuro) {
+          const t = Math.max(0, Math.min(1, (yOuro + 1.5 - y) / 1.5));
+          rgb = mix(cOuro, rgb, t);
+        }
+        if (y > yVinho) {
+          const t = Math.max(0, Math.min(1, (yVinho + 1.5 - y) / 1.5));
+          rgb = mix(cVinho, rgb, t);
+        }
+      }
+
+      const px = rowOffset + 1 + x * 3;
+      raw[px] = rgb[0];
+      raw[px + 1] = rgb[1];
+      raw[px + 2] = rgb[2];
+    }
+  }
+
+  // Monta chunks PNG válidos (IHDR, IDAT, IEND)
+  const crcTable = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    crcTable[n] = c;
+  }
+  const crc32 = (buf) => {
+    let c = 0xffffffff;
+    for (let i = 0; i < buf.length; i++) {
+      c = crcTable[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const makeChunk = (type, data) => {
+    const typeBuf = Buffer.from(type, 'ascii');
+    const lenBuf = Buffer.alloc(4);
+    lenBuf.writeUInt32BE(data.length, 0);
+    const crcBuf = Buffer.alloc(4);
+    crcBuf.writeUInt32BE(crc32(Buffer.concat([typeBuf, data])), 0);
+    return Buffer.concat([lenBuf, typeBuf, data, crcBuf]);
+  };
+
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; // bit depth
+  ihdr[9] = 2; // color type RGB
+  ihdr[10] = 0;
+  ihdr[11] = 0;
+  ihdr[12] = 0;
+
+  const compressed = zlib.deflateSync(raw, { level: 6 });
+  const pngBuffer = Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    makeChunk('IHDR', ihdr),
+    makeChunk('IDAT', compressed),
+    makeChunk('IEND', Buffer.alloc(0)),
+  ]);
+
+  return pngBuffer.toString('base64');
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Método não permitido' });
@@ -59,38 +221,38 @@ export default async function handler(req, res) {
         textoBusca.includes('clássico') ||
         textoBusca.includes('sapatilha')));
 
-  // Paleta fiel à arte de referência (Bordô Imperial, Dourado Metálico, Detalhe Esmeralda e Creme Quente)
+  // Paleta solicitada: Vinho, Teal, Prata, Coral e Ouro sobre Creme Quente
   const paleta = isBallet
     ? {
         primaria: '#6E1432',
         primariaEscura: '#47091D',
-        primariaMedia: '#8B1E41',
-        dourado: '#D49A9A',
-        douradoClaro: '#F0CACA',
-        detalheOnda: '#8B3A56',
-        fundoExterno: '#F3EAE8',
+        ouro: '#D4A24C',
+        douradoClaro: '#F0D399',
+        teal: '#1B6B73',
+        prata: '#CBD4DA',
+        coral: '#E57A73',
+        fundoExterno: '#EFE7E4',
         fundoCard: '#F8F1EE',
         fundoBox: '#F5E4E8',
         bordaBox: '#DFB6C4',
         textoEscuro: '#3B0816',
         textoCorpo: '#3D1D24',
-        textoSuave: '#7A5462',
         subtituloHeader: 'Comunicado Importante',
       }
     : {
         primaria: '#660D24',
         primariaEscura: '#420615',
-        primariaMedia: '#871633',
-        dourado: '#C99A4E',
+        ouro: '#C99A4E',
         douradoClaro: '#E5C384',
-        detalheOnda: '#17545B', // Detalhe esmeralda/petróleo sutil presente nas curvas da arte
+        teal: '#175E66',
+        prata: '#C8D0D6',
+        coral: '#DF6E63',
         fundoExterno: '#ECE4DC',
         fundoCard: '#F7EFE8',
         fundoBox: '#F4E3CE',
         bordaBox: '#D4B082',
         textoEscuro: '#3D0714',
         textoCorpo: '#3A1920',
-        textoSuave: '#73575C',
         subtituloHeader: 'Comunicado Importante',
       };
 
@@ -101,12 +263,11 @@ export default async function handler(req, res) {
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
 
-  // Converte **texto** em negrito bordô escuro e destaca palavras-chave importantes
   const formatarNegritosInline = (textoEscapado) => {
     return textoEscapado
       .replace(/\*\*(.+?)\*\*/g, `<strong style="color:${paleta.textoEscuro};font-weight:800;">$1</strong>`)
       .replace(
-        /\b(suspensas|suspenso|canceladas|confirmada|aprovada|aprovado|obrigatório|importante|atenção)\b/gi,
+        /\b(suspensas|suspenso|canceladas|confirmada|aprovada|aprovado|obrigatório|importante|atenção|avaliação|seleção)\b/gi,
         `<strong style="color:${paleta.textoEscuro};font-weight:800;">$1</strong>`
       );
   };
@@ -118,171 +279,58 @@ export default async function handler(req, res) {
       .replace(/\s+/g, ' ')
       .trim();
 
-  // SVG Inline para o Banner Superior (funciona diretamente no HTML sem ser bloqueado como data-uri)
-  const svgOndaTopo = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 150" width="100%" height="150" preserveAspectRatio="none" style="display:block;width:100%;height:150px;">
-      <defs>
-        <linearGradient id="gradBordoTopo" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="${paleta.primariaEscura}"/>
-          <stop offset="55%" stop-color="${paleta.primaria}"/>
-          <stop offset="100%" stop-color="${paleta.primariaMedia}"/>
-        </linearGradient>
-        <linearGradient id="gradDourado" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="${paleta.dourado}"/>
-          <stop offset="50%" stop-color="${paleta.douradoClaro}"/>
-          <stop offset="100%" stop-color="${paleta.dourado}"/>
-        </linearGradient>
-      </defs>
-      <rect width="600" height="150" fill="${paleta.fundoCard}"/>
-      <!-- Faixa dourada inferior da onda -->
-      <path d="M0,0 L600,0 L600,122 C495,152 385,78 245,112 C135,138 55,132 0,115 Z" fill="url(#gradDourado)"/>
-      <!-- Detalhe esmeralda/petróleo sutil no canto direito igual à arte -->
-      <path d="M445,82 C505,72 555,86 600,104 L600,116 C550,102 495,88 445,82 Z" fill="${paleta.detalheOnda}" opacity="0.88"/>
-      <!-- Onda principal bordô -->
-      <path d="M0,0 L600,0 L600,102 C495,138 385,64 245,98 C135,124 55,118 0,102 Z" fill="url(#gradBordoTopo)"/>
-      <!-- Brilho diagonal suave no topo -->
-      <path d="M0,0 L390,0 C295,48 165,86 0,98 Z" fill="#FFFFFF" opacity="0.04"/>
-    </svg>
-  `;
+  // Gera as duas ondas PNG em alta qualidade (Vinho, Teal, Prata, Coral e Ouro)
+  const ondaTopoBase64 = criarPngOndas({
+    width: 600,
+    height: 156,
+    tipo: 'topo',
+    cores: paleta,
+  });
 
-  // SVG Inline para a Onda de Transição do Rodapé
-  const svgOndaRodape = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 58" width="100%" height="58" preserveAspectRatio="none" style="display:block;width:100%;height:58px;">
-      <defs>
-        <linearGradient id="gradDouradoRodape" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="${paleta.dourado}"/>
-          <stop offset="50%" stop-color="${paleta.douradoClaro}"/>
-          <stop offset="100%" stop-color="${paleta.dourado}"/>
-        </linearGradient>
-      </defs>
-      <rect width="600" height="58" fill="${paleta.fundoCard}"/>
-      <!-- Curva dourada -->
-      <path d="M0,26 C145,2 315,48 465,18 C525,6 568,12 600,22 L600,58 L0,58 Z" fill="url(#gradDouradoRodape)"/>
-      <!-- Detalhe esmeralda/petróleo sutil à direita -->
-      <path d="M450,24 C510,12 560,18 600,30 L600,42 C555,32 505,24 450,24 Z" fill="${paleta.detalheOnda}" opacity="0.9"/>
-      <!-- Curva bordô -->
-      <path d="M0,35 C145,12 315,54 465,26 C525,14 568,20 600,30 L600,58 L0,58 Z" fill="${paleta.primaria}"/>
-    </svg>
-  `;
+  const ondaRodapeBase64 = criarPngOndas({
+    width: 600,
+    height: 56,
+    tipo: 'rodape',
+    cores: paleta,
+  });
 
-  // Ícone Hero contextual renderizado como SVG inline limpo
-  const obterSvgHeroInline = () => {
-    // Calendário / Agenda / Período / Horário
-    if (/(agenda|data|horário|período|cronograma|evento|ensaio|apresentação|espetáculo)/i.test(textoBusca)) {
-      return `
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="88" height="88" style="display:block;margin:0 auto;">
-          <rect x="14" y="20" width="70" height="64" rx="13" fill="#FFFFFF" stroke="${paleta.primaria}" stroke-width="5"/>
-          <path d="M14,33 C14,25.8 19.8,20 27,20 L71,20 C78.2,20 84,25.8 84,33 L84,41 L14,41 Z" fill="${paleta.primaria}"/>
-          <rect x="29" y="10" width="7" height="17" rx="3.5" fill="${paleta.dourado}"/>
-          <rect x="62" y="10" width="7" height="17" rx="3.5" fill="${paleta.dourado}"/>
-          <rect x="26" y="50" width="11" height="9" rx="2" fill="${paleta.primaria}"/>
-          <rect x="44" y="50" width="11" height="9" rx="2" fill="${paleta.primaria}"/>
-          <rect x="62" y="50" width="11" height="9" rx="2" fill="${paleta.dourado}"/>
-          <rect x="26" y="65" width="11" height="9" rx="2" fill="${paleta.primaria}"/>
-          <rect x="44" y="65" width="11" height="9" rx="2" fill="${paleta.dourado}"/>
-          <circle cx="70" cy="72" r="15" fill="${paleta.primaria}" stroke="#FFFFFF" stroke-width="3.5"/>
-          <path d="M70,64 L70,72 L75,75" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round"/>
-        </svg>
-      `;
-    }
-
-    // Bolsa / Inscrição / Aprovação / Seleção / Certificado
-    if (/(bolsa|inscrição|inscricao|seleção|selecao|resultado|aprovad|matrícula|matricula|edital)/i.test(textoBusca)) {
-      return `
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="88" height="88" style="display:block;margin:0 auto;">
-          <circle cx="50" cy="40" r="27" fill="${paleta.dourado}" stroke="${paleta.primaria}" stroke-width="4.5"/>
-          <circle cx="50" cy="40" r="20" fill="#FFFFFF" stroke="${paleta.primaria}" stroke-width="2.5"/>
-          <polygon points="50,25 54,35 65,36 57,43 59,53 50,48 41,53 43,43 35,36 46,35" fill="${paleta.primaria}"/>
-          <path d="M36,63 L30,88 L43,80 L50,88 L50,66 Z" fill="${paleta.primaria}"/>
-          <path d="M64,63 L70,88 L57,80 L50,88 L50,66 Z" fill="${paleta.primariaEscura}"/>
-        </svg>
-      `;
-    }
-
-    // Pagamento / Mensalidade / Ingresso / Financeiro
-    if (/(pagamento|mensalidade|fatura|pix|comprovante|ingresso|recibo|boleto)/i.test(textoBusca)) {
-      return `
-        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="88" height="88" style="display:block;margin:0 auto;">
-          <rect x="14" y="24" width="72" height="50" rx="11" fill="#FFFFFF" stroke="${paleta.primaria}" stroke-width="4.5"/>
-          <rect x="14" y="35" width="72" height="12" fill="${paleta.primaria}"/>
-          <rect x="24" y="56" width="26" height="7" rx="3.5" fill="${paleta.dourado}"/>
-          <circle cx="68" cy="60" r="8" fill="${paleta.primaria}"/>
-          <path d="M64.5,60 L67,62.5 L72,57.5" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"/>
-        </svg>
-      `;
-    }
-
-    // Padrão: Megafone 3D estilizado igual à imagem de referência (inclinado para cima com ondas sonoras douradas)
-    return `
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 105" width="96" height="92" style="display:block;margin:0 auto;">
-        <defs>
-          <linearGradient id="megaCorpo" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#FFFFFF"/>
-            <stop offset="65%" stop-color="#E8D8D2"/>
-            <stop offset="100%" stop-color="#B99C96"/>
-          </linearGradient>
-          <linearGradient id="megaBordo" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="${paleta.primariaMedia}"/>
-            <stop offset="100%" stop-color="${paleta.primariaEscura}"/>
-          </linearGradient>
-          <linearGradient id="megaOuro" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stop-color="${paleta.douradoClaro}"/>
-            <stop offset="100%" stop-color="${paleta.dourado}"/>
-          </linearGradient>
-        </defs>
-        <!-- Sombra suave no chão -->
-        <ellipse cx="52" cy="96" rx="28" ry="4" fill="#3D0714" opacity="0.12"/>
-        <!-- Cabo / Empunhadura -->
-        <path d="M27,58 L36,85 C37.5,89 41,90 44.5,88.5 L49,86.5 C52,85 53,82 51.5,78.5 L42,54 Z" fill="url(#megaBordo)"/>
-        <!-- Cone principal do megafone -->
-        <path d="M18,43 L62,15 L73,67 L21,57 Z" fill="url(#megaCorpo)" stroke="${paleta.primaria}" stroke-width="2.5" stroke-linejoin="round"/>
-        <!-- Faixa traseira bordô -->
-        <path d="M11,45 L22,42 L25,58 L14,60 C10,60.5 7,57.5 6.5,53.5 C6,49.5 8,45.5 11,45 Z" fill="url(#megaBordo)"/>
-        <!-- Boca frontal do megafone (anel dourado + interior bordô escuro) -->
-        <ellipse cx="67.5" cy="41" rx="9.5" ry="27" transform="rotate(-12 67.5 41)" fill="url(#megaOuro)" stroke="${paleta.primaria}" stroke-width="2.5"/>
-        <ellipse cx="66.5" cy="41" rx="5.5" ry="21" transform="rotate(-12 66.5 41)" fill="${paleta.primariaEscura}"/>
-        <!-- 3 Raios sonoros dourados à direita -->
-        <line x1="81" y1="24" x2="94" y2="15" stroke="url(#megaOuro)" stroke-width="5" stroke-linecap="round"/>
-        <line x1="85" y1="39" x2="101" y2="37" stroke="url(#megaOuro)" stroke-width="5" stroke-linecap="round"/>
-        <line x1="83" y1="54" x2="97" y2="60" stroke="url(#megaOuro)" stroke-width="5" stroke-linecap="round"/>
-      </svg>
-    `;
-  };
-
-  // Ícone de calendário com relógio idêntico ao da caixa "Período da suspensão"
-  const svgIconeCaixaCalendario = `
-    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 68 68" width="52" height="52" style="display:block;margin:0 auto;">
-      <!-- Corpo do calendário -->
-      <rect x="8" y="13" width="44" height="42" rx="8" fill="none" stroke="${paleta.primaria}" stroke-width="4"/>
-      <line x1="8" y1="24" x2="52" y2="24" stroke="${paleta.primaria}" stroke-width="4"/>
-      <!-- Argolas superiores -->
-      <line x1="20" y1="7" x2="20" y2="17" stroke="${paleta.primaria}" stroke-width="4.5" stroke-linecap="round"/>
-      <line x1="40" y1="7" x2="40" y2="17" stroke="${paleta.primaria}" stroke-width="4.5" stroke-linecap="round"/>
-      <!-- Quadradinhos dos dias -->
-      <rect x="15" y="30" width="6" height="5.5" rx="1.2" fill="${paleta.primaria}"/>
-      <rect x="26" y="30" width="6" height="5.5" rx="1.2" fill="${paleta.primaria}"/>
-      <rect x="37" y="30" width="6" height="5.5" rx="1.2" fill="${paleta.primaria}"/>
-      <rect x="15" y="40" width="6" height="5.5" rx="1.2" fill="${paleta.primaria}"/>
-      <rect x="26" y="40" width="6" height="5.5" rx="1.2" fill="${paleta.primaria}"/>
-      <!-- Relógio sobreposto no canto inferior direito -->
-      <circle cx="48" cy="48" r="13" fill="${paleta.fundoBox}" stroke="${paleta.primaria}" stroke-width="4"/>
-      <path d="M48,41.5 L48,48.5 L53,51" fill="none" stroke="${paleta.primaria}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-    </svg>
-  `;
-
-  // Formata o título principal exatamente como "Aulas" + [Suspensas] + "para treinamento interno"
+  // Título Hero inteligente (ex: "Aulas" + [Suspensas] ou "Edital nº 01/2027")
   const renderizarTituloHero = (tituloCru, subtituloCru) => {
     const limpo = String(tituloCru || '').trim();
     const palavras = limpo.split(/\s+/);
 
+    // Se a 2ª palavra for "nº" ou "n°", agrupa "Edital nº" na primeira linha e destaca o número na pílula
+    if (palavras.length >= 3 && /^n[º°o]\.?$/i.test(palavras[1])) {
+      const linha1 = escaparHtml(`${palavras[0]} ${palavras[1]}`);
+      const destaque = escaparHtml(palavras[2]);
+      const restante = palavras.slice(3).join(' ');
+      const textoAbaixo = subtituloCru || restante;
+
+      return `
+        <div style="font-size:30px;font-weight:900;line-height:1.1;color:${paleta.textoEscuro};letter-spacing:-0.5px;margin-bottom:6px;">
+          ${linha1}
+        </div>
+        <div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:28px;font-weight:800;line-height:1.1;padding:6px 20px 8px 20px;border-radius:13px;letter-spacing:-0.3px;">
+          ${destaque}
+        </div>
+        ${
+          textoAbaixo
+            ? `<div style="font-size:16.5px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:9px;">${escaparHtml(
+                textoAbaixo
+              )}</div>`
+            : ''
+        }
+      `;
+    }
+
     if (palavras.length <= 1) {
       return `
-        <div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:32px;font-weight:800;line-height:1.1;padding:7px 22px;border-radius:14px;letter-spacing:-0.4px;">
+        <div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:31px;font-weight:800;line-height:1.1;padding:7px 22px;border-radius:14px;">
           ${escaparHtml(limpo)}
         </div>
         ${
           subtituloCru
-            ? `<div style="font-size:17px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:8px;">${escaparHtml(
+            ? `<div style="font-size:16.5px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:8px;">${escaparHtml(
                 subtituloCru
               )}</div>`
             : ''
@@ -296,19 +344,46 @@ export default async function handler(req, res) {
     const textoAbaixo = subtituloCru || restanteTitulo;
 
     return `
-      <div style="font-size:34px;font-weight:900;line-height:1.08;color:${paleta.textoEscuro};letter-spacing:-0.6px;margin-bottom:6px;">
+      <div style="font-size:32px;font-weight:900;line-height:1.08;color:${paleta.textoEscuro};letter-spacing:-0.6px;margin-bottom:6px;">
         ${primeiraLinha}
       </div>
-      <div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:33px;font-weight:800;line-height:1.1;padding:6px 22px 8px 22px;border-radius:14px;letter-spacing:-0.4px;">
+      <div style="display:inline-block;background-color:${paleta.primaria};color:#FFFFFF;font-size:31px;font-weight:800;line-height:1.1;padding:6px 22px 8px 22px;border-radius:14px;letter-spacing:-0.4px;">
         ${palavraDestaque}
       </div>
       ${
         textoAbaixo
-          ? `<div style="font-size:17.5px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:9px;">${escaparHtml(
+          ? `<div style="font-size:16.5px;font-weight:500;line-height:1.35;color:${paleta.textoCorpo};margin-top:9px;">${escaparHtml(
               textoAbaixo
             )}</div>`
           : ''
       }
+    `;
+  };
+
+  // Ícone Hero construído com HTML/CSS puro (100% compatível com Gmail, nunca some!)
+  const obterEmblemaHeroHtml = () => {
+    let simbolo = '📢';
+    let corCirculo = paleta.primaria;
+
+    if (/(agenda|data|horário|período|cronograma|evento|ensaio|apresentação|avaliação)/i.test(textoBusca)) {
+      simbolo = '📅';
+      corCirculo = paleta.teal;
+    } else if (/(bolsa|inscrição|inscricao|seleção|selecao|resultado|aprovad|matrícula|edital)/i.test(textoBusca)) {
+      simbolo = '🏅';
+      corCirculo = paleta.ouro;
+    } else if (/(pagamento|mensalidade|fatura|pix|comprovante|ingresso|recibo|boleto)/i.test(textoBusca)) {
+      simbolo = '💳';
+      corCirculo = paleta.coral;
+    }
+
+    return `
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto;">
+        <tr>
+          <td align="center" valign="middle" width="84" height="84" style="width:84px;height:84px;border-radius:42px;background-color:#FFFFFF;border:3px solid ${corCirculo};box-shadow:0 6px 16px rgba(61,7,20,0.12);font-size:38px;line-height:84px;text-align:center;">
+            ${simbolo}
+          </td>
+        </tr>
+      </table>
     `;
   };
 
@@ -325,7 +400,18 @@ export default async function handler(req, res) {
     return validos.length > 0 ? validos : undefined;
   };
 
-  const attachments = [];
+  // Anexos inline (cid:) para as ondas gráficas renderizarem no Gmail sem bloqueio
+  const attachments = [
+    {
+      name: 'onda-topo-nocompasso.png',
+      content: ondaTopoBase64,
+    },
+    {
+      name: 'onda-rodape-nocompasso.png',
+      content: ondaRodapeBase64,
+    },
+  ];
+
   let srcImagemFinal = '';
 
   if (imagemBase64 && typeof imagemBase64 === 'string' && imagemBase64.startsWith('data:image/')) {
@@ -372,7 +458,6 @@ export default async function handler(req, res) {
       </div>`
     : '';
 
-  // Motor inteligente de formatação do corpo idêntico à hierarquia tipográfica da imagem
   const formatarCorpoHtml = (textoCru) => {
     const linhas = String(textoCru || '').split('\n');
     const blocos = [];
@@ -388,7 +473,6 @@ export default async function handler(req, res) {
       const segura = escaparHtml(limpa);
       const formatada = formatarNegritosInline(segura);
 
-      // Saudação inicial em destaque vinho (ex: "Olá, alunas e alunos!")
       if (i <= 2 && /^(Olá|Oi|Prezad[oa]|Car[oa]|Querid[oa])/i.test(limpa) && limpa.length <= 75) {
         blocos.push(
           `<p style="margin:0 0 14px 0;font-size:18px;font-weight:800;color:${paleta.textoEscuro};">${segura}</p>`
@@ -396,7 +480,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Fechamento caloroso (ex: "Agradecemos a compreensão de todos!")
       if (/^(Agradecemos|Contamos com|Nos vemos|Esperamos por)/i.test(limpa) && limpa.length <= 95) {
         blocos.push(
           `<p style="margin:18px 0 12px 0;font-size:16.5px;font-weight:800;color:${paleta.textoEscuro};">${segura}</p>`
@@ -404,7 +487,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Assinatura final em itálico (ex: "Equipe No Compasso")
       if (/^(Equipe No Compasso|Atenciosamente|Cordialmente|Direção)/i.test(limpa)) {
         blocos.push(
           `<p style="margin:10px 0 6px 0;font-size:16px;font-style:italic;font-weight:700;color:${paleta.textoEscuro};">${segura}</p>`
@@ -412,7 +494,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Caixa de destaque estilo "Período da suspensão" da imagem (com ícone + linha vertical + título + valor)
       if (
         /^(Período|Período da suspensão|Protocolo|Edital|Curso|Turma|Modalidade|Candidato\(a\)|Aluno\(a\)|Professor\(a\)|Dias disponíveis|Dias de aula|Dias|Horário|Data e Horário|Data|Início|Término|Vigência|Local|Endereço|Valor|Forma de Pagamento|Status|Login|Usuário|📅|📍|💃|🕺|🎶|🎟️|💳):/i.test(
           limpa
@@ -425,17 +506,19 @@ export default async function handler(req, res) {
         blocos.push(`
           <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.fundoBox};border:1.5px solid ${paleta.bordaBox};border-radius:14px;margin:18px 0;">
             <tr>
-              <td width="82" align="center" valign="middle" style="padding:16px 10px 16px 18px;">
-                ${svgIconeCaixaCalendario}
+              <td width="76" align="center" valign="middle" style="padding:16px 8px 16px 16px;">
+                <div style="width:48px;height:48px;line-height:48px;border-radius:12px;background-color:#FFFFFF;border:1.5px solid ${paleta.bordaBox};font-size:24px;text-align:center;">
+                  📅
+                </div>
               </td>
               <td width="1" style="padding:14px 0;">
-                <div style="width:1.5px;height:54px;background-color:${paleta.dourado};"></div>
+                <div style="width:1.5px;height:52px;background-color:${paleta.ouro};"></div>
               </td>
-              <td valign="middle" style="padding:16px 20px 16px 18px;">
-                <div style="font-size:14.5px;font-weight:700;color:${paleta.textoEscuro};margin-bottom:3px;">
+              <td valign="middle" style="padding:16px 20px 16px 16px;">
+                <div style="font-size:14px;font-weight:700;color:${paleta.textoEscuro};margin-bottom:3px;">
                   ${rotulo}
                 </div>
-                <div style="font-size:21px;font-weight:900;color:${paleta.textoEscuro};line-height:1.2;letter-spacing:-0.3px;">
+                <div style="font-size:20px;font-weight:900;color:${paleta.textoEscuro};line-height:1.2;letter-spacing:-0.3px;">
                   ${valor}
                 </div>
               </td>
@@ -445,15 +528,13 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Caixas de alerta / observação
       if (/^(ATENÇÃO|AVISO|IMPORTANTE|⚠️|🚨|Lembrete:|Observação:|Obs\.:)/i.test(limpa)) {
         blocos.push(
-          `<div style="background-color:#FFF9EB;border:1.5px solid ${paleta.dourado};border-left:5px solid ${paleta.primaria};color:${paleta.textoEscuro};padding:13px 16px;border-radius:11px;margin:14px 0;font-size:14.5px;line-height:1.55;">${formatada}</div>`
+          `<div style="background-color:#FFF9EB;border:1.5px solid ${paleta.ouro};border-left:5px solid ${paleta.coral};color:${paleta.textoEscuro};padding:13px 16px;border-radius:11px;margin:14px 0;font-size:14.5px;line-height:1.55;">${formatada}</div>`
         );
         continue;
       }
 
-      // Subtítulos curtos terminados em ':'
       if (limpa.endsWith(':') && limpa.length <= 75 && !/^https?:\/\//i.test(limpa)) {
         blocos.push(
           `<h3 style="margin:20px 0 8px 0;font-size:16.5px;font-weight:800;color:${paleta.primaria};border-bottom:1.5px solid ${paleta.bordaBox};padding-bottom:5px;">${segura}</h3>`
@@ -461,18 +542,16 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Listas com marcadores
       if (/^[-•*]\s+/.test(limpa)) {
         const conteudoItem = formatarNegritosInline(escaparHtml(limpa.replace(/^[-•*]\s+/, '')));
         blocos.push(
           `<div style="margin:6px 0 6px 4px;font-size:15.5px;line-height:1.6;color:${paleta.textoCorpo};">
-            <span style="color:${paleta.primaria};font-weight:900;margin-right:8px;">•</span>${conteudoItem}
+            <span style="color:${paleta.teal};font-weight:900;margin-right:8px;">•</span>${conteudoItem}
           </div>`
         );
         continue;
       }
 
-      // Listas numeradas
       if (/^\d+\.\s+/.test(limpa)) {
         const matchNum = limpa.match(/^(\d+\.)\s+(.*)$/);
         blocos.push(
@@ -485,7 +564,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Links soltos
       if (/^https?:\/\/\S+$/i.test(limpa)) {
         blocos.push(
           `<div style="margin:20px 0;text-align:center;">
@@ -497,7 +575,6 @@ export default async function handler(req, res) {
         continue;
       }
 
-      // Parágrafo comum com suporte a destaques em negrito
       blocos.push(
         `<p style="margin:0 0 14px 0;font-size:16px;line-height:1.62;color:${paleta.textoCorpo};">${formatada}</p>`
       );
@@ -581,47 +658,51 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Cabeçalho com Ondas Bordô, Dourado e Esmeralda -->
+          <!-- Cabeçalho com Fundo Vinho + Logo em Bolinha Branca -->
           <tr>
-            <td style="padding:0;background-color:${paleta.fundoCard};position:relative;">
-              <div style="position:relative;width:100%;background-color:${paleta.primaria};">
-                ${svgOndaTopo}
-                <!-- Conteúdo do Logo sobreposto à onda -->
-                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:-136px;position:relative;z-index:2;">
-                  <tr>
-                    <td style="padding:14px 28px 34px 28px;">
-                      <table role="presentation" cellspacing="0" cellpadding="0">
-                        <tr>
-                          <td width="76" valign="middle">
-                            <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="72" style="display:block;width:72px;height:auto;" />
-                          </td>
-                          <td valign="middle" style="padding-left:14px;">
-                            <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:32px;line-height:1.02;color:#FFFFFF;font-weight:400;letter-spacing:-0.3px;">
-                              No Compasso
-                            </div>
-                            <div style="font-size:11px;letter-spacing:3.6px;text-transform:uppercase;color:#F3E5D8;margin-top:4px;font-weight:500;">
-                              STUDIO DE DANÇA
-                            </div>
-                          </td>
-                        </tr>
-                      </table>
-                    </td>
-                  </tr>
-                </table>
-              </div>
+            <td style="background-color:${paleta.primaria};padding:22px 28px 10px 28px;">
+              <table role="presentation" cellspacing="0" cellpadding="0">
+                <tr>
+                  <td width="82" valign="middle">
+                    <!-- Bolinha branca ao redor da logo para destacar -->
+                    <table role="presentation" cellspacing="0" cellpadding="0">
+                      <tr>
+                        <td align="center" valign="middle" width="76" height="76" style="width:76px;height:76px;border-radius:38px;background-color:#FFFFFF;border:2.5px solid ${paleta.ouro};padding:6px;box-shadow:0 4px 12px rgba(0,0,0,0.22);">
+                          <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="60" height="60" style="display:block;width:60px;height:60px;object-fit:contain;margin:0 auto;" />
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                  <td valign="middle" style="padding-left:16px;">
+                    <div style="font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:32px;line-height:1.02;color:#FFFFFF;font-weight:400;letter-spacing:-0.3px;">
+                      No Compasso
+                    </div>
+                    <div style="font-size:11px;letter-spacing:3.6px;text-transform:uppercase;color:${paleta.douradoClaro};margin-top:4px;font-weight:600;">
+                      STUDIO DE DANÇA
+                    </div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>
 
-          <!-- Seção Hero: Megafone/Ícone à esquerda + Linha Vertical Dourada + Título com Pílula Bordô -->
+          <!-- Ondas Gráficas PNG Inline (Vinho, Ouro, Teal, Coral e Prata) -->
           <tr>
-            <td style="padding:6px 34px 22px 34px;">
+            <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};padding:0;">
+              <img src="cid:onda-topo-nocompasso.png" alt="" width="600" style="display:block;width:100%;height:auto;border:0;" />
+            </td>
+          </tr>
+
+          <!-- Seção Hero: Emblema + Linha Vertical Dourada + Título com Pílula Bordô -->
+          <tr>
+            <td style="padding:4px 34px 22px 34px;">
               <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
                 <tr>
-                  <td width="118" align="center" valign="middle" style="padding-right:16px;">
-                    ${obterSvgHeroInline()}
+                  <td width="110" align="center" valign="middle" style="padding-right:16px;">
+                    ${obterEmblemaHeroHtml()}
                   </td>
                   <td width="2" style="padding:6px 0;">
-                    <div style="width:1.5px;height:112px;background-color:${paleta.dourado};"></div>
+                    <div style="width:1.5px;height:105px;background-color:${paleta.ouro};"></div>
                   </td>
                   <td valign="middle" style="padding-left:22px;">
                     ${renderizarTituloHero(tituloPrincipal, subtituloPrincipal)}
@@ -641,10 +722,10 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
-          <!-- Onda de Transição para o Rodapé -->
+          <!-- Onda de Transição para o Rodapé (Vinho, Ouro, Teal, Coral e Prata) -->
           <tr>
             <td style="line-height:0;font-size:0;background-color:${paleta.fundoCard};padding:0;">
-              ${svgOndaRodape}
+              <img src="cid:onda-rodape-nocompasso.png" alt="" width="600" style="display:block;width:100%;height:auto;border:0;" />
             </td>
           </tr>
 
@@ -653,45 +734,21 @@ export default async function handler(req, res) {
             <td align="center" style="background-color:${paleta.primaria};padding:10px 24px 28px 24px;color:#FFFFFF;">
               <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 auto 14px auto;">
                 <tr>
-                  <!-- Instagram -->
                   <td valign="middle" style="padding:0 12px;">
                     <a href="https://instagram.com/nocompasso.acre" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      <span style="display:inline-block;vertical-align:middle;margin-right:5px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;">
-                          <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
-                          <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
-                          <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
-                        </svg>
-                      </span>
-                      <span style="vertical-align:middle;">@nocompasso.acre</span>
+                      📷 @nocompasso
                     </a>
                   </td>
-
                   <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
-
-                  <!-- WhatsApp -->
                   <td valign="middle" style="padding:0 12px;">
-                    <a href="https://wa.me/5568999816141" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      <span style="display:inline-block;vertical-align:middle;margin-right:5px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle;">
-                          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path>
-                        </svg>
-                      </span>
-                      <span style="vertical-align:middle;">(68) 99926-3258</span>
+                    <a href="https://wa.me/5568999263258" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
+                      💬 (68) 99926-3258
                     </a>
                   </td>
-
                   <td width="1" style="background-color:rgba(255,255,255,0.35);"></td>
-
-                  <!-- Localização / Nome -->
                   <td valign="middle" style="padding:0 12px;">
                     <a href="${siteUrl}" target="_blank" style="color:#FFFFFF;text-decoration:none;font-size:12.5px;font-weight:500;">
-                      <span style="display:inline-block;vertical-align:middle;margin-right:4px;">
-                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="#FFFFFF" style="vertical-align:middle;">
-                          <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
-                        </svg>
-                      </span>
-                      <span style="vertical-align:middle;">No Compasso Studio de Dança</span>
+                      📍 No Compasso Studio de Dança
                     </a>
                   </td>
                 </tr>
