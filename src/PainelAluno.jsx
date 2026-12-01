@@ -34,6 +34,7 @@ import {
   Copy,
   Check,
   QrCode,
+  CalendarPlus,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -233,6 +234,20 @@ export default function PainelAluno() {
                   status: 'ativa',
                 });
               }
+
+              // Disparo automático do e-mail de confirmação com dias e Google Agenda
+              const cursoSnap = await getDoc(doc(db, 'cursos', finData.cursoId));
+              const cursoInfo = cursoSnap.exists()
+                ? { id: cursoSnap.id, ...cursoSnap.data() }
+                : { titulo: finData.tituloItem, dataInfo: finData.dataSessao };
+
+              enviarEmailConfirmacaoMatricula({
+                nomeAluno: finData.alunoNomeAvulso,
+                emailAluno: finData.compradorEmail || userData?.email || user.email,
+                curso: cursoInfo,
+                protocolo: finData.codigoComprovante,
+                parceiroNome: finData.parceiroNome || '',
+              });
             }
             alert('✅ Pagamento aprovado! Sua matrícula já está ativa em Minhas Turmas.');
           }
@@ -524,6 +539,26 @@ export default function PainelAluno() {
             : `Inscrição Portal (${cursoModalInscricao.titulo}) - ${nomeTitular}`,
         criadoEm: new Date().toISOString(),
       });
+
+      // Envia e-mail automático para o aluno titular
+      enviarEmailConfirmacaoMatricula({
+        nomeAluno: nomeTitular,
+        emailAluno: userData?.email || user.email,
+        curso: cursoModalInscricao,
+        protocolo: codigoComprovante,
+        parceiroNome: modalidadeRapida === 'casal' ? nomeDupla : '',
+      });
+
+      // Se for casal, envia também para o e-mail da dupla
+      if (modalidadeRapida === 'casal' && emailDupla) {
+        enviarEmailConfirmacaoMatricula({
+          nomeAluno: nomeDupla,
+          emailAluno: emailDupla.trim(),
+          curso: cursoModalInscricao,
+          protocolo: codigoComprovante,
+          parceiroNome: nomeTitular,
+        });
+      }
 
       alert(
         modalidadeRapida === 'casal'
@@ -1074,7 +1109,17 @@ export default function PainelAluno() {
                           </div>
                         </div>
 
-                        <div className="px-5 pb-5">
+                        <div className="px-5 pb-5 space-y-2">
+                          <a
+                            href={gerarLinkGoogleAgenda(turma)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full flex items-center justify-center gap-2 rounded-xl bg-pink-50 border border-pink-200 py-2.5 text-xs font-bold uppercase text-[#4A041C] hover:bg-pink-100 transition"
+                          >
+                            <CalendarPlus size={14} className="text-[#D81B60]" />
+                            Adicionar ao Google Agenda
+                          </a>
+
                           <button
                             type="button"
                             onClick={() => {
@@ -1640,4 +1685,83 @@ export default function PainelAluno() {
       )}
     </div>
   );
+}
+
+// =========================================================================
+// FUNÇÕES DE NOTIFICAÇÃO E GOOGLE AGENDA
+// =========================================================================
+
+function gerarLinkGoogleAgenda(curso) {
+  const tituloCurso = curso?.titulo || curso?.nome || 'Aula de Dança';
+  const titulo = encodeURIComponent(`Aula: ${tituloCurso} — No Compasso`);
+  const local = encodeURIComponent(
+    curso?.local || 'No Compasso Studio de Dança — Estrada das Placas, 1909, Rio Branco - AC'
+  );
+  const detalhes = encodeURIComponent(
+    `Matrícula confirmada!\nAtividade: ${tituloCurso}\nDias: ${curso?.dataInfo || ''}\nHorário: ${curso?.horaInicio || '19:00'}${curso?.horarioFim ? ` às ${curso.horarioFim}` : ''}`
+  );
+
+  const dataBase =
+    Array.isArray(curso?.datasAulas) && curso.datasAulas.length > 0
+      ? curso.datasAulas[0].replace(/-/g, '')
+      : new Date().toISOString().slice(0, 10).replace(/-/g, '');
+
+  const horaIni = (curso?.horaInicio || '19:00').replace(':', '') + '00';
+  const horaFim = (curso?.horarioFim || '21:00').replace(':', '') + '00';
+
+  return `https://calendar.google.com/calendar/render?action=TEMPLATE&text=${titulo}&dates=${dataBase}T${horaIni}/${dataBase}T${horaFim}&details=${detalhes}&location=${local}&ctz=America/Rio_Branco`;
+}
+
+async function enviarEmailConfirmacaoMatricula({
+  nomeAluno,
+  emailAluno,
+  curso,
+  protocolo,
+  parceiroNome = '',
+}) {
+  if (!emailAluno) return;
+
+  const tituloCurso = curso?.titulo || curso?.nome || 'Turma No Compasso';
+  const diasFormatados =
+    Array.isArray(curso?.datasAulas) && curso.datasAulas.length > 0
+      ? curso.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')
+      : curso?.dataInfo || 'A confirmar';
+
+  const linhasTexto = [
+    `Olá, ${nomeAluno}!`,
+    ``,
+    `Que alegria ter você na pista com a gente! Sua matrícula foi confirmada com sucesso.`,
+    ``,
+    `Curso: ${tituloCurso}`,
+    parceiroNome ? `Dupla / Parceiro(a): ${parceiroNome}` : null,
+    `Dias de aula: ${curso?.dataInfo || diasFormatados}`,
+    `Horário: ${curso?.horaInicio || '19:00'}${curso?.horarioFim ? ` às ${curso.horarioFim}` : ''}`,
+    `Datas previstas: ${diasFormatados}`,
+    `Local: ${curso?.local || 'No Compasso Studio de Dança — Estrada das Placas, 1909'}`,
+    ``,
+    `Lembrete: Chegue com 10 minutinhos de antecedência e venha com roupas confortáveis para dançar.`,
+    ``,
+    `Nos vemos na sala de aula!`,
+    `Equipe No Compasso Studio de Dança`,
+  ].filter((l) => l !== null);
+
+  try {
+    await fetch('/api/enviar-email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        to: emailAluno,
+        subject: `Matrícula Confirmada: ${tituloCurso} — No Compasso`,
+        badge: 'Matrícula Confirmada',
+        tituloDestaque: `Bem-vindo(a) à turma de ${tituloCurso}!`,
+        protocolo,
+        text: linhasTexto.join('\n'),
+        ctaTexto: 'Acessar Meu Portal do Aluno',
+        ctaUrl: window.location.origin,
+        googleCalendarUrl: gerarLinkGoogleAgenda(curso),
+      }),
+    });
+  } catch (e) {
+    console.error('Erro ao enviar e-mail de confirmação:', e);
+  }
 }
