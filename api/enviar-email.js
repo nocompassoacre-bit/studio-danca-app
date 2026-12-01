@@ -17,6 +17,7 @@ export default async function handler(req, res) {
     imagemLegenda,
     ctaTexto,
     ctaUrl,
+    googleCalendarUrl, // Novo: botão opcional para salvar aula na agenda
   } = req.body || {};
 
   if (!to || !subject || (!text && !html)) {
@@ -43,61 +44,65 @@ export default async function handler(req, res) {
     (tema !== 'salao' &&
       (textoBusca.includes('ballet') || textoBusca.includes('balé') || textoBusca.includes('clássico')));
 
-  // Paletas claras, luminosas e convidativas:
-  // Dança de Salão: Fundo claro acetinado, Prata luminoso, Marsala e Vinho elegante
-  // Ballet: Fundo Rosa bem clarinho, Rosa pastel e Marsala suave
+  // Paleta Editorial: Elegância, calor e movimento (sem blocos escuros pesados)
   const paleta = isBallet
     ? {
         nomeTema: 'Ballet Clássico',
-        bgExterno: '#FFF5F8', // Rosa muito clarinho
+        bgExterno: '#FDF8FA',       // Off-white rosado suave
         cardBg: '#FFFFFF',
-        cardBorder: '#FBCFE8',
-        topBar: 'linear-gradient(90deg, #9D3B5C 0%, #F472B6 50%, #FBCFE8 100%)',
-        topBarFallback: '#EC4899',
-        headerBg: 'linear-gradient(135deg, #9D3B5C 0%, #D96B93 55%, #F4A5C1 100%)',
-        headerFallback: '#B84A70',
-        headerBadgeColor: '#FFF1F5',
-        headerTitleColor: '#FFFFFF',
-        protocoloBg: '#FFFFFF',
-        protocoloColor: '#9D3B5C',
-        accentBoxBg: '#FFF5F8',
-        accentBoxBorder: '#F9A8D4',
-        accentLabelColor: '#9D3B5C',
-        ctaBg: 'linear-gradient(90deg, #9D3B5C 0%, #EC4899 100%)',
-        ctaFallback: '#C04872',
+        cardBorder: '#F2DCE4',      // Rosé delicado
+        topBar: 'linear-gradient(90deg, #8C3B58 0%, #D99B9B 50%, #8C3B58 100%)',
+        topBarFallback: '#8C3B58',
+        headerBg: '#FFFBFD',
+        badgeBg: '#FCEEF3',
+        badgeColor: '#8C3B58',
+        badgeBorder: '#F3D1DE',
+        titleColor: '#3B1825',
+        ornamentColor: '#C98A9E',
+        protocoloBg: '#FDF6F8',
+        protocoloColor: '#8C3B58',
+        protocoloBorder: '#EBC6D4',
+        accentBoxBg: '#FDF8FA',
+        accentBoxBorder: '#EED5DF',
+        accentLabelColor: '#8C3B58',
+        ctaBg: '#8C3B58',
         ctaColor: '#FFFFFF',
-        contactBg: '#FFF1F5',
-        contactBorder: '#FBCFE8',
-        contactTitleColor: '#9D3B5C',
-        footerBg: '#882D4C',
-        footerText: '#FCE7F3',
-        footerLink: '#FFFFFF',
+        secCtaBg: '#FDF6F8',
+        secCtaColor: '#8C3B58',
+        secCtaBorder: '#DFB6C5',
+        footerBg: '#FAF1F4',
+        footerBorder: '#F2DCE4',
+        footerTitle: '#6E2942',
+        footerText: '#7D5A67',
       }
     : {
         nomeTema: 'Dança de Salão',
-        bgExterno: '#F3F4F6', // Prata clarinho luminoso
+        bgExterno: '#F7F3EE',       // Creme quente / papel algodão
         cardBg: '#FFFFFF',
-        cardBorder: '#CBD5E1', // Prata
-        topBar: 'linear-gradient(90deg, #6B142E 0%, #CBD5E1 50%, #8E2443 100%)',
-        topBarFallback: '#8E2443',
-        headerBg: 'linear-gradient(135deg, #5C0E26 0%, #8E2443 60%, #A83858 100%)', // Vinho e Marsala iluminados
-        headerFallback: '#7A1C38',
-        headerBadgeColor: '#F1F5F9', // Prata claro
-        headerTitleColor: '#FFFFFF',
-        protocoloBg: '#F1F5F9', // Prata luminoso
-        protocoloColor: '#5C0E26',
-        accentBoxBg: '#F8FAFC', // Prata acetinado
-        accentBoxBorder: '#CBD5E1', // Prata
-        accentLabelColor: '#7A1C38', // Marsala
-        ctaBg: 'linear-gradient(90deg, #6B142E 0%, #9E2A4B 100%)',
-        ctaFallback: '#7A1C38',
+        cardBorder: '#E6DDD2',      // Champanhe suave
+        topBar: 'linear-gradient(90deg, #5B1428 0%, #C59B5F 50%, #5B1428 100%)',
+        topBarFallback: '#5B1428',
+        headerBg: '#FFFCF9',
+        badgeBg: '#F9F1EB',
+        badgeColor: '#6B182F',
+        badgeBorder: '#E8D5C4',
+        titleColor: '#2A0D16',      // Bordô quase espresso (leitura nobre)
+        ornamentColor: '#C59B5F',   // Ouro velho / latão
+        protocoloBg: '#FAF6F0',
+        protocoloColor: '#5B1428',
+        protocoloBorder: '#DFC9A6',
+        accentBoxBg: '#FBF9F6',
+        accentBoxBorder: '#EAE0D5',
+        accentLabelColor: '#6B182F',
+        ctaBg: '#5B1428',           // Vinho bordô clássico
         ctaColor: '#FFFFFF',
-        contactBg: '#F1F5F9', // Prata claro
-        contactBorder: '#CBD5E1',
-        contactTitleColor: '#5C0E26',
-        footerBg: '#5C0E26', // Vinho marsala suave (sem preto)
-        footerText: '#E2E8F0', // Prata
-        footerLink: '#FFFFFF',
+        secCtaBg: '#FAF5EE',
+        secCtaColor: '#5B1428',
+        secCtaBorder: '#D4B483',
+        footerBg: '#F4EDE4',
+        footerBorder: '#E6DDD2',
+        footerTitle: '#4A1020',
+        footerText: '#6E5D53',
       };
 
   const escaparHtml = (str) =>
@@ -127,12 +132,12 @@ export default async function handler(req, res) {
   }
 
   const blocoImagemCorpo = srcImagemFinal
-    ? `<div style="margin:0 0 22px 0;text-align:center;">
-        <div style="border-radius:16px;overflow:hidden;border:1px solid ${paleta.cardBorder};background-color:${paleta.accentBoxBg};">
-          <img src="${srcImagemFinal}" alt="Destaque Studio de Dança No Compasso" style="display:block;width:100%;max-height:360px;object-fit:cover;margin:0 auto;" />
+    ? `<div style="margin:0 0 24px 0;text-align:center;">
+        <div style="border-radius:14px;overflow:hidden;border:1px solid ${paleta.cardBorder};background-color:${paleta.accentBoxBg};">
+          <img src="${srcImagemFinal}" alt="No Compasso Studio de Dança" style="display:block;width:100%;max-height:360px;object-fit:cover;margin:0 auto;" />
           ${
             imagemLegenda
-              ? `<div style="padding:10px 14px;font-size:12px;font-weight:600;color:${paleta.accentLabelColor};background-color:${paleta.accentBoxBg};border-top:1px solid ${paleta.accentBoxBorder};">${escaparHtml(
+              ? `<div style="padding:10px 16px;font-size:12px;font-style:italic;color:${paleta.accentLabelColor};background-color:${paleta.accentBoxBg};border-top:1px solid ${paleta.accentBoxBorder};">${escaparHtml(
                   imagemLegenda
                 )}</div>`
               : ''
@@ -150,16 +155,18 @@ export default async function handler(req, res) {
 
         const segura = escaparHtml(limpa);
 
+        // Alertas e lembretes importantes
         if (
           limpa.startsWith('ATENÇÃO') ||
           limpa.startsWith('⚠️') ||
           limpa.startsWith('Lembrete:')
         ) {
-          return `<div style="background-color:#FEF3C7;border-left:4px solid #D97706;color:#78350F;padding:12px 15px;border-radius:10px;margin:14px 0;font-size:13px;font-weight:700;">${segura}</div>`;
+          return `<div style="background-color:#FFFBEB;border-left:3px solid #C59B5F;color:#78350F;padding:12px 16px;border-radius:8px;margin:16px 0;font-size:13.5px;line-height:1.5;">${segura}</div>`;
         }
 
+        // Linhas estruturadas (Curso, Dias, Horário, Protocolo, Local, etc.)
         if (
-          /^(Protocolo|Candidato\(a\)|CPF|Dias disponíveis|Data e Horário|Local|Usuário|Link de acesso|📅|📍):?/i.test(
+          /^(Protocolo|Curso|Turma|Modalidade|Candidato\(a\)|Aluno\(a\)|CPF|Dias disponíveis|Dias de aula|Dias|Horário|Data e Horário|Início|Local|Usuário|Link de acesso|📅|📍|💃|🕺|🎶):?/i.test(
             limpa
           )
         ) {
@@ -167,33 +174,48 @@ export default async function handler(req, res) {
           if (idxDoisPontos > -1) {
             const chave = segura.slice(0, idxDoisPontos + 1);
             const valor = segura.slice(idxDoisPontos + 1);
-            return `<div style="background-color:${paleta.accentBoxBg};border:1px solid ${paleta.accentBoxBorder};padding:10px 14px;border-radius:10px;margin:7px 0;font-size:13px;color:#1F2937;"><strong style="color:${paleta.accentLabelColor};">${chave}</strong>${valor}</div>`;
+            return `<div style="background-color:${paleta.accentBoxBg};border-left:3px solid ${paleta.ornamentColor};border-top:1px solid ${paleta.accentBoxBorder};border-right:1px solid ${paleta.accentBoxBorder};border-bottom:1px solid ${paleta.accentBoxBorder};padding:10px 14px;border-radius:8px;margin:8px 0;font-size:13.5px;color:#292524;"><strong style="color:${paleta.accentLabelColor};font-weight:700;">${chave}</strong>${valor}</div>`;
           }
         }
 
+        // Links soltos viram botão elegante
         if (/^https?:\/\/\S+$/i.test(limpa)) {
-          return `<div style="margin:16px 0;text-align:center;"><a href="${limpa}" target="_blank" style="display:inline-block;background:${paleta.ctaBg};background-color:${paleta.ctaFallback};color:${paleta.ctaColor};text-decoration:none;font-weight:700;font-size:13px;padding:13px 26px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;">Acessar Link Exclusivo</a></div>`;
+          return `<div style="margin:20px 0;text-align:center;"><a href="${limpa}" target="_blank" style="display:inline-block;background-color:${paleta.ctaBg};color:${paleta.ctaColor};text-decoration:none;font-weight:600;font-size:13px;padding:13px 28px;border-radius:8px;letter-spacing:0.5px;">Acessar Agora</a></div>`;
         }
 
-        return `<p style="margin:0 0 9px 0;font-size:14.5px;line-height:1.68;color:#334155;">${segura}</p>`;
+        return `<p style="margin:0 0 11px 0;font-size:15px;line-height:1.72;color:#3F3A36;">${segura}</p>`;
       })
       .join('');
   };
 
-  const badgeTexto = escaparHtml(badge || `Comunicado Oficial • ${paleta.nomeTema}`);
+  const badgeTexto = escaparHtml(badge || `No Compasso • ${paleta.nomeTema}`);
   const tituloHeader = escaparHtml(tituloDestaque || subject);
+
   const blocoProtocolo = protocolo
-    ? `<div style="display:inline-block;background-color:${paleta.protocoloBg};color:${paleta.protocoloColor};font-family:monospace;font-size:12px;font-weight:800;padding:6px 16px;border-radius:999px;margin-top:12px;letter-spacing:0.6px;border:1px solid ${paleta.cardBorder};">PROTOCOLO: ${escaparHtml(
-        protocolo
-      )}</div>`
+    ? `<div style="margin-top:14px;">
+        <span style="display:inline-block;background-color:${paleta.protocoloBg};color:${paleta.protocoloColor};font-size:11.5px;font-weight:700;padding:5px 14px;border-radius:6px;letter-spacing:0.8px;border:1px solid ${paleta.protocoloBorder};">
+          REGISTRO Nº ${escaparHtml(protocolo)}
+        </span>
+      </div>`
     : '';
 
   const blocoCta =
-    ctaTexto && ctaUrl
-      ? `<div style="text-align:center;margin:24px 0 8px 0;">
-          <a href="${ctaUrl}" target="_blank" style="display:inline-block;background:${paleta.ctaBg};background-color:${paleta.ctaFallback};color:${paleta.ctaColor};text-decoration:none;font-weight:700;font-size:13px;padding:13px 30px;border-radius:999px;text-transform:uppercase;letter-spacing:0.6px;">
-            ${escaparHtml(ctaTexto)}
-          </a>
+    ctaTexto || googleCalendarUrl
+      ? `<div style="text-align:center;margin:26px 0 8px 0;">
+          ${
+            ctaTexto && ctaUrl
+              ? `<a href="${ctaUrl}" target="_blank" style="display:inline-block;background-color:${paleta.ctaBg};color:${paleta.ctaColor};text-decoration:none;font-weight:600;font-size:13.5px;padding:13px 28px;border-radius:8px;letter-spacing:0.4px;margin:4px;">
+                  ${escaparHtml(ctaTexto)}
+                </a>`
+              : ''
+          }
+          ${
+            googleCalendarUrl
+              ? `<a href="${googleCalendarUrl}" target="_blank" style="display:inline-block;background-color:${paleta.secCtaBg};color:${paleta.secCtaColor};border:1px solid ${paleta.secCtaBorder};text-decoration:none;font-weight:600;font-size:13px;padding:12px 22px;border-radius:8px;letter-spacing:0.3px;margin:4px;">
+                  📅 Adicionar ao Google Agenda
+                </a>`
+              : ''
+          }
         </div>`
       : '';
 
@@ -204,51 +226,59 @@ export default async function handler(req, res) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>${escaparHtml(subject)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:${paleta.bgExterno};font-family:'Segoe UI',Arial,Helvetica,sans-serif;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.bgExterno};padding:28px 12px;">
+<body style="margin:0;padding:0;background-color:${paleta.bgExterno};font-family:'Segoe UI',Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.bgExterno};padding:32px 12px;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:${paleta.cardBg};border-radius:22px;overflow:hidden;box-shadow:0 8px 24px rgba(107,20,46,0.08);border:1px solid ${paleta.cardBorder};">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background-color:${paleta.cardBg};border-radius:18px;overflow:hidden;box-shadow:0 10px 30px rgba(42,13,22,0.06);border:1px solid ${paleta.cardBorder};">
           
+          <!-- Filete superior elegante -->
           <tr>
-            <td style="height:6px;background:${paleta.topBar};background-color:${paleta.topBarFallback};"></td>
+            <td style="height:5px;background:${paleta.topBar};background-color:${paleta.topBarFallback};"></td>
           </tr>
 
+          <!-- Cabeçalho editorial leve -->
           <tr>
-            <td align="center" style="background:${paleta.headerBg};background-color:${paleta.headerFallback};padding:30px 26px 28px 26px;">
-              <div style="display:inline-block;padding:6px;border-radius:18px;background-color:#FFFFFF;box-shadow:0 4px 12px rgba(0,0,0,0.12);margin-bottom:14px;">
-                <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="88" style="display:block;max-width:88px;height:auto;border-radius:12px;" />
-              </div>
-              <div style="font-size:11px;font-weight:800;letter-spacing:2px;text-transform:uppercase;color:${paleta.headerBadgeColor};margin-bottom:8px;">
+            <td align="center" style="background-color:${paleta.headerBg};padding:32px 30px 24px 30px;border-bottom:1px solid ${paleta.cardBorder};">
+              <img src="${logoUrl}" alt="No Compasso Studio de Dança" width="84" style="display:block;max-width:84px;height:auto;margin:0 auto 14px auto;border-radius:12px;" />
+              
+              <div style="display:inline-block;background-color:${paleta.badgeBg};border:1px solid ${paleta.badgeBorder};color:${paleta.badgeColor};font-size:10.5px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;padding:5px 14px;border-radius:999px;margin-bottom:12px;">
                 ${badgeTexto}
               </div>
-              <h1 style="margin:0;font-size:21px;line-height:1.32;font-weight:800;color:${paleta.headerTitleColor};">
+
+              <h1 style="margin:0;font-family:Georgia,'Times New Roman',serif;font-size:24px;line-height:1.3;font-weight:700;color:${paleta.titleColor};">
                 ${tituloHeader}
               </h1>
+
+              <!-- Ornamento sutil -->
+              <div style="margin:14px auto 0 auto;width:48px;height:2px;background-color:${paleta.ornamentColor};border-radius:2px;"></div>
+
               ${blocoProtocolo}
             </td>
           </tr>
 
+          <!-- Corpo da mensagem -->
           <tr>
-            <td style="padding:28px 28px 22px 28px;background-color:${paleta.cardBg};">
+            <td style="padding:30px 32px 24px 32px;background-color:${paleta.cardBg};">
               ${blocoImagemCorpo}
               ${html || formatarCorpoHtml(text)}
               ${blocoCta}
             </td>
           </tr>
 
+          <!-- Bloco discreto de atendimento -->
           <tr>
-            <td style="padding:0 28px 26px 28px;">
-              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.contactBg};border:1px solid ${paleta.contactBorder};border-radius:16px;">
+            <td style="padding:0 32px 28px 32px;">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background-color:${paleta.accentBoxBg};border:1px solid ${paleta.accentBoxBorder};border-radius:12px;">
                 <tr>
-                  <td align="center" style="padding:18px 16px;">
-                    <div style="font-size:11px;font-weight:800;color:${paleta.contactTitleColor};text-transform:uppercase;letter-spacing:1px;margin-bottom:10px;">
-                      Atendimento & Secretaria
+                  <td align="center" style="padding:16px;">
+                    <div style="font-size:11px;font-weight:700;color:${paleta.accentLabelColor};text-transform:uppercase;letter-spacing:1.2px;margin-bottom:10px;">
+                      Dúvidas? Fale com a Secretaria
                     </div>
-                    <a href="https://wa.me/5568999816141" target="_blank" style="display:inline-block;background-color:#16A34A;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:700;padding:9px 18px;border-radius:999px;margin:3px;">
-                      WhatsApp: (68) 99981-6141
+                    <a href="https://wa.me/5568999816141" target="_blank" style="display:inline-block;background-color:#15803D;color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:600;padding:8px 16px;border-radius:6px;margin:3px;">
+                      WhatsApp (68) 99981-6141
                     </a>
-                    <a href="https://instagram.com/nocompasso.acre" target="_blank" style="display:inline-block;background:${paleta.ctaBg};background-color:${paleta.ctaFallback};color:#FFFFFF;text-decoration:none;font-size:12px;font-weight:700;padding:9px 18px;border-radius:999px;margin:3px;">
+                    <a href="https://instagram.com/nocompasso.acre" target="_blank" style="display:inline-block;background-color:#FFFFFF;color:${paleta.accentLabelColor};border:1px solid ${paleta.secCtaBorder};text-decoration:none;font-size:12px;font-weight:600;padding:7px 16px;border-radius:6px;margin:3px;">
                       @nocompasso.acre
                     </a>
                   </td>
@@ -257,13 +287,14 @@ export default async function handler(req, res) {
             </td>
           </tr>
 
+          <!-- Rodapé refinado -->
           <tr>
-            <td align="center" style="background-color:${paleta.footerBg};padding:20px;color:${paleta.footerText};font-size:11.5px;line-height:1.6;">
-              <strong style="color:#FFFFFF;font-size:13.5px;display:block;margin-bottom:3px;">
+            <td align="center" style="background-color:${paleta.footerBg};border-top:1px solid ${paleta.footerBorder};padding:22px 24px;color:${paleta.footerText};font-size:12px;line-height:1.65;">
+              <strong style="font-family:Georgia,'Times New Roman',serif;color:${paleta.footerTitle};font-size:14.5px;display:block;margin-bottom:3px;">
                 No Compasso Studio de Dança
               </strong>
               Estrada das Placas, 1909 — Rio Branco, Acre<br/>
-              <a href="${siteUrl}" style="color:${paleta.footerLink};text-decoration:underline;font-weight:600;">Acessar Portal Oficial</a>
+              <a href="${siteUrl}" style="color:${paleta.footerTitle};text-decoration:underline;font-weight:600;">Acessar Portal do Aluno</a>
             </td>
           </tr>
 
@@ -276,7 +307,7 @@ export default async function handler(req, res) {
 
   const payloadBrevo = {
     sender: {
-      name: 'Studio de Dança No Compasso',
+      name: 'No Compasso Studio de Dança',
       email: senderEmail,
     },
     to: [{ email: to }],
