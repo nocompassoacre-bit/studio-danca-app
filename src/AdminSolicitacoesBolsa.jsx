@@ -31,6 +31,7 @@ import {
   Edit3,
   Plus,
   Send,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -64,6 +65,9 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
   const [modalEmailGeralAberto, setModalEmailGeralAberto] = useState(false);
   const [publicoEmailGeral, setPublicoEmailGeral] = useState('todos'); // todos | pendente | aprovado
   const [editalFiltroEmail, setEditalFiltroEmail] = useState('todos');
+  const [temaEmailGeral, setTemaEmailGeral] = useState('salao'); // salao | ballet
+  const [fotoEmailBase64, setFotoEmailBase64] = useState('');
+  const [fotoEmailLegenda, setFotoEmailLegenda] = useState('');
   const [assuntoEmailGeral, setAssuntoEmailGeral] = useState('');
   const [mensagemEmailGeral, setMensagemEmailGeral] = useState('');
   const [enviandoComunicadoGeral, setEnviandoComunicadoGeral] = useState(false);
@@ -244,12 +248,63 @@ export default function AdminSolicitacoesBolsa({ recarregarGeral }) {
     setTimeout(() => setCopiadoId(''), 2500);
   };
 
-  // Envia via /api/enviar-email e valida se o Brevo aceitou o envio
-  const enviarEmailSistema = async ({ to, subject, text, tipo, protocolo, nome }) => {
+  // Lê e redimensiona a imagem escolhida para enviar no corpo do e-mail
+  const handleSelecionarFotoEmail = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) {
+      setFotoEmailBase64('');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        const maxW = 900;
+        const escala = img.width > maxW ? maxW / img.width : 1;
+        canvas.width = Math.round(img.width * escala);
+        canvas.height = Math.round(img.height * escala);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        setFotoEmailBase64(canvas.toDataURL('image/jpeg', 0.85));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Envia via /api/enviar-email com suporte a paleta temática, badge, protocolo e imagem
+  const enviarEmailSistema = async ({
+    to,
+    subject,
+    text,
+    tipo,
+    protocolo,
+    nome,
+    tema,
+    badge,
+    tituloDestaque,
+    imagemBase64,
+    imagemLegenda,
+    ctaTexto,
+    ctaUrl,
+  }) => {
     const resp = await fetch('/api/enviar-email', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ to, subject, text }),
+      body: JSON.stringify({
+        to,
+        subject,
+        text,
+        tema: tema || 'auto',
+        badge,
+        tituloDestaque,
+        protocolo,
+        imagemBase64,
+        imagemLegenda,
+        ctaTexto,
+        ctaUrl,
+      }),
     });
 
     const data = await resp.json().catch(() => ({}));
@@ -297,6 +352,8 @@ Direção — Studio de Dança No Compasso`;
         tipo: 'lembrete_bolsa',
         protocolo: sol.protocolo,
         nome: sol.nome,
+        badge: 'Lembrete Oficial • Seleção de Bolsistas',
+        tituloDestaque: sol.editalTitulo,
       });
 
       await updateDoc(doc(db, 'solicitacoes_bolsa', sol.id), {
@@ -357,6 +414,8 @@ Direção — Studio de Dança No Compasso`;
             tipo: 'lembrete_bolsa_lote',
             protocolo: sol.protocolo,
             nome: sol.nome,
+            badge: 'Lembrete Oficial • Seleção de Bolsistas',
+            tituloDestaque: sol.editalTitulo,
           });
 
           await updateDoc(doc(db, 'solicitacoes_bolsa', sol.id), {
@@ -418,7 +477,7 @@ Direção — Studio de Dança No Compasso`;
 
     try {
       for (const sol of destinatariosComunicadoGeral) {
-        const textoPersonalizado = `Olá, ${sol.nome}! (Protocolo: ${sol.protocolo})\n\n${mensagemEmailGeral.trim()}\n\nAtenciosamente,\nDireção — Studio de Dança No Compasso`;
+        const textoPersonalizado = `Olá, ${sol.nome}!\n\n${mensagemEmailGeral.trim()}\n\nAtenciosamente,\nDireção — Studio de Dança No Compasso`;
 
         try {
           await enviarEmailSistema({
@@ -428,6 +487,14 @@ Direção — Studio de Dança No Compasso`;
             tipo: 'comunicado_geral_bolsa',
             protocolo: sol.protocolo,
             nome: sol.nome,
+            tema: temaEmailGeral,
+            badge:
+              temaEmailGeral === 'ballet'
+                ? 'Ballet Clássico • Comunicado Oficial'
+                : 'Dança de Salão • Comunicado Oficial',
+            tituloDestaque: assuntoEmailGeral.trim(),
+            imagemBase64: fotoEmailBase64 || undefined,
+            imagemLegenda: fotoEmailLegenda.trim() || undefined,
           });
           enviados++;
         } catch (err) {
@@ -444,6 +511,8 @@ Direção — Studio de Dança No Compasso`;
         setModalEmailGeralAberto(false);
         setAssuntoEmailGeral('');
         setMensagemEmailGeral('');
+        setFotoEmailBase64('');
+        setFotoEmailLegenda('');
       }
     } finally {
       setEnviandoComunicadoGeral(false);
@@ -624,10 +693,14 @@ Direção — Studio de Dança No Compasso`;
         await enviarEmailSistema({
           to: sol.email,
           subject: `Parabéns! Você foi aprovado(a) na Seleção de Bolsistas — Studio No Compasso`,
-          text: `Olá, ${sol.nome}!\n\nÉ com alegria que informamos a sua APROVAÇÃO no processo seletivo "${sol.editalTitulo}"!\n\nSeu acesso ao Portal do Bolsista já está HABILITADO com o e-mail e a senha que você cadastrou na inscrição:\nLink de acesso: ${window.location.origin}/login\nUsuário: ${sol.email}\n\nNos vemos nos ensaios e turmas!\nDireção — Studio de Dança No Compasso`,
+          text: `Olá, ${sol.nome}!\n\nÉ com alegria que informamos a sua APROVAÇÃO no processo seletivo "${sol.editalTitulo}"!\n\nSeu acesso ao Portal do Bolsista já está HABILITADO com o e-mail e a senha que você cadastrou na inscrição:\nUsuário: ${sol.email}\n\nNos vemos nos ensaios e turmas!\nDireção — Studio de Dança No Compasso`,
           tipo: 'aprovacao_bolsa',
           protocolo: sol.protocolo,
           nome: sol.nome,
+          badge: 'Resultado Oficial • Aprovado(a)',
+          tituloDestaque: 'Bem-vindo(a) à Equipe de Bolsistas!',
+          ctaTexto: 'Acessar Portal do Bolsista',
+          ctaUrl: `${window.location.origin}/login`,
         });
       } catch (emailErr) {
         avisoEmail = `porém o e-mail falhou (${emailErr.message}).`;
@@ -1207,15 +1280,15 @@ Direção — Studio de Dança No Compasso`;
 
       {/* MODAL DE COMUNICADO GERAL PERSONALIZADO POR E-MAIL */}
       {modalEmailGeralAberto && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleDispararComunicadoGeral}
-            className="bg-white rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-4"
+            className="bg-white rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto"
           >
             <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
               <div>
                 <span className="text-[10px] font-bold uppercase text-sky-600 block">
-                  Disparo em Massa • Brevo
+                  Disparo em Massa • Layout Oficial
                 </span>
                 <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
                   Enviar Comunicado Geral por E-mail
@@ -1265,6 +1338,67 @@ Direção — Studio de Dança No Compasso`;
               </div>
             </div>
 
+            {/* PALETA TEMÁTICA E FOTO NO CORPO */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                  Paleta Visual do E-mail
+                </label>
+                <select
+                  value={temaEmailGeral}
+                  onChange={(e) => setTemaEmailGeral(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2 text-xs font-bold text-zinc-900"
+                >
+                  <option value="salao">Dança de Salão (Vinho, Marsala e Prata)</option>
+                  <option value="ballet">Ballet (Marsala, Rosa e Clarinho)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1 flex items-center gap-1">
+                  <ImageIcon size={13} className="text-[#D81B60]" /> Foto / Banner no Corpo
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleSelecionarFotoEmail}
+                  className="w-full rounded-xl border border-zinc-300 p-1.5 text-xs text-zinc-700"
+                />
+              </div>
+            </div>
+
+            {fotoEmailBase64 && (
+              <div className="p-3 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-emerald-700">
+                    ✓ Foto pronta para ser exibida no corpo do e-mail
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFotoEmailBase64('');
+                      setFotoEmailLegenda('');
+                    }}
+                    className="text-[11px] font-bold text-red-600 hover:underline"
+                  >
+                    Remover foto
+                  </button>
+                </div>
+                <img
+                  src={fotoEmailBase64}
+                  alt="Prévia da foto no e-mail"
+                  className="max-h-36 rounded-xl object-cover border border-zinc-300"
+                />
+                <input
+                  type="text"
+                  placeholder="Legenda opcional abaixo da foto..."
+                  value={fotoEmailLegenda}
+                  onChange={(e) => setFotoEmailLegenda(e.target.value)}
+                  className="w-full rounded-lg border border-zinc-300 p-2 text-xs"
+                />
+              </div>
+            )}
+
             <div className="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-950 font-semibold">
               Destinatários selecionados: <strong>{destinatariosComunicadoGeral.length}</strong>{' '}
               candidato(s)
@@ -1289,7 +1423,7 @@ Direção — Studio de Dança No Compasso`;
                 Mensagem *
               </label>
               <textarea
-                rows="5"
+                rows="4"
                 required
                 placeholder="Digite o aviso que será enviado (o sistema inclui automaticamente o nome e protocolo de cada candidato)..."
                 value={mensagemEmailGeral}
