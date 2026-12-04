@@ -5,9 +5,11 @@ import {
 import {
   ArrowLeft, Users, FileText, BookOpen, Mail,
   CheckCircle2, Clock, Trash2, UserPlus, Save, Plus,
-  Bold, Italic, Underline, Link2, Paperclip, Smile, Send, Eye, X, Image as ImageIcon, Calendar
+  Bold, Italic, Underline, Link2, Paperclip, Smile, Send, Eye, X, Image as ImageIcon, Calendar,
+  Edit3, Download, ExternalLink
 } from 'lucide-react';
 import { db } from './firebase';
+import { gerarPdfPedagogico } from './utils/pdfPedagogico';
 
 const EMOJIS_RAPIDOS = [
   '💃', '🕺', '🎶', '✨', '🔥', '❤️', '👏', '📅',
@@ -31,10 +33,19 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
   );
   const [novaDataEdit, setNovaDataEdit] = useState('');
   const [salvandoEmenta, setSalvandoEmenta] = useState(false);
+  const [excluindoEmenta, setExcluindoEmenta] = useState(false);
 
   const [tipoPlano, setTipoPlano] = useState('turma');
   const [tituloPlano, setTituloPlano] = useState('');
   const [conteudoPlano, setConteudoPlano] = useState('');
+
+  // Estados de edição e exclusão de planos na coordenação
+  const [planoEditandoId, setPlanoEditandoId] = useState(null);
+  const [editTipoPlano, setEditTipoPlano] = useState('turma');
+  const [editTituloPlano, setEditTituloPlano] = useState('');
+  const [editConteudoPlano, setEditConteudoPlano] = useState('');
+  const [salvandoEdicaoPlano, setSalvandoEdicaoPlano] = useState(false);
+  const [excluindoPlanoId, setExcluindoPlanoId] = useState(null);
 
   const textoPadraoEmail = `<p>Tudo bem? Passando para compartilhar informações importantes sobre a nossa turma de <strong>${curso.titulo}</strong>.</p><p><br></p><p>📅 <strong>Dias:</strong> ${curso.dataInfo}<br>⏰ <strong>Horário:</strong> ${curso.horaInicio || '19:00'} às ${curso.horarioFim || '21:00'}</p><p><br></p><p>Qualquer dúvida, estamos à disposição! Nos vemos na pista! 💃🕺</p>`;
 
@@ -55,17 +66,28 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     return papeis.includes('aluno') || papeis.includes('bolsista');
   });
 
+  const carregarPlanosTurma = async () => {
+    const planSnap = await getDocs(
+      query(collection(db, 'planos_aula'), where('cursoId', '==', curso.id))
+    );
+    const listaPlanos = planSnap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.dataCriacao || '').localeCompare(a.dataCriacao || ''));
+    setPlanos(listaPlanos);
+    return listaPlanos;
+  };
+
   const carregarDadosTurma = async () => {
     setCarregando(true);
     try {
-      const [matSnap, planSnap] = await Promise.all([
+      const [matSnap, listaPlanos] = await Promise.all([
         getDocs(query(collection(db, 'matriculas'), where('cursoId', '==', curso.id))),
-        getDocs(query(collection(db, 'planos_aula'), where('cursoId', '==', curso.id))),
+        carregarPlanosTurma(),
       ]);
       const listaMat = matSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       setMatriculas(listaMat);
       setDestinatariosSelecionados(listaMat.map((m) => m.id));
-      setPlanos(planSnap.docs.map((d) => ({ id: d.id, ...d.data() })));
+      setPlanos(listaPlanos);
     } catch (err) {
       console.error('Erro ao carregar detalhes do curso:', err);
     } finally {
@@ -75,8 +97,10 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
 
   useEffect(() => {
     carregarDadosTurma();
+    setEmenta(curso.ementa || '');
     setDatasAulasEdit(Array.isArray(curso.datasAulas) ? [...curso.datasAulas].sort() : []);
     setProfId(curso.profId || '');
+    setPlanoEditandoId(null);
   }, [curso.id]);
 
   useEffect(() => {
@@ -460,7 +484,6 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     }
   };
 
-  // Permite alternar entre Aluno e Bolsista Escalado diretamente na lista da turma
   const handleAlternarCategoriaMatricula = async (item) => {
     const novaCategoria = item.roleParticipante === 'bolsista' ? 'aluno' : 'bolsista';
     try {
@@ -524,6 +547,25 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     }
   };
 
+  const handleExcluirEmenta = async () => {
+    const confirmou = window.confirm(
+      'Tem certeza de que deseja excluir/limpar a ementa deste curso?'
+    );
+    if (!confirmou) return;
+
+    setExcluindoEmenta(true);
+    try {
+      await updateDoc(doc(db, 'cursos', curso.id), { ementa: '' });
+      setEmenta('');
+      alert('Ementa excluída com sucesso!');
+      recarregarGeral();
+    } catch (err) {
+      alert('Erro ao excluir ementa: ' + err.message);
+    } finally {
+      setExcluindoEmenta(false);
+    }
+  };
+
   const handleCriarPlano = async (e) => {
     e.preventDefault();
     try {
@@ -531,16 +573,86 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
         cursoId: curso.id,
         profId: curso.profId || '',
         tipo: tipoPlano,
-        titulo: tituloPlano,
-        conteudo: conteudoPlano,
+        titulo: tituloPlano.trim(),
+        conteudo: conteudoPlano.trim(),
         dataCriacao: new Date().toISOString().split('T')[0],
       });
       setTituloPlano('');
       setConteudoPlano('');
-      carregarDadosTurma();
+      await carregarPlanosTurma();
     } catch (err) {
       alert('Erro ao salvar plano: ' + err.message);
     }
+  };
+
+  const iniciarEdicaoPlano = (plano) => {
+    setPlanoEditandoId(plano.id);
+    setEditTipoPlano(plano.tipo || 'turma');
+    setEditTituloPlano(plano.titulo || '');
+    setEditConteudoPlano(plano.conteudo || '');
+  };
+
+  const cancelarEdicaoPlano = () => {
+    setPlanoEditandoId(null);
+    setEditTipoPlano('turma');
+    setEditTituloPlano('');
+    setEditConteudoPlano('');
+  };
+
+  const handleSalvarEdicaoPlano = async (e, planoId) => {
+    e.preventDefault();
+    if (!planoId) return;
+
+    setSalvandoEdicaoPlano(true);
+    try {
+      await updateDoc(doc(db, 'planos_aula', planoId), {
+        tipo: editTipoPlano,
+        titulo: editTituloPlano.trim(),
+        conteudo: editConteudoPlano.trim(),
+        atualizadoEm: new Date().toISOString(),
+        atualizadoPor: 'Coordenação',
+      });
+      cancelarEdicaoPlano();
+      await carregarPlanosTurma();
+      alert('Plano atualizado com sucesso!');
+    } catch (err) {
+      alert('Erro ao atualizar plano: ' + err.message);
+    } finally {
+      setSalvandoEdicaoPlano(false);
+    }
+  };
+
+  const handleExcluirPlano = async (plano) => {
+    if (!plano?.id) return;
+    const confirmou = window.confirm(
+      `Deseja realmente excluir "${plano.titulo || 'este plano'}"?`
+    );
+    if (!confirmou) return;
+
+    setExcluindoPlanoId(plano.id);
+    try {
+      await deleteDoc(doc(db, 'planos_aula', plano.id));
+      if (planoEditandoId === plano.id) {
+        cancelarEdicaoPlano();
+      }
+      await carregarPlanosTurma();
+      alert('Plano excluído com sucesso!');
+    } catch (err) {
+      alert('Erro ao excluir plano: ' + err.message);
+    } finally {
+      setExcluindoPlanoId(null);
+    }
+  };
+
+  const handleExportarPdf = (modo, acao) => {
+    gerarPdfPedagogico({
+      modo,
+      acao,
+      curso,
+      ementa,
+      planos,
+      nomeProfessor: curso.professoresNomes || 'Coordenação',
+    });
   };
 
   const primeiroInscritoPreview = inscritosCompletos[0]?.saudacaoPersonalizada || 'Nome do Aluno ou Responsável';
@@ -622,6 +734,75 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
           >
             <FileText size={15} /> Planos de Aula ({planos.length})
           </button>
+        </div>
+
+        {/* Barra de Exportação em PDF (Plano + Ementa, Só Ementa ou Só Plano) */}
+        <div className="mt-4 pt-4 border-t border-zinc-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <span className="text-[11px] font-bold uppercase text-zinc-500">
+            Exportar PDF do Curso:
+          </span>
+
+          <div className="flex flex-wrap gap-2">
+            <div className="inline-flex items-center rounded-xl border border-zinc-200 bg-zinc-50 p-1 gap-1">
+              <span className="px-2 text-[11px] font-bold uppercase text-[#4A041C]">
+                Plano + Ementa
+              </span>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('completo', 'abrir')}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-700 border border-zinc-200 hover:bg-zinc-100"
+              >
+                <ExternalLink size={12} /> Abrir
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('completo', 'baixar')}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#D81B60]"
+              >
+                <Download size={12} /> Baixar
+              </button>
+            </div>
+
+            <div className="inline-flex items-center rounded-xl border border-zinc-200 bg-zinc-50 p-1 gap-1">
+              <span className="px-2 text-[11px] font-bold uppercase text-[#4A041C]">
+                Só Ementa
+              </span>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('ementa', 'abrir')}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-700 border border-zinc-200 hover:bg-zinc-100"
+              >
+                <ExternalLink size={12} /> Abrir
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('ementa', 'baixar')}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#D81B60]"
+              >
+                <Download size={12} /> Baixar
+              </button>
+            </div>
+
+            <div className="inline-flex items-center rounded-xl border border-zinc-200 bg-zinc-50 p-1 gap-1">
+              <span className="px-2 text-[11px] font-bold uppercase text-[#4A041C]">
+                Só Plano
+              </span>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('plano', 'abrir')}
+                className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-zinc-700 border border-zinc-200 hover:bg-zinc-100"
+              >
+                <ExternalLink size={12} /> Abrir
+              </button>
+              <button
+                type="button"
+                onClick={() => handleExportarPdf('plano', 'baixar')}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-[#D81B60]"
+              >
+                <Download size={12} /> Baixar
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -1067,13 +1248,26 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
               />
             </div>
 
-            <button
-              type="submit"
-              disabled={salvandoEmenta}
-              className="flex items-center gap-2 rounded-xl bg-[#4A041C] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#2D0210]"
-            >
-              <Save size={15} /> {salvandoEmenta ? 'Salvando...' : 'Salvar Ementa, Datas & Professor'}
-            </button>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={salvandoEmenta}
+                className="flex items-center gap-2 rounded-xl bg-[#4A041C] px-5 py-2.5 text-xs font-bold uppercase text-white hover:bg-[#2D0210]"
+              >
+                <Save size={15} /> {salvandoEmenta ? 'Salvando...' : 'Salvar Ementa, Datas & Professor'}
+              </button>
+
+              {Boolean((ementa || '').trim()) && (
+                <button
+                  type="button"
+                  disabled={excluindoEmenta}
+                  onClick={handleExcluirEmenta}
+                  className="inline-flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-bold uppercase text-red-700 hover:bg-red-100 disabled:opacity-60"
+                >
+                  <Trash2 size={15} /> {excluindoEmenta ? 'Excluindo...' : 'Excluir Ementa'}
+                </button>
+              )}
+            </div>
           </form>
         </div>
       )}
@@ -1133,18 +1327,114 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
                 Nenhum plano de curso ou aula cadastrado para esta turma ainda.
               </div>
             ) : (
-              planos.map((pl) => (
-                <div key={pl.id} className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="px-2.5 py-0.5 rounded bg-pink-50 text-[#D81B60] text-[10px] font-bold uppercase">
-                      {pl.tipo === 'curso' ? 'Plano de Curso' : 'Plano de Turma'}
-                    </span>
-                    <span className="text-xs text-zinc-400">{pl.dataCriacao}</span>
+              planos.map((pl) => {
+                const emEdicao = planoEditandoId === pl.id;
+
+                return (
+                  <div key={pl.id} className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
+                    {emEdicao ? (
+                      <form
+                        onSubmit={(e) => handleSalvarEdicaoPlano(e, pl.id)}
+                        className="space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase text-[#4A041C]">
+                            Editando Plano
+                          </span>
+                          <button
+                            type="button"
+                            onClick={cancelarEdicaoPlano}
+                            className="inline-flex items-center gap-1 text-xs font-semibold text-zinc-500 hover:text-zinc-800"
+                          >
+                            <X size={14} /> Cancelar
+                          </button>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Tipo</label>
+                          <select
+                            value={editTipoPlano}
+                            onChange={(e) => setEditTipoPlano(e.target.value)}
+                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                          >
+                            <option value="curso">Plano Geral do Curso</option>
+                            <option value="turma">Plano de Aula / Cronograma</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Título / Aula</label>
+                          <input
+                            type="text"
+                            required
+                            value={editTituloPlano}
+                            onChange={(e) => setEditTituloPlano(e.target.value)}
+                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Conteúdo Detalhado</label>
+                          <textarea
+                            rows="5"
+                            required
+                            value={editConteudoPlano}
+                            onChange={(e) => setEditConteudoPlano(e.target.value)}
+                            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
+                          />
+                        </div>
+
+                        <div className="flex flex-wrap gap-2 pt-1">
+                          <button
+                            type="submit"
+                            disabled={salvandoEdicaoPlano}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-[#4A041C] px-4 py-2 text-xs font-bold uppercase text-white hover:bg-[#D81B60]"
+                          >
+                            <Save size={14} />
+                            {salvandoEdicaoPlano ? 'Salvando...' : 'Salvar Alterações'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={cancelarEdicaoPlano}
+                            className="rounded-xl border border-zinc-300 px-4 py-2 text-xs font-bold uppercase text-zinc-700 hover:bg-zinc-100"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <>
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <span className="px-2.5 py-0.5 rounded bg-pink-50 text-[#D81B60] text-[10px] font-bold uppercase">
+                            {pl.tipo === 'curso' ? 'Plano de Curso' : 'Plano de Turma'}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs text-zinc-400">{pl.dataCriacao}</span>
+                            <button
+                              type="button"
+                              onClick={() => iniciarEdicaoPlano(pl)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 px-2.5 py-1 text-[11px] font-bold uppercase text-zinc-700 hover:bg-zinc-100"
+                            >
+                              <Edit3 size={12} /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              disabled={excluindoPlanoId === pl.id}
+                              onClick={() => handleExcluirPlano(pl)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-bold uppercase text-red-700 hover:bg-red-100 disabled:opacity-60"
+                            >
+                              <Trash2 size={12} />
+                              {excluindoPlanoId === pl.id ? 'Excluindo...' : 'Excluir'}
+                            </button>
+                          </div>
+                        </div>
+                        <h4 className="font-bold text-zinc-900">{pl.titulo}</h4>
+                        <p className="text-sm text-zinc-600 mt-2 whitespace-pre-line">{pl.conteudo}</p>
+                      </>
+                    )}
                   </div>
-                  <h4 className="font-bold text-zinc-900">{pl.titulo}</h4>
-                  <p className="text-sm text-zinc-600 mt-2 whitespace-pre-line">{pl.conteudo}</p>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
