@@ -40,6 +40,8 @@ import { db } from './firebase';
 import { useAuth } from './AuthContext';
 
 const CHAVE_PIX_STUDIO = '20936547000100';
+// Chave de controle temporária: mude para true quando a conta Mercado Pago do CNPJ estiver regularizada
+const MERCADO_PAGO_ATIVO = false;
 
 const DIAS_SEMANA_MAP = [
   { idx: 0, chaves: ['dom', 'domingo'] },
@@ -235,7 +237,6 @@ export default function PainelAluno() {
                 });
               }
 
-              // Disparo automático do e-mail de confirmação com dias e Google Agenda
               const cursoSnap = await getDoc(doc(db, 'cursos', finData.cursoId));
               const cursoInfo = cursoSnap.exists()
                 ? { id: cursoSnap.id, ...cursoSnap.data() }
@@ -396,6 +397,10 @@ export default function PainelAluno() {
   };
 
   const pagarInscricaoLogadaMP = async () => {
+    if (!MERCADO_PAGO_ATIVO) {
+      alert('Pagamento online via Mercado Pago temporariamente suspenso. Utilize o PIX Direto abaixo.');
+      return;
+    }
     if (!cursoModalInscricao) return;
     setProcessandoModal(true);
     try {
@@ -540,7 +545,6 @@ export default function PainelAluno() {
         criadoEm: new Date().toISOString(),
       });
 
-      // Envia e-mail automático para o aluno titular
       enviarEmailConfirmacaoMatricula({
         nomeAluno: nomeTitular,
         emailAluno: userData?.email || user.email,
@@ -549,7 +553,6 @@ export default function PainelAluno() {
         parceiroNome: modalidadeRapida === 'casal' ? nomeDupla : '',
       });
 
-      // Se for casal, envia também para o e-mail da dupla
       if (modalidadeRapida === 'casal' && emailDupla) {
         enviarEmailConfirmacaoMatricula({
           nomeAluno: nomeDupla,
@@ -1446,9 +1449,6 @@ export default function PainelAluno() {
         )}
       </main>
 
-      {/* ===================================================================== */}
-      {/* MODAL DE INSCRIÇÃO RÁPIDA (COM MÁSCARAS FIXAS NA DUPLA)                 */}
-      {/* ===================================================================== */}
       {cursoModalInscricao && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-3xl max-w-lg w-full border border-zinc-200 shadow-2xl overflow-hidden my-8">
@@ -1631,19 +1631,21 @@ export default function PainelAluno() {
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  disabled={processandoModal}
-                  onClick={pagarInscricaoLogadaMP}
-                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 py-3 text-xs font-bold uppercase text-white shadow"
-                >
-                  {processandoModal ? 'Abrindo Mercado Pago...' : 'Pagar Agora no Mercado Pago'}
-                  <ExternalLink size={15} />
-                </button>
+                {MERCADO_PAGO_ATIVO && (
+                  <button
+                    type="button"
+                    disabled={processandoModal}
+                    onClick={pagarInscricaoLogadaMP}
+                    className="w-full flex items-center justify-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 py-3 text-xs font-bold uppercase text-white shadow"
+                  >
+                    {processandoModal ? 'Abrindo Mercado Pago...' : 'Pagar Agora no Mercado Pago'}
+                    <ExternalLink size={15} />
+                  </button>
+                )}
 
                 <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2.5">
                   <span className="block text-[11px] font-bold uppercase text-[#4A041C]">
-                    Ou pague via PIX Direto:
+                    {MERCADO_PAGO_ATIVO ? 'Ou pague via PIX Direto:' : 'Pagamento via PIX Direto:'}
                   </span>
                   <div className="flex items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-zinc-300">
                     <span className="font-mono text-xs font-bold">{CHAVE_PIX_STUDIO}</span>
@@ -1686,10 +1688,6 @@ export default function PainelAluno() {
     </div>
   );
 }
-
-// =========================================================================
-// FUNÇÕES DE NOTIFICAÇÃO E GOOGLE AGENDA
-// =========================================================================
 
 function gerarLinkGoogleAgenda(curso) {
   const tituloCurso = curso?.titulo || curso?.nome || 'Aula de Dança';
