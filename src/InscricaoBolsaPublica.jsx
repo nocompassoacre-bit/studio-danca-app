@@ -255,7 +255,8 @@ async function buscarInscricaoExistenteNoEdital(editalIdAtual, cpfInformado, ema
 
   const qEdital = query(
     collection(db, 'solicitacoes_bolsa'),
-    where('editalId', '==', editalIdAtual)
+    where('editalId', '==', editalIdAtual),
+    where('status', '==', 'pendente')
   );
   const snap = await getDocs(qEdital);
 
@@ -463,7 +464,6 @@ export default function InscricaoBolsaPublica() {
       aplicarMascaraTelefone(sol.telefoneResponsavelLegal || '')
     );
 
-    // Restaura campos extras da Seção 2
     const mapaS2Restaurado = { ...respostasSecao2 };
     const outrosS2Restaurados = {};
     camposSecao2Ativos.forEach((c) => {
@@ -492,7 +492,6 @@ export default function InscricaoBolsaPublica() {
         : ['Forró']
     );
 
-    // Restaura perguntas da Seção 3
     const mapaRestaurado = { ...respostasPerguntas };
     const outrosRestaurados = {};
 
@@ -512,7 +511,6 @@ export default function InscricaoBolsaPublica() {
     setRespostasPerguntas(mapaRestaurado);
     setOutrosEspecificar(outrosRestaurados);
 
-    // Marca termos da Seção 4 como aceitos na edição
     const s4Marcados = {};
     termosSecao4Ativos.forEach((t) => {
       s4Marcados[t.id] = true;
@@ -544,16 +542,7 @@ export default function InscricaoBolsaPublica() {
     try {
       const encontrada = await buscarInscricaoExistenteNoEdital(edital.id, formatado);
       if (encontrada) {
-        if (encontrada.status !== 'pendente') {
-          setErroEtapa(
-            `Esta inscrição (${encontrada.protocolo}) já foi avaliada pela coordenação (${
-              encontrada.status === 'aprovado' ? 'Aprovada' : 'Encerrada'
-            }) e não pode mais ser alterada.`
-          );
-          setInscricaoEmEdicao(null);
-        } else {
-          carregarDadosParaEdicao(encontrada);
-        }
+        carregarDadosParaEdicao(encontrada);
       } else {
         setInscricaoEmEdicao(null);
       }
@@ -599,7 +588,6 @@ export default function InscricaoBolsaPublica() {
       return;
     }
 
-    // Valida campos extras da Seção 2
     for (const c of camposSecao2Ativos) {
       const val = (respostasSecao2[c.id] || '').trim();
       if (c.obrigatoria && !val) {
@@ -619,12 +607,6 @@ export default function InscricaoBolsaPublica() {
     try {
       const duplicada = await buscarInscricaoExistenteNoEdital(edital.id, cpf, email);
       if (duplicada && duplicada.id !== inscricaoEmEdicao?.id) {
-        if (duplicada.status !== 'pendente') {
-          setErroEtapa(
-            `Esta inscrição (${duplicada.protocolo}) já foi avaliada e não pode mais ser alterada.`
-          );
-          return;
-        }
         carregarDadosParaEdicao(duplicada);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
@@ -768,7 +750,6 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
       const dataAvaliacaoTexto =
         edital?.dataAvaliacao || '09 de janeiro de 2027 (sábado), das 14h às 16h';
 
-      // Consolida respostas extras da Seção 2
       const secao2RespostasDetalhadas = [];
       camposSecao2Ativos.forEach((c) => {
         const bruto = (respostasSecao2[c.id] || '').trim();
@@ -786,7 +767,6 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
         });
       });
 
-      // Consolida respostas da Seção 3
       const respostasConsolidadas = {};
       const perguntasDetalhadas = [];
 
@@ -1294,7 +1274,6 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                   />
                 </div>
 
-                {/* PERGUNTAS EXTRAS CONFIGURÁVEIS DA SEÇÃO 2 */}
                 {camposSecao2Ativos.length > 0 && (
                   <div className="pt-3 border-t border-zinc-200 space-y-4">
                     <p className="text-xs font-bold uppercase text-[#4A041C]">
