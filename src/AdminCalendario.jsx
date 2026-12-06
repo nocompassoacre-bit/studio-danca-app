@@ -121,18 +121,19 @@ export default function AdminCalendario({
       const datas = Array.isArray(c.datasAulas) ? c.datasAulas : [];
       for (const dt of datas) {
         const iso = normalizarDataIso(dt);
-        if (!iso) continue;
-        lista.push({
-          id: `curso_${c.id}_${iso}`,
-          cursoId: c.id,
-          data: iso,
-          tipo: 'curso',
-          titulo: c.titulo || 'Curso',
-          subtitulo: `${c.frente || 'Studio'} • ${c.estilo || ''} • Prof: ${
-            c.professoresNomes || 'Equipe'
-          }`,
-          horario: `${c.horaInicio || '19:00'} – ${c.horarioFim || '21:00'}`,
-        });
+        if (iso) {
+          lista.push({
+            id: `curso_${c.id}_${iso}`,
+            cursoId: c.id,
+            data: iso,
+            tipo: 'curso',
+            titulo: c.titulo || 'Curso',
+            subtitulo: `${c.frente || 'Studio'} • ${c.estilo || ''} • Prof: ${
+              c.professoresNomes || 'Equipe'
+            }`,
+            horario: `${c.horaInicio || '19:00'} – ${c.horarioFim || '21:00'}`,
+          });
+        }
       }
     }
 
@@ -145,15 +146,16 @@ export default function AdminCalendario({
       for (let idx = 0; idx < sessoes.length; idx++) {
         const s = sessoes[idx];
         const iso = normalizarDataIso(s?.data);
-        if (!iso) continue;
-        lista.push({
-          id: `evento_${ev.id}_${idx}_${iso}`,
-          data: iso,
-          tipo: 'evento',
-          titulo: ev.titulo || 'Evento',
-          subtitulo: `Local: ${ev.local || 'A definir'}`,
-          horario: `${s.horaInicio || '19:00'} – ${s.horaFim || '22:00'}`,
-        });
+        if (iso) {
+          lista.push({
+            id: `evento_${ev.id}_${idx}_${iso}`,
+            data: iso,
+            tipo: 'evento',
+            titulo: ev.titulo || 'Evento',
+            subtitulo: `Local: ${ev.local || 'A definir'}`,
+            horario: `${s.horaInicio || '19:00'} – ${s.horaFim || '22:00'}`,
+          });
+        }
       }
     }
 
@@ -174,18 +176,19 @@ export default function AdminCalendario({
 
     for (const at of atividadesCalendario) {
       const iso = normalizarDataIso(at.data);
-      if (!iso) continue;
-      lista.push({
-        id: `ativ_${at.id}`,
-        docId: at.id,
-        data: iso,
-        tipo: 'atividade',
-        titulo: at.titulo || 'Atividade',
-        subtitulo: `${at.categoria || 'Agenda'} • ${at.local || 'Studio'}${
-          at.observacoes ? ` — ${at.observacoes}` : ''
-        }`,
-        horario: `${at.horaInicio || '19:00'} – ${at.horaFim || '20:30'}`,
-      });
+      if (iso) {
+        lista.push({
+          id: `ativ_${at.id}`,
+          docId: at.id,
+          data: iso,
+          tipo: 'atividade',
+          titulo: at.titulo || 'Atividade',
+          subtitulo: `${at.categoria || 'Agenda'} • ${at.local || 'Studio'}${
+            at.observacoes ? ` — ${at.observacoes}` : ''
+          }`,
+          horario: `${at.horaInicio || '19:00'} – ${at.horaFim || '20:30'}`,
+        });
+      }
     }
 
     return lista
@@ -199,9 +202,10 @@ export default function AdminCalendario({
   const mapaPorDia = useMemo(() => {
     const mapa = new Map();
     for (const item of todosCompromissosFiltradosTipo) {
-      if (!item.data.startsWith(anoMesAtual)) continue;
-      if (!mapa.has(item.data)) mapa.set(item.data, []);
-      mapa.get(item.data).push(item);
+      if (item.data.startsWith(anoMesAtual)) {
+        if (!mapa.has(item.data)) mapa.set(item.data, []);
+        mapa.get(item.data).push(item);
+      }
     }
     return mapa;
   }, [todosCompromissosFiltradosTipo, anoMesAtual]);
