@@ -490,6 +490,7 @@ export default function HomePublica() {
                   ? prod.variacoes.reduce((acc, v) => acc + Number(v.estoque || 0), 0)
                   : Number(prod.estoque || 0);
               const esgotado = estoqueTotal <= 0;
+              const fotoProduto = prod.cardUrl || prod.imagemUrl;
               const temPromo =
                 prod.precoPromocional &&
                 Number(prod.precoPromocional) > 0 &&
@@ -505,9 +506,9 @@ export default function HomePublica() {
                 >
                   {/* Imagem do Produto */}
                   <div className="relative h-52 w-full overflow-hidden bg-zinc-950">
-                    {prod.cardUrl ? (
+                    {fotoProduto ? (
                       <img
-                        src={prod.cardUrl}
+                        src={fotoProduto}
                         alt={prod.nome}
                         className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
                           esgotado ? 'opacity-50 grayscale' : ''
@@ -635,10 +636,10 @@ export default function HomePublica() {
               </button>
             </div>
 
-            {produtoDetalhes.cardUrl && (
+            {(produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl) && (
               <div className="h-60 w-full bg-zinc-950">
                 <img
-                  src={produtoDetalhes.cardUrl}
+                  src={produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl}
                   alt={produtoDetalhes.nome}
                   className="w-full h-full object-cover"
                 />
