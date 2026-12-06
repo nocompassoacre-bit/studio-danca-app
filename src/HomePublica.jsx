@@ -17,6 +17,9 @@ import {
   X,
   CheckCircle2,
   ArrowUpRight,
+  ShoppingBag,
+  Tag,
+  Layers,
 } from 'lucide-react';
 import { db } from './firebase';
 import LoginModal from './LoginModal';
@@ -34,15 +37,20 @@ export default function HomePublica() {
   const [perfilSelecionado, setPerfilSelecionado] = useState(null);
   const [cursos, setCursos] = useState([]);
   const [eventos, setEventos] = useState([]);
+  const [produtos, setProdutos] = useState([]);
   const [filtro, setFiltro] = useState('todos'); // 'todos' | 'Dança de Salão' | 'Ballet' | 'ferias'
+  const [filtroCategoriaProduto, setFiltroCategoriaProduto] = useState('todos');
   const [eventoDetalhes, setEventoDetalhes] = useState(null);
+  const [produtoDetalhes, setProdutoDetalhes] = useState(null);
+  const [variacaoEscolhida, setVariacaoEscolhida] = useState('');
 
   useEffect(() => {
     const carregarDadosPublicos = async () => {
       try {
-        const [snapCursos, snapEventos] = await Promise.all([
+        const [snapCursos, snapEventos, snapProdutos] = await Promise.all([
           getDocs(query(collection(db, 'cursos'), where('ativo', '==', true))),
           getDocs(collection(db, 'eventos')),
+          getDocs(collection(db, 'produtos')),
         ]);
 
         const listaCursos = snapCursos.docs.map((doc) => ({
@@ -55,10 +63,16 @@ export default function HomePublica() {
           .filter((ev) => ev.ativo !== false && !ev.apenasEquipeBolsistas)
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
+        const listaProdutos = snapProdutos.docs
+          .map((doc) => ({ id: doc.id, ...doc.data() }))
+          .filter((p) => p.ativo !== false)
+          .sort((a, b) => Number(Boolean(b.destaque)) - Number(Boolean(a.destaque)));
+
         setCursos(listaCursos);
         setEventos(listaEventos);
+        setProdutos(listaProdutos);
       } catch (error) {
-        console.error('Erro ao buscar cursos e eventos:', error);
+        console.error('Erro ao buscar dados públicos:', error);
       }
     };
     carregarDadosPublicos();
@@ -70,9 +84,39 @@ export default function HomePublica() {
     return (c.frente || 'Dança de Salão') === filtro;
   });
 
+  const categoriasProdutosDisponiveis = Array.from(
+    new Set(produtos.map((p) => p.categoria).filter(Boolean))
+  );
+
+  const produtosFiltrados = produtos.filter((p) =>
+    filtroCategoriaProduto === 'todos'
+      ? true
+      : p.categoria === filtroCategoriaProduto
+  );
+
   const handleComprarOuConfirmarEvento = (evento) => {
     setEventoDetalhes(null);
     navigate(`/inscricao/evento/${evento.id}`);
+  };
+
+  const abrirDetalhesProduto = (prod) => {
+    setProdutoDetalhes(prod);
+    if (prod.temVariacoes && Array.isArray(prod.variacoes) && prod.variacoes.length > 0) {
+      const primeiraDisponivel =
+        prod.variacoes.find((v) => Number(v.estoque || 0) > 0) || prod.variacoes[0];
+      setVariacaoEscolhida(primeiraDisponivel?.rotulo || '');
+    } else {
+      setVariacaoEscolhida('');
+    }
+  };
+
+  const handleEncomendarProdutoWhatsapp = (prod, variacao = '') => {
+    const precoFinal = Number(prod.precoPromocional || prod.preco || 0)
+      .toFixed(2)
+      .replace('.', ',');
+    const detalheVar = variacao ? ` — Opção/Tamanho: *${variacao}*` : '';
+    const texto = `Olá! Tenho interesse no produto *${prod.nome}*${detalheVar} (R$ ${precoFinal}) do catálogo do No Compasso Studio de Dança.`;
+    window.open(`https://wa.me/55689933619?text=${encodeURIComponent(texto)}`, '_blank');
   };
 
   const obterPrecoInteira = (ev) =>
@@ -246,7 +290,7 @@ export default function HomePublica() {
       </section>
 
       {/* SEÇÃO 2: EVENTOS, BAILES & ESPETÁCULOS */}
-      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70">
+      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-16 pt-10 border-t border-zinc-800/70">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#E5C17B] flex items-center gap-2">
@@ -282,7 +326,6 @@ export default function HomePublica() {
                   key={ev.id}
                   className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-xl"
                 >
-                  {/* Faixa superior temática */}
                   <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-5 py-3 flex items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#FDE68A]">
                       <Ticket size={14} /> {ev.tipo || 'Evento Especial'}
@@ -292,7 +335,6 @@ export default function HomePublica() {
                     </span>
                   </div>
 
-                  {/* Arte/Card do evento se cadastrado */}
                   {imagemEvento && (
                     <div className="h-44 w-full overflow-hidden bg-zinc-950">
                       <img
@@ -387,6 +429,301 @@ export default function HomePublica() {
           </div>
         )}
       </section>
+
+      {/* SEÇÃO 3: CATÁLOGO DE PRODUTOS (GARRAFAS, COLLANTS, SAPATILHAS & MAIS) */}
+      <section id="catalogo" className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
+          <div>
+            <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#D81B60] flex items-center gap-2">
+              <ShoppingBag size={14} /> Loja Oficial No Compasso
+            </span>
+            <h2 className="text-3xl md:text-4xl font-bold uppercase font-condensed mt-1">
+              Catálogo de Produtos & Acessórios
+            </h2>
+          </div>
+
+          {categoriasProdutosDisponiveis.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => setFiltroCategoriaProduto('todos')}
+                className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition ${
+                  filtroCategoriaProduto === 'todos'
+                    ? 'bg-[#D81B60] text-white'
+                    : 'bg-[#18181F] text-zinc-400 hover:text-white border border-zinc-800'
+                }`}
+              >
+                Todos
+              </button>
+              {categoriasProdutosDisponiveis.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setFiltroCategoriaProduto(cat)}
+                  className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition ${
+                    filtroCategoriaProduto === cat
+                      ? 'bg-[#D81B60] text-white'
+                      : 'bg-[#18181F] text-zinc-400 hover:text-white border border-zinc-800'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {produtosFiltrados.length === 0 ? (
+          <div className="rounded-2xl border border-zinc-800 bg-[#16161B] p-10 text-center text-zinc-400">
+            <p className="text-base font-semibold text-zinc-200">
+              Nosso catálogo de sapatilhas, collants, garrafas e uniformes está sendo atualizado!
+            </p>
+            <p className="text-xs mt-1">
+              Fale conosco pelo WhatsApp para consultar disponibilidade na recepção do Studio.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {produtosFiltrados.map((prod) => {
+              const estoqueTotal =
+                prod.temVariacoes && Array.isArray(prod.variacoes)
+                  ? prod.variacoes.reduce((acc, v) => acc + Number(v.estoque || 0), 0)
+                  : Number(prod.estoque || 0);
+              const esgotado = estoqueTotal <= 0;
+              const temPromo =
+                prod.precoPromocional &&
+                Number(prod.precoPromocional) > 0 &&
+                Number(prod.precoPromocional) < Number(prod.preco);
+              const precoExibicao = temPromo
+                ? Number(prod.precoPromocional)
+                : Number(prod.preco || 0);
+
+              return (
+                <div
+                  key={prod.id}
+                  className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-xl"
+                >
+                  {/* Imagem do Produto */}
+                  <div className="relative h-52 w-full overflow-hidden bg-zinc-950">
+                    {prod.cardUrl ? (
+                      <img
+                        src={prod.cardUrl}
+                        alt={prod.nome}
+                        className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${
+                          esgotado ? 'opacity-50 grayscale' : ''
+                        }`}
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#2B0512] to-[#141419] text-[#E5C17B]/60">
+                        <ShoppingBag size={42} strokeWidth={1.4} />
+                      </div>
+                    )}
+
+                    <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-black/75 text-[#FDE68A] border border-[#C5A059]/40 backdrop-blur-sm">
+                        <Tag size={10} /> {prod.categoria || 'Produto'}
+                      </span>
+                      {prod.destaque && !esgotado && (
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-[#D81B60] text-white">
+                          Destaque
+                        </span>
+                      )}
+                    </div>
+
+                    {esgotado && (
+                      <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase bg-red-950/90 text-red-200 border border-red-500/50">
+                        Sob Encomenda / Esgotado
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                    <div>
+                      <h3 className="text-xl font-bold uppercase font-condensed text-white tracking-wide group-hover:text-[#E5C17B] transition">
+                        {prod.nome}
+                      </h3>
+
+                      {prod.descricao && (
+                        <p className="mt-1.5 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                          {prod.descricao}
+                        </p>
+                      )}
+
+                      {prod.temVariacoes &&
+                        Array.isArray(prod.variacoes) &&
+                        prod.variacoes.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {prod.variacoes.slice(0, 4).map((v, i) => (
+                              <span
+                                key={v.id || i}
+                                className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-semibold text-zinc-300"
+                              >
+                                {v.rotulo}
+                              </span>
+                            ))}
+                            {prod.variacoes.length > 4 && (
+                              <span className="px-2 py-0.5 rounded bg-zinc-900 text-[10px] font-bold text-[#E5C17B]">
+                                +{prod.variacoes.length - 4} opções
+                              </span>
+                            )}
+                          </div>
+                        )}
+                    </div>
+
+                    <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Valor Unitário
+                          </span>
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-2xl font-bold font-condensed text-white">
+                              R$ {precoExibicao.toFixed(2).replace('.', ',')}
+                            </span>
+                            {temPromo && (
+                              <span className="text-xs line-through text-zinc-500">
+                                R$ {Number(prod.preco).toFixed(2).replace('.', ',')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => abrirDetalhesProduto(prod)}
+                          className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
+                        >
+                          <Info size={14} /> Detalhes
+                        </button>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          prod.temVariacoes && prod.variacoes?.length > 0
+                            ? abrirDetalhesProduto(prod)
+                            : handleEncomendarProdutoWhatsapp(prod)
+                        }
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                      >
+                        <MessageCircle size={15} />
+                        {esgotado ? 'Encomendar pelo WhatsApp' : 'Reservar / Comprar'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* MODAL DE DETALHES DO PRODUTO */}
+      {produtoDetalhes && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
+            <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-6 py-4 flex items-center justify-between sticky top-0 z-10">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#FDE68A] flex items-center gap-1.5">
+                <ShoppingBag size={15} /> {produtoDetalhes.categoria || 'Produto Oficial'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setProdutoDetalhes(null)}
+                className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-white transition"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {produtoDetalhes.cardUrl && (
+              <div className="h-60 w-full bg-zinc-950">
+                <img
+                  src={produtoDetalhes.cardUrl}
+                  alt={produtoDetalhes.nome}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+
+            <div className="p-6 space-y-4">
+              <div>
+                <h3 className="text-2xl font-bold uppercase font-condensed text-white">
+                  {produtoDetalhes.nome}
+                </h3>
+                {produtoDetalhes.sku && (
+                  <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
+                    Ref.: {produtoDetalhes.sku}
+                  </p>
+                )}
+              </div>
+
+              {produtoDetalhes.descricao && (
+                <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
+                  {produtoDetalhes.descricao}
+                </p>
+              )}
+
+              {produtoDetalhes.temVariacoes &&
+                Array.isArray(produtoDetalhes.variacoes) &&
+                produtoDetalhes.variacoes.length > 0 && (
+                  <div className="space-y-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                      <Layers size={13} className="text-[#E5C17B]" /> Escolha o Tamanho / Modelo:
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {produtoDetalhes.variacoes.map((v, i) => {
+                        const selecionado = variacaoEscolhida === v.rotulo;
+                        return (
+                          <button
+                            key={v.id || i}
+                            type="button"
+                            onClick={() => setVariacaoEscolhida(v.rotulo)}
+                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                              selecionado
+                                ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                                : 'bg-[#121217] text-zinc-300 border-zinc-700 hover:border-[#C5A059]'
+                            }`}
+                          >
+                            {v.rotulo}{' '}
+                            <span className="text-[10px] opacity-80">
+                              ({v.estoque} disp.)
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-4">
+                <div>
+                  <span className="block text-[10px] font-bold uppercase text-zinc-400">
+                    Valor
+                  </span>
+                  <strong className="text-2xl font-condensed text-white">
+                    R${' '}
+                    {Number(
+                      produtoDetalhes.precoPromocional || produtoDetalhes.preco || 0
+                    )
+                      .toFixed(2)
+                      .replace('.', ',')}
+                  </strong>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleEncomendarProdutoWhatsapp(produtoDetalhes, variacaoEscolhida)
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                >
+                  <MessageCircle size={15} /> Reservar no WhatsApp
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* MODAL DE DETALHES DO EVENTO */}
       {eventoDetalhes && (
