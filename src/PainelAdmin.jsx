@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Send,
   FileCheck2,
+  ShoppingBag,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -28,6 +29,7 @@ export default function PainelAdmin() {
   const [usuarios, setUsuarios] = useState([]);
   const [cursos, setCursos] = useState([]);
   const [eventos, setEventos] = useState([]);
+  const [produtos, setProdutos] = useState([]);
   const [matriculas, setMatriculas] = useState([]);
   const [mensagensCoord, setMensagensCoord] = useState([]);
   const [avaliacoesBolsistas, setAvaliacoesBolsistas] = useState([]);
@@ -51,6 +53,7 @@ export default function PainelAdmin() {
         getDocs(collection(db, 'matriculas')),
         getDocs(collection(db, 'mensagens')),
         getDocs(collection(db, 'calendario_atividades')),
+        getDocs(collection(db, 'produtos')),
       ]);
 
       const extrair = (res) =>
@@ -78,6 +81,7 @@ export default function PainelAdmin() {
       setMensagensCoord(msgsParaCoord);
 
       setAtividadesCalendario(extrair(resultados[8]));
+      setProdutos(extrair(resultados[9]));
     } catch (err) {
       console.error('Erro ao carregar dados do admin:', err);
     } finally {
@@ -132,6 +136,7 @@ export default function PainelAdmin() {
     { id: 'bolsistas_admin', label: 'Bolsistas & Pareceres', icon: Award },
     { id: 'solicitacoes_bolsa', label: 'Solicitações de Bolsa', icon: FileCheck2 },
     { id: 'eventos', label: 'Eventos', icon: Calendar },
+    { id: 'produtos', label: 'Loja & Produtos', icon: ShoppingBag },
     { id: 'calendario', label: 'Calendário', icon: CalendarDays },
     ...(podeVerFinanceiro
       ? [{ id: 'financeiro', label: 'Financeiro & Lucros', icon: DollarSign }]
@@ -318,6 +323,7 @@ export default function PainelAdmin() {
             usuarios={usuarios}
             cursos={cursos}
             eventos={eventos}
+            produtos={produtos}
             financeiro={financeiro}
             avaliacoesBolsistas={avaliacoesBolsistas}
             presencasBolsistas={presencasBolsistas}
