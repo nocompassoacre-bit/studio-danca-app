@@ -29,6 +29,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { db } from './firebase';
+import { calcularDescontoAtividadeAcumulavel } from './utils/descontoAcumulavel';
 
 // Chave de controle temporária: mude para true quando a conta Mercado Pago do CNPJ estiver regularizada
 const MERCADO_PAGO_ATIVO = false;
@@ -96,6 +97,8 @@ export default function InscricaoPublica() {
 
   // Dados do inscrito principal
   const [alunoExistente, setAlunoExistente] = useState(null);
+  const [matriculasAlunoExistente, setMatriculasAlunoExistente] = useState([]);
+  const [todosCursosAcumulaveis, setTodosCursosAcumulaveis] = useState([]);
   const [nome, setNome] = useState('');
   const [email, setEmail] = useState('');
   const [telefone, setTelefone] = useState('');
@@ -125,6 +128,13 @@ export default function InscricaoPublica() {
         if (snap.exists()) {
           const dados = { id: snap.id, ...snap.data() };
           setItem(dados);
+
+          if (tipo === 'curso' && dados.atividadeAcumulavel) {
+            const cursosSnap = await getDocs(collection(db, 'cursos'));
+            setTodosCursosAcumulaveis(
+              cursosSnap.docs.map((d) => ({ id: d.id, ...d.data() }))
+            );
+          }
 
           if (tipo === 'evento') {
             const listaSessoes =
@@ -233,6 +243,18 @@ export default function InscricaoPublica() {
     const encontrado = await buscarUsuarioExistente(novoCpf, novoEmail);
     if (encontrado) {
       setAlunoExistente(encontrado);
+      try {
+        const matSnap = await getDocs(
+          query(collection(db, 'matriculas'), where('alunoId', '==', encontrado.id))
+        );
+        setMatriculasAlunoExistente(
+          matSnap.docs
+            .map((d) => ({ id: d.id, ...d.data() }))
+            .filter((m) => m.status !== 'cancelada')
+        );
+      } catch (e) {
+        console.error('Erro ao buscar matrículas do aluno:', e);
+      }
       if (encontrado.nome) setNome(encontrado.nome);
       if (encontrado.email) setEmail(encontrado.email);
       if (encontrado.telefoneRaw || encontrado.telefone) {
@@ -243,6 +265,7 @@ export default function InscricaoPublica() {
       if (encontrado.endereco) setEndereco(encontrado.endereco);
     } else {
       setAlunoExistente(null);
+      setMatriculasAlunoExistente([]);
     }
   };
 
@@ -319,12 +342,40 @@ export default function InscricaoPublica() {
       ? 2
       : 1;
 
+  const infoDescontoPublico = useMemo(() => {
+    if (tipo !== 'curso' || !item) {
+      return {
+        aplicavel: false,
+        posicaoCurso: 1,
+        percentualDesconto: 0,
+        descricaoRegra: '',
+        valorFinalCobrado: 0,
+        valorSemDesconto: 0,
+        economiaReais: 0,
+      };
+    }
+    const baseCurso =
+      modalidadeInscricao === 'casal' ? precoCursoCasal : precoCursoIndividual;
+    return calcularDescontoAtividadeAcumulavel({
+      curso: item,
+      valorBaseAtual: baseCurso,
+      matriculasAtivasAluno: matriculasAlunoExistente,
+      todosCursos: todosCursosAcumulaveis,
+    });
+  }, [
+    tipo,
+    item,
+    modalidadeInscricao,
+    precoCursoCasal,
+    precoCursoIndividual,
+    matriculasAlunoExistente,
+    todosCursosAcumulaveis,
+  ]);
+
   const valorTotalCalculado =
     tipo === 'evento'
       ? Number(qtdInteira) * precoInteira + Number(qtdMeia) * precoMeia
-      : modalidadeInscricao === 'casal'
-      ? precoCursoCasal
-      : precoCursoIndividual;
+      : infoDescontoPublico.valorFinalCobrado;
 
   const garantirCadastrosAlunos = async () => {
     let titularId = alunoExistente?.id;
@@ -885,6 +936,37 @@ export default function InscricaoPublica() {
                       será vinculada diretamente ao seu perfil de{' '}
                       <strong>{alunoExistente.nome}</strong> sem criar duplicidade.
                     </span>
+                  </div>
+                )}
+
+                {tipo === 'curso' && infoDescontoPublico.aplicavel && (
+                  <div
+                    className={`p-3 rounded-xl border text-xs space-y-1 ${
+                      infoDescontoPublico.economiaReais > 0
+                        ? 'bg-emerald-50 border-emerald-400 text-emerald-950'
+                        : 'bg-pink-50/70 border-[#D81B60]/30 text-[#4A041C]'
+                    }`}
+                  >
+                    <p className="font-bold uppercase text-[11px]">
+                      🎯 {infoDescontoPublico.descricaoRegra}
+                    </p>
+                    {infoDescontoPublico.economiaReais > 0 ? (
+                      <p>
+                        Valor original:{' '}
+                        <span className="line-through">
+                          R$ {infoDescontoPublico.valorSemDesconto.toFixed(2).replace('.', ',')}
+                        </span>{' '}
+                        • Valor com desconto:{' '}
+                        <strong className="text-emerald-700">
+                          R$ {infoDescontoPublico.valorFinalCobrado.toFixed(2).replace('.', ',')}
+                        </strong>{' '}
+                        (economia de R$ {infoDescontoPublico.economiaReais.toFixed(2).replace('.', ',')})
+                      </p>
+                    ) : (
+                      <p className="text-[11px]">
+                        Este curso faz parte do programa de atividades acumuláveis (descontos progressivos a partir do 2º curso até {item.tetoDescontoPct || 50}%).
+                      </p>
+                    )}
                   </div>
                 )}
 
