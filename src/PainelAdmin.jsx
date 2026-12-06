@@ -22,6 +22,7 @@ import AdminCalendario from './AdminCalendario';
 export default function PainelAdmin() {
   const { user, userData, logout } = useAuth();
   const [abaAtiva, setAbaAtiva] = useState('usuarios');
+  const [cursoInicialId, setCursoInicialId] = useState(null);
 
   const [financeiro, setFinanceiro] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
@@ -114,6 +115,11 @@ export default function PainelAdmin() {
     } catch (err) {
       alert('Erro ao responder mensagem: ' + err.message);
     }
+  };
+
+  const handleAbrirCursoDoCalendario = (cursoId) => {
+    setCursoInicialId(cursoId);
+    setAbaAtiva('cursos');
   };
 
   const msgsNaoLidasCoord = mensagensCoord.filter(
@@ -304,6 +310,7 @@ export default function PainelAdmin() {
             usuarios={usuarios}
             atividadesCalendario={atividadesCalendario}
             recarregar={carregarTudo}
+            onAbrirCurso={handleAbrirCursoDoCalendario}
           />
         ) : (
           <AdminGestao
@@ -314,6 +321,8 @@ export default function PainelAdmin() {
             financeiro={financeiro}
             avaliacoesBolsistas={avaliacoesBolsistas}
             presencasBolsistas={presencasBolsistas}
+            cursoInicialId={cursoInicialId}
+            limparCursoInicial={() => setCursoInicialId(null)}
             recarregar={carregarTudo}
           />
         )}
