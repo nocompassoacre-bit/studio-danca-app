@@ -6,6 +6,7 @@ import {
   Users,
   BookOpen,
   Calendar,
+  CalendarDays,
   Award,
   MessageSquare,
   Send,
@@ -16,6 +17,7 @@ import { useAuth } from './AuthContext';
 import AdminFinanceiro from './AdminFinanceiro';
 import AdminGestao from './AdminGestao';
 import AdminSolicitacoesBolsa from './AdminSolicitacoesBolsa';
+import AdminCalendario from './AdminCalendario';
 
 export default function PainelAdmin() {
   const { user, userData, logout } = useAuth();
@@ -111,7 +113,9 @@ export default function PainelAdmin() {
     }
   };
 
-  const msgsNaoLidasCoord = mensagensCoord.filter((m) => !m.lida && !m.resposta).length;
+  const msgsNaoLidasCoord = mensagensCoord.filter(
+    (m) => !m.lida && !m.resposta
+  ).length;
 
   const abas = [
     { id: 'usuarios', label: 'Alunos, Bolsistas & Profs', icon: Users },
@@ -119,12 +123,14 @@ export default function PainelAdmin() {
     { id: 'bolsistas_admin', label: 'Bolsistas & Pareceres', icon: Award },
     { id: 'solicitacoes_bolsa', label: 'Solicitações de Bolsa', icon: FileCheck2 },
     { id: 'eventos', label: 'Eventos', icon: Calendar },
+    { id: 'calendario', label: 'Calendário', icon: CalendarDays },
     ...(podeVerFinanceiro
       ? [{ id: 'financeiro', label: 'Financeiro & Lucros', icon: DollarSign }]
       : []),
   ];
 
-  const abaEfetiva = abaAtiva === 'financeiro' && !podeVerFinanceiro ? 'usuarios' : abaAtiva;
+  const abaEfetiva =
+    abaAtiva === 'financeiro' && !podeVerFinanceiro ? 'usuarios' : abaAtiva;
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-zinc-900">
@@ -132,7 +138,11 @@ export default function PainelAdmin() {
         <div className="h-1.5 bg-gradient-to-r from-[#4A041C] via-[#D81B60] to-[#4A041C]" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src="/logo-studio.png" alt="No Compasso" className="h-11 object-contain" />
+            <img
+              src="/logo-studio.png"
+              alt="No Compasso"
+              className="h-11 object-contain"
+            />
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
                 Coordenação Geral
@@ -212,7 +222,8 @@ export default function PainelAdmin() {
 
             {mensagensCoord.length === 0 ? (
               <p className="text-xs text-zinc-400 py-4">
-                Nenhuma mensagem enviada pelos alunos para a coordenação até o momento.
+                Nenhuma mensagem enviada pelos alunos para a coordenação até o
+                momento.
               </p>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto">
@@ -222,9 +233,13 @@ export default function PainelAdmin() {
                     className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2 text-xs"
                   >
                     <div className="flex items-center justify-between">
-                      <strong className="text-[#4A041C]">{msg.remetenteNome}</strong>
+                      <strong className="text-[#4A041C]">
+                        {msg.remetenteNome}
+                      </strong>
                       <span className="text-[10px] text-zinc-400">
-                        {msg.dataEnvio ? new Date(msg.dataEnvio).toLocaleDateString('pt-BR') : ''}
+                        {msg.dataEnvio
+                          ? new Date(msg.dataEnvio).toLocaleDateString('pt-BR')
+                          : ''}
                       </span>
                     </div>
                     <p className="text-zinc-800 bg-white p-2.5 rounded-lg border border-zinc-200">
@@ -242,7 +257,10 @@ export default function PainelAdmin() {
                           placeholder="Escreva a resposta da coordenação..."
                           value={respostaCoord[msg.id] || ''}
                           onChange={(e) =>
-                            setRespostaCoord((prev) => ({ ...prev, [msg.id]: e.target.value }))
+                            setRespostaCoord((prev) => ({
+                              ...prev,
+                              [msg.id]: e.target.value,
+                            }))
                           }
                           className="flex-1 rounded-xl border border-zinc-300 px-3 py-1.5 text-xs bg-white"
                         />
@@ -276,6 +294,12 @@ export default function PainelAdmin() {
           />
         ) : abaEfetiva === 'solicitacoes_bolsa' ? (
           <AdminSolicitacoesBolsa recarregarGeral={carregarTudo} />
+        ) : abaEfetiva === 'calendario' ? (
+          <AdminCalendario
+            cursos={cursos}
+            eventos={eventos}
+            usuarios={usuarios}
+          />
         ) : (
           <AdminGestao
             aba={abaEfetiva}
