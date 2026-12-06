@@ -30,7 +30,6 @@ import {
   EyeOff,
   Mail,
   Edit3,
-  KeyRound,
 } from 'lucide-react';
 import { db } from './firebase';
 
@@ -439,8 +438,6 @@ export default function InscricaoBolsaPublica() {
 
   // Modo de edição quando candidato já tem cadastro neste edital aberto
   const [inscricaoEmEdicao, setInscricaoEmEdicao] = useState(null);
-  const [inscricaoPendenteDesbloqueio, setInscricaoPendenteDesbloqueio] = useState(null);
-  const [chaveValidacaoEdicao, setChaveValidacaoEdicao] = useState('');
 
   // SEÇÃO 1: Aceites dinâmicos
   const [aceitesMarcados, setAceitesMarcados] = useState({});
@@ -628,7 +625,6 @@ export default function InscricaoBolsaPublica() {
 
   const carregarDadosParaEdicao = (sol) => {
     setInscricaoEmEdicao(sol);
-    setInscricaoPendenteDesbloqueio(null);
     setErroEtapa('');
 
     setNome(sol.nome || '');
@@ -696,7 +692,9 @@ export default function InscricaoBolsaPublica() {
 
     const nums = limparDigitos(formatado);
     if (nums.length < 11) {
-      setInscricaoPendenteDesbloqueio(null);
+      if (inscricaoEmEdicao) {
+        setInscricaoEmEdicao(null);
+      }
       return;
     }
 
@@ -715,46 +713,18 @@ export default function InscricaoBolsaPublica() {
               encontrada.status === 'aprovado' ? 'Aprovada' : 'Encerrada'
             }) e não pode mais ser alterada.`
           );
-          setInscricaoPendenteDesbloqueio(null);
+          setInscricaoEmEdicao(null);
         } else {
-          setInscricaoPendenteDesbloqueio(encontrada);
-          setChaveValidacaoEdicao('');
+          carregarDadosParaEdicao(encontrada);
         }
       } else {
-        setInscricaoPendenteDesbloqueio(null);
+        setInscricaoEmEdicao(null);
       }
     } catch (err) {
       console.error('Erro ao consultar CPF:', err);
     } finally {
       setVerificandoCpf(false);
     }
-  };
-
-  const handleConfirmarDesbloqueioEdicao = () => {
-    if (!inscricaoPendenteDesbloqueio) return;
-    const digitado = chaveValidacaoEdicao.trim();
-    if (!digitado) {
-      setErroEtapa(
-        'Informe sua Data de Nascimento ou a Senha cadastrada para liberar a edição.'
-      );
-      return;
-    }
-
-    const bateDataNasc =
-      inscricaoPendenteDesbloqueio.dataNascimento &&
-      digitado === inscricaoPendenteDesbloqueio.dataNascimento;
-    const bateSenha =
-      inscricaoPendenteDesbloqueio.senhaInicialEscolhida &&
-      digitado === inscricaoPendenteDesbloqueio.senhaInicialEscolhida;
-
-    if (!bateDataNasc && !bateSenha) {
-      setErroEtapa(
-        'Data de nascimento ou senha não confere com o cadastro. Verifique e tente novamente.'
-      );
-      return;
-    }
-
-    carregarDadosParaEdicao(inscricaoPendenteDesbloqueio);
   };
 
   const avancarParaEtapa2 = () => {
@@ -779,13 +749,6 @@ export default function InscricaoBolsaPublica() {
     const campoCpfVisivel = camposSecao2Ativos.some((c) => c.id === 'cpf');
     if (campoCpfVisivel && limparDigitos(cpf).length !== 11) {
       setErroEtapa('Informe um CPF válido com 11 dígitos.');
-      return;
-    }
-
-    if (inscricaoPendenteDesbloqueio && !inscricaoEmEdicao) {
-      setErroEtapa(
-        'Já existe uma inscrição para este CPF. Confirme sua data de nascimento ou senha na caixa acima para editar suas informações.'
-      );
       return;
     }
 
@@ -832,10 +795,7 @@ export default function InscricaoBolsaPublica() {
           );
           return;
         }
-        setInscricaoPendenteDesbloqueio(duplicada);
-        setErroEtapa(
-          `Encontramos sua inscrição (${duplicada.protocolo}). Confirme sua data de nascimento ou senha acima para editar seus dados.`
-        );
+        carregarDadosParaEdicao(duplicada);
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -1293,7 +1253,7 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
             )}
 
             {/* =============================================================== */}
-            {/* SEÇÃO 2: DADOS PESSOAIS, FOTO & DESBLOQUEIO DE EDIÇÃO           */}
+            {/* SEÇÃO 2: DADOS PESSOAIS, FOTO & EDIÇÃO AUTOMÁTICA POR CPF       */}
             {/* =============================================================== */}
             {etapa === 2 && (
               <form
@@ -1314,46 +1274,9 @@ Obs.: Seu usuário (${dadosComprovante.email}) e senha cadastrados ficarão rese
                   <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 text-xs text-emerald-950 flex items-center gap-2.5">
                     <Edit3 size={18} className="text-emerald-700 shrink-0" />
                     <span>
-                      <strong>Modo de Edição Ativado ({inscricaoEmEdicao.protocolo}):</strong>{' '}
-                      Altere qualquer informação desejada nas próximas etapas e confirme ao final para atualizar seu cadastro.
+                      <strong>Inscrição encontrada ({inscricaoEmEdicao.protocolo}):</strong>{' '}
+                      Seus dados foram carregados. Altere o que desejar nas próximas etapas e confirme ao final para atualizar sua inscrição.
                     </span>
-                  </div>
-                )}
-
-                {inscricaoPendenteDesbloqueio && !inscricaoEmEdicao && (
-                  <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 space-y-3">
-                    <div className="flex items-start gap-2.5">
-                      <KeyRound size={20} className="text-amber-700 shrink-0 mt-0.5" />
-                      <div className="text-xs text-amber-950">
-                        <strong className="uppercase block">
-                          Você já possui inscrição registrada neste edital (Protocolo:{' '}
-                          {inscricaoPendenteDesbloqueio.protocolo})!
-                        </strong>
-                        <p className="mt-1">
-                          Como o edital ainda está aberto, você pode{' '}
-                          <strong>editar suas informações</strong>. Para sua segurança, informe
-                          sua <strong>Data de Nascimento</strong> ou a <strong>Senha</strong>{' '}
-                          criada na inscrição:
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <input
-                        type="text"
-                        placeholder="Ex: 2000-03-25 ou sua senha..."
-                        value={chaveValidacaoEdicao}
-                        onChange={(e) => setChaveValidacaoEdicao(e.target.value)}
-                        className="flex-1 rounded-xl border border-amber-400 bg-white px-3 py-2 text-xs font-bold"
-                      />
-                      <button
-                        type="button"
-                        onClick={handleConfirmarDesbloqueioEdicao}
-                        className="rounded-xl bg-[#4A041C] hover:bg-[#D81B60] px-4 py-2 text-xs font-bold uppercase text-white transition"
-                      >
-                        Carregar & Editar Meus Dados
-                      </button>
-                    </div>
                   </div>
                 )}
 
