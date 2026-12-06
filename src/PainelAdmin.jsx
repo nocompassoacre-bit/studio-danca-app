@@ -31,6 +31,7 @@ export default function PainelAdmin() {
   const [mensagensCoord, setMensagensCoord] = useState([]);
   const [avaliacoesBolsistas, setAvaliacoesBolsistas] = useState([]);
   const [presencasBolsistas, setPresencasBolsistas] = useState([]);
+  const [atividadesCalendario, setAtividadesCalendario] = useState([]);
   const [carregando, setCarregando] = useState(true);
 
   const [caixaMensagensAberta, setCaixaMensagensAberta] = useState(false);
@@ -48,6 +49,7 @@ export default function PainelAdmin() {
         getDocs(collection(db, 'presencas_bolsistas')),
         getDocs(collection(db, 'matriculas')),
         getDocs(collection(db, 'mensagens')),
+        getDocs(collection(db, 'calendario_atividades')),
       ]);
 
       const extrair = (res) =>
@@ -73,6 +75,8 @@ export default function PainelAdmin() {
         )
         .sort((a, b) => (b.dataEnvio || '').localeCompare(a.dataEnvio || ''));
       setMensagensCoord(msgsParaCoord);
+
+      setAtividadesCalendario(extrair(resultados[8]));
     } catch (err) {
       console.error('Erro ao carregar dados do admin:', err);
     } finally {
@@ -84,7 +88,6 @@ export default function PainelAdmin() {
     carregarTudo();
   }, []);
 
-  // Verifica se o administrador atual tem permissão para ver/acessar a aba Financeiro
   const podeVerFinanceiro = useMemo(() => {
     if (usuarios.length === 0) return true;
     const admins = usuarios.filter((u) =>
@@ -299,6 +302,8 @@ export default function PainelAdmin() {
             cursos={cursos}
             eventos={eventos}
             usuarios={usuarios}
+            atividadesCalendario={atividadesCalendario}
+            recarregar={carregarTudo}
           />
         ) : (
           <AdminGestao
