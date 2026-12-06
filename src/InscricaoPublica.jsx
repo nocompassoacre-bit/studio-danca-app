@@ -412,7 +412,8 @@ async function buscarInscricaoExistenteNoEdital(editalIdAtual, cpfInformado, ema
 
   const qEdital = query(
     collection(db, 'solicitacoes_bolsa'),
-    where('editalId', '==', editalIdAtual)
+    where('editalId', '==', editalIdAtual),
+    where('status', '==', 'pendente')
   );
   const snap = await getDocs(qEdital);
 
