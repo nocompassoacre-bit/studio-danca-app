@@ -203,6 +203,14 @@ export default function AdminGestao({
   const [filtroFrente, setFiltroFrente] = useState('todas');
   const [buscaUsuario, setBuscaUsuario] = useState('');
 
+  // Estados de Edição Completa de Curso / Turma
+  const [cursoEditando, setCursoEditando] = useState(null);
+  const [formEditCurso, setFormEditCurso] = useState(null);
+  const [novaDataEditCurso, setNovaDataEditCurso] = useState('');
+  const [statusNovaDataEdit, setStatusNovaDataEdit] = useState('agendada'); // agendada | reposicao | cancelada
+  const [obsNovaDataEdit, setObsNovaDataEdit] = useState('');
+  const [salvandoEditCurso, setSalvandoEditCurso] = useState(false);
+
   useEffect(() => {
     if (cursoInicialId) {
       setCursoAbertoId(cursoInicialId);
@@ -326,6 +334,167 @@ export default function AdminGestao({
   const listaBolsistasSistema = usuarios.filter((u) =>
     Array.isArray(u.roles) ? u.roles.includes('bolsista') : u.role === 'bolsista'
   );
+
+  // Funções de edição completa de curso / turma já existente
+  const abrirModalEditarCurso = (curso) => {
+    const modObj = MODALIDADES_CURSO.find((m) => m.id === curso.tipo);
+    const datasDetalhadas = Array.isArray(curso.datasAulasDetalhadas) && curso.datasAulasDetalhadas.length > 0
+      ? curso.datasAulasDetalhadas
+      : Array.isArray(curso.datasAulas)
+      ? curso.datasAulas.map((dt, idx) => ({
+          id: `${idx}_${dt}`,
+          data: dt,
+          status: 'agendada',
+          nota: '',
+        }))
+      : [];
+
+    setCursoEditando(curso);
+    setFormEditCurso({
+      frente: curso.frente || 'Dança de Salão',
+      titulo: curso.titulo || '',
+      tipo: curso.tipo || 'fixo',
+      tipoLabel: curso.tipoLabel || (modObj ? modObj.label : 'Turma'),
+      estilo: curso.estilo || '',
+      valor: curso.valor ?? '',
+      valorCasal: curso.valorCasal ?? '',
+      atividadeAcumulavel: Boolean(curso.atividadeAcumulavel),
+      limiteCursosAcumulaveis: String(curso.limiteCursosAcumulaveis ?? 10),
+      tetoDescontoPct: String(curso.tetoDescontoPct ?? 50),
+      dataInfo: curso.dataInfo || '',
+      horaInicio: curso.horaInicio || '19:30',
+      horarioFim: curso.horarioFim || '21:00',
+      duracaoAula: curso.duracaoAula || '1h30',
+      duracaoTotal: curso.duracaoTotal || 'Mensal',
+      profId: curso.profId || '',
+      professoresNomes: curso.professoresNomes || '',
+      bolsistasIds: Array.isArray(curso.bolsistasIds) ? curso.bolsistasIds : [],
+      ementa: curso.ementa || '',
+      cardUrl: curso.cardUrl || '',
+      cardPosicao: curso.cardPosicao || 'contain',
+      ativo: curso.ativo !== false,
+      inscricaoAberta: curso.inscricaoAberta !== false,
+      datasDetalhadas,
+    });
+    setNovaDataEditCurso('');
+    setStatusNovaDataEdit('agendada');
+    setObsNovaDataEdit('');
+  };
+
+  const fecharModalEditarCurso = () => {
+    if (salvandoEditCurso) return;
+    setCursoEditando(null);
+    setFormEditCurso(null);
+  };
+
+  const adicionarDataEditCurso = () => {
+    if (!novaDataEditCurso || !formEditCurso) return;
+    const nova = {
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      data: novaDataEditCurso,
+      status: statusNovaDataEdit,
+      nota: obsNovaDataEdit.trim(),
+    };
+    setFormEditCurso((prev) => ({
+      ...prev,
+      datasDetalhadas: [...(prev.datasDetalhadas || []), nova].sort((a, b) =>
+        (a.data || '').localeCompare(b.data || '')
+      ),
+    }));
+    setNovaDataEditCurso('');
+    setStatusNovaDataEdit('agendada');
+    setObsNovaDataEdit('');
+  };
+
+  const atualizarStatusDataEditCurso = (idItem, novoStatus) => {
+    setFormEditCurso((prev) => ({
+      ...prev,
+      datasDetalhadas: (prev.datasDetalhadas || []).map((d) =>
+        d.id === idItem ? { ...d, status: novoStatus } : d
+      ),
+    }));
+  };
+
+  const removerDataEditCurso = (idItem) => {
+    setFormEditCurso((prev) => ({
+      ...prev,
+      datasDetalhadas: (prev.datasDetalhadas || []).filter((d) => d.id !== idItem),
+    }));
+  };
+
+  const toggleBolsistaEditCurso = (bolsistaId) => {
+    setFormEditCurso((prev) => {
+      const atuais = prev.bolsistasIds || [];
+      const existe = atuais.includes(bolsistaId);
+      return {
+        ...prev,
+        bolsistasIds: existe ? atuais.filter((id) => id !== bolsistaId) : [...atuais, bolsistaId],
+      };
+    });
+  };
+
+  const handleSalvarEdicaoCompletaCurso = async (e) => {
+    e.preventDefault();
+    if (!cursoEditando?.id || !formEditCurso?.titulo?.trim()) return;
+
+    setSalvandoEditCurso(true);
+    try {
+      const profObj = profs.find((p) => p.id === formEditCurso.profId);
+      const modObj = MODALIDADES_CURSO.find((m) => m.id === formEditCurso.tipo);
+      const datasOrdenadasDetalhadas = [...(formEditCurso.datasDetalhadas || [])].sort((a, b) =>
+        (a.data || '').localeCompare(b.data || '')
+      );
+      const datasAulasSimples = datasOrdenadasDetalhadas
+        .filter((d) => d.status !== 'cancelada')
+        .map((d) => d.data)
+        .filter(Boolean);
+
+      const nomeProfFinal = profObj
+        ? profObj.nome
+        : (formEditCurso.professoresNomes || '').trim() || 'Equipe No Compasso';
+
+      await updateDoc(doc(db, 'cursos', cursoEditando.id), {
+        frente: formEditCurso.frente,
+        titulo: formEditCurso.titulo.trim(),
+        tipo: formEditCurso.tipo,
+        tipoLabel: modObj ? modObj.label : formEditCurso.tipoLabel || 'Turma',
+        estilo: (formEditCurso.estilo || '').trim(),
+        valor: Number(formEditCurso.valor || 0),
+        valorCasal: formEditCurso.valorCasal !== '' ? Number(formEditCurso.valorCasal) : 0,
+        atividadeAcumulavel: Boolean(formEditCurso.atividadeAcumulavel),
+        limiteCursosAcumulaveis: formEditCurso.atividadeAcumulavel
+          ? Math.max(5, Number(formEditCurso.limiteCursosAcumulaveis || 10))
+          : 10,
+        tetoDescontoPct: formEditCurso.atividadeAcumulavel
+          ? Math.min(100, Math.max(10, Number(formEditCurso.tetoDescontoPct || 50)))
+          : 50,
+        dataInfo: (formEditCurso.dataInfo || '').trim(),
+        datasAulas: datasAulasSimples,
+        datasAulasDetalhadas: datasOrdenadasDetalhadas,
+        horaInicio: formEditCurso.horaInicio || '19:30',
+        horarioFim: formEditCurso.horarioFim || '21:00',
+        duracaoAula: (formEditCurso.duracaoAula || '').trim(),
+        duracaoTotal: (formEditCurso.duracaoTotal || '').trim(),
+        profId: formEditCurso.profId || '',
+        professoresNomes: nomeProfFinal,
+        bolsistasIds: formEditCurso.bolsistasIds || [],
+        ementa: (formEditCurso.ementa || '').trim(),
+        cardUrl: (formEditCurso.cardUrl || '').trim(),
+        cardPosicao: formEditCurso.cardPosicao || 'contain',
+        ativo: Boolean(formEditCurso.ativo),
+        inscricaoAberta: Boolean(formEditCurso.inscricaoAberta),
+        atualizadoEm: new Date().toISOString(),
+      });
+
+      alert('Curso / Turma atualizado com sucesso!');
+      if (recarregar) await recarregar();
+      fecharModalEditarCurso();
+    } catch (err) {
+      alert('Erro ao atualizar curso/turma: ' + err.message);
+    } finally {
+      setSalvandoEditCurso(false);
+    }
+  };
 
   // Abrir WhatsApp direto de qualquer aluno, bolsista ou professor
   const abrirWhatsAppUsuario = (u) => {
@@ -754,6 +923,12 @@ export default function AdminGestao({
     const profObj = profs.find((p) => p.id === profIdSelecionado);
     const modObj = MODALIDADES_CURSO.find((m) => m.id === tipoCurso);
     const datasOrdenadas = [...datasAulas].sort();
+    const datasDetalhadasIniciais = datasOrdenadas.map((dt, idx) => ({
+      id: `${Date.now()}_${idx}`,
+      data: dt,
+      status: 'agendada',
+      nota: '',
+    }));
 
     try {
       await addDoc(collection(db, 'cursos'), {
@@ -769,6 +944,7 @@ export default function AdminGestao({
         tetoDescontoPct: atividadeAcumulavel ? Math.min(100, Math.max(10, Number(tetoDescontoPct || 50))) : 50,
         dataInfo,
         datasAulas: datasOrdenadas,
+        datasAulasDetalhadas: datasDetalhadasIniciais,
         horaInicio,
         horarioFim,
         duracaoAula,
@@ -1576,7 +1752,6 @@ export default function AdminGestao({
                 </button>
               </div>
 
-              {/* ESCOPO DE ENVIO */}
               <div>
                 <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1.5">
                   Quem deve receber este e-mail?
@@ -1654,7 +1829,6 @@ export default function AdminGestao({
                 </div>
               )}
 
-              {/* PALETA VISUAL E FOTO NO CORPO */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
@@ -2226,7 +2400,7 @@ export default function AdminGestao({
   }
 
   // =========================================================================
-  // ABA 2: CURSOS & TURMAS (ATIVOS NO TOPO E FINALIZADOS EMBAIXO)
+  // ABA 2: CURSOS & TURMAS (ATIVOS NO TOPO, FINALIZADOS EMBAIXO + EDIÇÃO COMPLETA)
   // =========================================================================
   if (aba === 'cursos') {
     const cursoDetalhe = cursos.find((c) => c.id === cursoAbertoId);
@@ -2270,7 +2444,7 @@ export default function AdminGestao({
         }`}
       >
         <div className="flex items-center gap-3.5">
-          {c.cardUrl && (
+          {c.cardUrl ? (
             <img
               src={c.cardUrl}
               alt={c.titulo}
@@ -2278,6 +2452,10 @@ export default function AdminGestao({
                 encerrado ? 'grayscale' : ''
               }`}
             />
+          ) : (
+            <div className="w-16 h-16 rounded-xl bg-pink-50 border border-pink-200 flex items-center justify-center text-[#D81B60] shrink-0">
+              <BookOpen size={20} />
+            </div>
           )}
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2314,6 +2492,15 @@ export default function AdminGestao({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
+            onClick={() => abrirModalEditarCurso(c)}
+            className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+          >
+            <Edit3 size={14} />
+            Editar
+          </button>
+
+          <button
             onClick={() => setCursoAbertoId(c.id)}
             className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2D0210] transition shadow-sm"
           >
@@ -2343,99 +2530,562 @@ export default function AdminGestao({
       </div>
     );
 
-    return (
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm h-fit">
-          <div className="flex items-center gap-2 mb-4 text-[#4A041C]">
-            <BookOpen size={20} />
-            <h3 className="text-lg font-bold uppercase font-condensed">Lançar Curso / Turma</h3>
-          </div>
+    const estiloPreviewEditCard =
+      formEditCurso?.cardPosicao === 'contain'
+        ? 'w-full h-auto max-h-56 object-contain bg-zinc-950'
+        : `w-full h-44 object-cover ${
+            formEditCurso?.cardPosicao === 'top'
+              ? 'object-top'
+              : formEditCurso?.cardPosicao === 'bottom'
+              ? 'object-bottom'
+              : 'object-center'
+          }`;
 
-          <form onSubmit={handleCriarCurso} className="space-y-3">
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Frente do Studio</label>
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm h-fit">
+            <div className="flex items-center gap-2 mb-4 text-[#4A041C]">
+              <BookOpen size={20} />
+              <h3 className="text-lg font-bold uppercase font-condensed">Lançar Curso / Turma</h3>
+            </div>
+
+            <form onSubmit={handleCriarCurso} className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Frente do Studio</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {['Dança de Salão', 'Ballet'].map((itemFrente) => (
+                    <button
+                      type="button"
+                      key={itemFrente}
+                      onClick={() => {
+                        setFrente(itemFrente);
+                        setEstilo(itemFrente === 'Ballet' ? 'Ballet Clássico' : 'Forró');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-bold uppercase border transition ${
+                        frente === itemFrente
+                          ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                          : 'bg-zinc-50 text-zinc-600 border-zinc-300 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {itemFrente}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Modalidade</label>
+                <select
+                  value={tipoCurso}
+                  onChange={(e) => setTipoCurso(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-semibold text-zinc-900"
+                >
+                  {MODALIDADES_CURSO.map((m) => (
+                    <option key={m.id} value={m.id}>{m.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Nome da Turma / Curso</label>
+                <input
+                  type="text"
+                  required
+                  placeholder={frente === 'Ballet' ? 'Ex: Ballet Infantil / Baby Class' : 'Ex: Intensivo de Bolero & Soltinho'}
+                  value={tituloCurso}
+                  onChange={(e) => setTituloCurso(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                  Card Oficial do Curso (Arte / Banner)
+                </label>
+                <label className="flex flex-col items-center justify-center w-full p-3 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-zinc-50 hover:bg-pink-50/40 hover:border-[#D81B60] transition">
+                  <div className="flex items-center gap-2 text-xs font-bold text-[#4A041C]">
+                    <ImageIcon size={16} className="text-[#D81B60]" />
+                    <span>{cardCursoUrl ? 'Trocar Imagem do Card' : 'Selecionar Arte do Card (JPG/PNG)'}</span>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => processarImagemCard(e.target.files[0], setCardCursoUrl)}
+                  />
+                </label>
+
+                {cardCursoUrl && (
+                  <div className="mt-2 space-y-2">
+                    <div className="relative rounded-xl overflow-hidden border border-zinc-300">
+                      <img src={cardCursoUrl} alt="Prévia do Card" className={estiloPreviewCard} />
+                      <button
+                        type="button"
+                        onClick={() => setCardCursoUrl('')}
+                        className="absolute top-2 right-2 bg-black/75 text-white p-1 rounded-full hover:bg-red-600"
+                        title="Remover imagem"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+
+                    <div className="p-2 rounded-xl bg-zinc-50 border border-zinc-200">
+                      <span className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                        Enquadramento do Card na Página:
+                      </span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[
+                          { id: 'contain', label: 'Inteiro' },
+                          { id: 'top', label: 'Topo' },
+                          { id: 'center', label: 'Centro' },
+                          { id: 'bottom', label: 'Base' },
+                        ].map((pos) => (
+                          <button
+                            key={pos.id}
+                            type="button"
+                            onClick={() => setCardPosicao(pos.id)}
+                            className={`py-1 rounded-lg text-[10px] font-bold uppercase border transition ${
+                              cardPosicao === pos.id
+                                ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                                : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-100'
+                            }`}
+                          >
+                            {pos.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Estilo / Nível</label>
+                <input
+                  type="text"
+                  required
+                  value={estilo}
+                  onChange={(e) => setEstilo(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+
               <div className="grid grid-cols-2 gap-2">
-                {['Dança de Salão', 'Ballet'].map((itemFrente) => (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Indiv. (R$)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="110.00"
+                    value={valorCurso}
+                    onChange={(e) => setValorCurso(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Casal (Opcional)</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    placeholder="200.00"
+                    value={valorCasalCurso}
+                    onChange={(e) => setValorCasalCurso(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-2.5">
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={atividadeAcumulavel}
+                    onChange={(e) => setAtividadeAcumulavel(e.target.checked)}
+                    className="mt-0.5 accent-emerald-700"
+                  />
+                  <span className="text-xs text-emerald-950 leading-snug">
+                    <strong>Habilitar Atividade Acumulável (Desconto Progressivo)</strong>
+                    <span className="block text-[11px] text-emerald-800 mt-0.5">
+                      1º curso: integral • 2º: 10% no global • 3º: 15% • 4º: 20% • 5º: 25% • até o teto configurado.
+                    </span>
+                  </span>
+                </label>
+
+                {atividadeAcumulavel && (
+                  <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                        Limite de Cursos (n)
+                      </label>
+                      <input
+                        type="number"
+                        min="5"
+                        max="30"
+                        value={limiteCursosAcumulaveis}
+                        onChange={(e) => setLimiteCursosAcumulaveis(e.target.value)}
+                        className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                        Desconto Máximo (%)
+                      </label>
+                      <input
+                        type="number"
+                        min="10"
+                        max="100"
+                        value={tetoDescontoPct}
+                        onChange={(e) => setTetoDescontoPct(e.target.value)}
+                        className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Professor Responsável</label>
+                <select
+                  value={profIdSelecionado}
+                  onChange={(e) => setProfIdSelecionado(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                >
+                  <option value="">Selecione um professor...</option>
+                  {profs.map((p) => (
+                    <option key={p.id} value={p.id}>{p.nome}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data / Dias da Semana</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="Ex: Sábado ou Ter e Qui"
+                  value={dataInfo}
+                  onChange={(e) => setDataInfo(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Hora de Início</label>
+                  <input
+                    type="time"
+                    required
+                    value={horaInicio}
+                    onChange={(e) => setHoraInicio(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Hora de Fim</label>
+                  <input
+                    type="time"
+                    required
+                    value={horarioFim}
+                    onChange={(e) => setHorarioFim(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Duração Aula</label>
+                  <input
+                    type="text"
+                    value={duracaoAula}
+                    onChange={(e) => setDuracaoAula(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Duração Total</label>
+                  <input
+                    type="text"
+                    value={duracaoTotal}
+                    onChange={(e) => setDuracaoTotal(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
+                  />
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                    <Calendar size={14} className="text-[#D81B60]" />
+                    Datas Exatas das Aulas ({datasAulas.length})
+                  </label>
                   <button
                     type="button"
-                    key={itemFrente}
-                    onClick={() => {
-                      setFrente(itemFrente);
-                      setEstilo(itemFrente === 'Ballet' ? 'Ballet Clássico' : 'Forró');
-                    }}
-                    className={`py-2 px-3 rounded-xl text-xs font-bold uppercase border transition ${
-                      frente === itemFrente
-                        ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                        : 'bg-zinc-50 text-zinc-600 border-zinc-300 hover:bg-zinc-100'
+                    onClick={handleGerarDatasAutomaticas}
+                    className="text-[10px] font-bold uppercase text-[#D81B60] hover:underline"
+                  >
+                    Auto-preencher dias
+                  </button>
+                </div>
+
+                <div className="flex gap-1.5">
+                  <input
+                    type="date"
+                    value={novaDataAula}
+                    onChange={(e) => setNovaDataAula(e.target.value)}
+                    className="flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={adicionarDataAulaManual}
+                    className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-3 py-2 text-xs font-bold text-white hover:bg-[#D81B60]"
+                  >
+                    <Plus size={14} /> Marcar
+                  </button>
+                </div>
+
+                {datasAulas.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {datasAulas.map((dt) => (
+                      <span
+                        key={dt}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#D81B60]/40 text-[11px] font-bold text-[#4A041C]"
+                      >
+                        {dt.split('-').reverse().join('/')}
+                        <button
+                          type="button"
+                          onClick={() => removerDataAula(dt)}
+                          className="text-zinc-400 hover:text-red-600"
+                          title="Remover data"
+                        >
+                          <X size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-zinc-500">
+                    Selecione no calendário acima todos os dias em que haverá aula para liberar a chamada nos dias corretos.
+                  </p>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Ementa / Resumo do Curso</label>
+                <textarea
+                  rows="2"
+                  placeholder="Objetivos e conteúdo..."
+                  value={ementaInicial}
+                  onChange={(e) => setEmentaInicial(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="w-full rounded-xl bg-[#4A041C] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#2D0210] transition"
+              >
+                Publicar Curso & Gerar Link
+              </button>
+            </form>
+          </div>
+
+          <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
+                Turmas Ativas ({cursosAtivos.length})
+              </h3>
+
+              <div className="flex gap-1.5">
+                {['todas', 'Dança de Salão', 'Ballet'].map((f) => (
+                  <button
+                    key={f}
+                    onClick={() => setFiltroFrente(f)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase ${
+                      filtroFrente === f ? 'bg-[#D81B60] text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
                     }`}
                   >
-                    {itemFrente}
+                    {f === 'todas' ? 'Todas as Frentes' : f}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Modalidade</label>
-              <select
-                value={tipoCurso}
-                onChange={(e) => setTipoCurso(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-semibold text-zinc-900"
-              >
-                {MODALIDADES_CURSO.map((m) => (
-                  <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
-              </select>
-            </div>
+            {cursosAtivos.length === 0 ? (
+              <p className="text-sm text-zinc-400 py-6 text-center">
+                Nenhuma turma ativa nesta frente.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {cursosAtivos.map((c) => renderCardCurso(c, false))}
+              </div>
+            )}
 
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Nome da Turma / Curso</label>
-              <input
-                type="text"
-                required
-                placeholder={frente === 'Ballet' ? 'Ex: Ballet Infantil / Baby Class' : 'Ex: Intensivo de Bolero & Soltinho'}
-                value={tituloCurso}
-                onChange={(e) => setTituloCurso(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                Card Oficial do Curso (Arte / Banner)
-              </label>
-              <label className="flex flex-col items-center justify-center w-full p-3 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-zinc-50 hover:bg-pink-50/40 hover:border-[#D81B60] transition">
-                <div className="flex items-center gap-2 text-xs font-bold text-[#4A041C]">
-                  <ImageIcon size={16} className="text-[#D81B60]" />
-                  <span>{cardCursoUrl ? 'Trocar Imagem do Card' : 'Selecionar Arte do Card (JPG/PNG)'}</span>
+            {cursosEncerrados.length > 0 && (
+              <div className="pt-5 border-t border-zinc-200 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold uppercase font-condensed text-zinc-500 tracking-wider">
+                    Finalizados / Encerrados ({cursosEncerrados.length})
+                  </h4>
                 </div>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => processarImagemCard(e.target.files[0], setCardCursoUrl)}
-                />
-              </label>
+                <div className="space-y-3">
+                  {cursosEncerrados.map((c) => renderCardCurso(c, true))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
 
-              {cardCursoUrl && (
-                <div className="mt-2 space-y-2">
-                  <div className="relative rounded-xl overflow-hidden border border-zinc-300">
-                    <img src={cardCursoUrl} alt="Prévia do Card" className={estiloPreviewCard} />
-                    <button
-                      type="button"
-                      onClick={() => setCardCursoUrl('')}
-                      className="absolute top-2 right-2 bg-black/75 text-white p-1 rounded-full hover:bg-red-600"
-                      title="Remover imagem"
-                    >
-                      <X size={14} />
-                    </button>
+        {/* MODAL DE EDIÇÃO COMPLETA DO CURSO / TURMA */}
+        {cursoEditando && formEditCurso && (
+          <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 overflow-y-auto">
+            <form
+              onSubmit={handleSalvarEdicaoCompletaCurso}
+              className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto text-xs my-auto"
+            >
+              <div className="flex items-center justify-between border-b border-zinc-200 pb-3 sticky top-0 bg-white z-10">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-amber-700 block">
+                    Edição Completa de Curso / Turma
+                  </span>
+                  <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                    {cursoEditando.titulo}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={fecharModalEditarCurso}
+                  className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="sm:col-span-2">
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Nome do Curso / Turma *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formEditCurso.titulo}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, titulo: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Frente do Studio
+                  </label>
+                  <select
+                    value={formEditCurso.frente}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, frente: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 font-bold bg-white"
+                  >
+                    <option value="Dança de Salão">Dança de Salão</option>
+                    <option value="Ballet">Ballet</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Modalidade
+                  </label>
+                  <select
+                    value={formEditCurso.tipo}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, tipo: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 font-bold bg-white"
+                  >
+                    {MODALIDADES_CURSO.map((m) => (
+                      <option key={m.id} value={m.id}>{m.label}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Estilo / Nível
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={formEditCurso.estilo}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, estilo: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Valor Individual (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    value={formEditCurso.valor}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, valor: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                    Valor Casal (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={formEditCurso.valorCasal}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, valorCasal: e.target.value })}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5"
+                  />
+                </div>
+              </div>
+
+              {/* FOTO / CAPA DO CURSO */}
+              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <label className="block text-[10px] font-bold uppercase text-zinc-600">
+                  Foto / Arte do Card (Adicionar ou Trocar)
+                </label>
+                <label className="flex flex-col items-center justify-center w-full p-2.5 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-white hover:border-[#D81B60]">
+                  <div className="flex items-center gap-2 font-bold text-[#4A041C]">
+                    <ImageIcon size={15} className="text-[#D81B60]" />
+                    <span>{formEditCurso.cardUrl ? 'Trocar Imagem do Card' : 'Enviar Foto / Arte do Card'}</span>
                   </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) =>
+                      processarImagemCard(e.target.files?.[0], (url) =>
+                        setFormEditCurso((prev) => ({ ...prev, cardUrl: url }))
+                      )
+                    }
+                  />
+                </label>
 
-                  {/* CONTROLE DE ENQUADRAMENTO DO CARD */}
-                  <div className="p-2 rounded-xl bg-zinc-50 border border-zinc-200">
-                    <span className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                      Enquadramento do Card na Página:
-                    </span>
+                {formEditCurso.cardUrl && (
+                  <div className="space-y-2 pt-1">
+                    <div className="relative rounded-xl overflow-hidden border border-zinc-300">
+                      <img
+                        src={formEditCurso.cardUrl}
+                        alt="Prévia do Card"
+                        className={estiloPreviewEditCard}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setFormEditCurso({ ...formEditCurso, cardUrl: '' })}
+                        className="absolute top-2 right-2 bg-black/75 text-white p-1 rounded-full hover:bg-red-600"
+                        title="Remover foto"
+                      >
+                        <X size={13} />
+                      </button>
+                    </div>
                     <div className="grid grid-cols-4 gap-1">
                       {[
                         { id: 'contain', label: 'Inteiro' },
@@ -2446,11 +3096,11 @@ export default function AdminGestao({
                         <button
                           key={pos.id}
                           type="button"
-                          onClick={() => setCardPosicao(pos.id)}
-                          className={`py-1 rounded-lg text-[10px] font-bold uppercase border transition ${
-                            cardPosicao === pos.id
+                          onClick={() => setFormEditCurso({ ...formEditCurso, cardPosicao: pos.id })}
+                          className={`py-1 rounded-lg text-[10px] font-bold uppercase border ${
+                            formEditCurso.cardPosicao === pos.id
                               ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                              : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-100'
+                              : 'bg-white text-zinc-600 border-zinc-300'
                           }`}
                         >
                           {pos.label}
@@ -2458,287 +3108,289 @@ export default function AdminGestao({
                       ))}
                     </div>
                   </div>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Estilo / Nível</label>
-              <input
-                type="text"
-                required
-                value={estilo}
-                onChange={(e) => setEstilo(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Indiv. (R$)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  placeholder="110.00"
-                  value={valorCurso}
-                  onChange={(e) => setValorCurso(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Valor Casal (Opcional)</label>
-                <input
-                  type="number"
-                  step="0.01"
-                  placeholder="200.00"
-                  value={valorCasalCurso}
-                  onChange={(e) => setValorCasalCurso(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                />
-              </div>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-2.5">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={atividadeAcumulavel}
-                  onChange={(e) => setAtividadeAcumulavel(e.target.checked)}
-                  className="mt-0.5 accent-emerald-700"
-                />
-                <span className="text-xs text-emerald-950 leading-snug">
-                  <strong>Habilitar Atividade Acumulável (Desconto Progressivo)</strong>
-                  <span className="block text-[11px] text-emerald-800 mt-0.5">
-                    1º curso: integral • 2º: 10% no global • 3º: 15% • 4º: 20% • 5º: 25% • até o teto configurado.
-                  </span>
-                </span>
-              </label>
-
-              {atividadeAcumulavel && (
-                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
-                      Limite de Cursos (n)
-                    </label>
-                    <input
-                      type="number"
-                      min="5"
-                      max="30"
-                      value={limiteCursosAcumulaveis}
-                      onChange={(e) => setLimiteCursosAcumulaveis(e.target.value)}
-                      className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
-                      Desconto Máximo (%)
-                    </label>
-                    <input
-                      type="number"
-                      min="10"
-                      max="100"
-                      value={tetoDescontoPct}
-                      onChange={(e) => setTetoDescontoPct(e.target.value)}
-                      className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Professor Responsável</label>
-              <select
-                value={profIdSelecionado}
-                onChange={(e) => setProfIdSelecionado(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-              >
-                <option value="">Selecione um professor...</option>
-                {profs.map((p) => (
-                  <option key={p.id} value={p.id}>{p.nome}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data / Dias da Semana</label>
-              <input
-                type="text"
-                required
-                placeholder="Ex: Sábado ou Ter e Qui"
-                value={dataInfo}
-                onChange={(e) => setDataInfo(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Hora de Início</label>
-                <input
-                  type="time"
-                  required
-                  value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Hora de Fim</label>
-                <input
-                  type="time"
-                  required
-                  value={horarioFim}
-                  onChange={(e) => setHorarioFim(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Duração Aula</label>
-                <input
-                  type="text"
-                  value={duracaoAula}
-                  onChange={(e) => setDuracaoAula(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Duração Total</label>
-                <input
-                  type="text"
-                  value={duracaoTotal}
-                  onChange={(e) => setDuracaoTotal(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
-                />
-              </div>
-            </div>
-
-            {/* SELETOR FÁCIL DE DATAS DOS ENCONTROS (PARA CHAMADA DE PRESENÇA) */}
-            <div className="p-3.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <label className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
-                  <Calendar size={14} className="text-[#D81B60]" />
-                  Datas Exatas das Aulas ({datasAulas.length})
-                </label>
-                <button
-                  type="button"
-                  onClick={handleGerarDatasAutomaticas}
-                  className="text-[10px] font-bold uppercase text-[#D81B60] hover:underline"
-                >
-                  Auto-preencher dias
-                </button>
+                )}
               </div>
 
-              <div className="flex gap-1.5">
-                <input
-                  type="date"
-                  value={novaDataAula}
-                  onChange={(e) => setNovaDataAula(e.target.value)}
-                  className="flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
-                />
-                <button
-                  type="button"
-                  onClick={adicionarDataAulaManual}
-                  className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-3 py-2 text-xs font-bold text-white hover:bg-[#D81B60]"
-                >
-                  <Plus size={14} /> Marcar
-                </button>
-              </div>
-
-              {datasAulas.length > 0 ? (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {datasAulas.map((dt) => (
-                    <span
-                      key={dt}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-[#D81B60]/40 text-[11px] font-bold text-[#4A041C]"
-                    >
-                      {dt.split('-').reverse().join('/')}
-                      <button
-                        type="button"
-                        onClick={() => removerDataAula(dt)}
-                        className="text-zinc-400 hover:text-red-600"
-                        title="Remover data"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-[11px] text-zinc-500">
-                  Selecione no calendário acima todos os dias em que haverá aula para liberar a chamada nos dias corretos.
+              {/* PROFESSOR E BOLSISTAS */}
+              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
+                <p className="font-bold uppercase text-[#4A041C]">
+                  Professor & Equipe de Bolsistas
                 </p>
-              )}
-            </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Professor Cadastrado
+                    </label>
+                    <select
+                      value={formEditCurso.profId}
+                      onChange={(e) => {
+                        const idSel = e.target.value;
+                        const profObj = profs.find((p) => p.id === idSel);
+                        setFormEditCurso((prev) => ({
+                          ...prev,
+                          profId: idSel,
+                          professoresNomes: profObj ? profObj.nome : prev.professoresNomes,
+                        }));
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 font-semibold"
+                    >
+                      <option value="">Selecione um professor...</option>
+                      {profs.map((p) => (
+                        <option key={p.id} value={p.id}>{p.nome}</option>
+                      ))}
+                    </select>
+                  </div>
 
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Ementa / Resumo do Curso</label>
-              <textarea
-                rows="2"
-                placeholder="Objetivos e conteúdo..."
-                value={ementaInicial}
-                onChange={(e) => setEmentaInicial(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 p-2 text-sm text-zinc-900"
-              />
-            </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Nome Exibido do Professor
+                    </label>
+                    <input
+                      type="text"
+                      value={formEditCurso.professoresNomes}
+                      onChange={(e) =>
+                        setFormEditCurso({ ...formEditCurso, professoresNomes: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                    />
+                  </div>
+                </div>
 
-            <button
-              type="submit"
-              className="w-full rounded-xl bg-[#4A041C] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#2D0210] transition"
-            >
-              Publicar Curso & Gerar Link
-            </button>
-          </form>
-        </div>
+                {listaBolsistasSistema.length > 0 && (
+                  <div className="pt-1">
+                    <span className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Bolsistas da Turma
+                    </span>
+                    <div className="flex flex-wrap gap-1.5">
+                      {listaBolsistasSistema.map((b) => {
+                        const marcado = (formEditCurso.bolsistasIds || []).includes(b.id);
+                        return (
+                          <button
+                            type="button"
+                            key={b.id}
+                            onClick={() => toggleBolsistaEditCurso(b.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                              marcado
+                                ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                                : 'bg-white text-zinc-700 border-zinc-300'
+                            }`}
+                          >
+                            {b.nome}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
 
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-              Turmas Ativas ({cursosAtivos.length})
-            </h3>
+              {/* DIAS, HORÁRIOS E DATAS (ADICIONAR, CANCELAR OU REPOSIÇÃO) */}
+              <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-3">
+                <p className="font-bold uppercase text-[#4A041C]">
+                  Dias, Horários e Datas das Aulas
+                </p>
 
-            <div className="flex gap-1.5">
-              {['todas', 'Dança de Salão', 'Ballet'].map((f) => (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Data / Dias da Semana
+                    </label>
+                    <input
+                      type="text"
+                      value={formEditCurso.dataInfo}
+                      onChange={(e) => setFormEditCurso({ ...formEditCurso, dataInfo: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Duração Aula
+                      </label>
+                      <input
+                        type="text"
+                        value={formEditCurso.duracaoAula}
+                        onChange={(e) =>
+                          setFormEditCurso({ ...formEditCurso, duracaoAula: e.target.value })
+                        }
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Duração Total
+                      </label>
+                      <input
+                        type="text"
+                        value={formEditCurso.duracaoTotal}
+                        onChange={(e) =>
+                          setFormEditCurso({ ...formEditCurso, duracaoTotal: e.target.value })
+                        }
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Hora de Início
+                    </label>
+                    <input
+                      type="time"
+                      value={formEditCurso.horaInicio}
+                      onChange={(e) => setFormEditCurso({ ...formEditCurso, horaInicio: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Hora de Fim
+                    </label>
+                    <input
+                      type="time"
+                      value={formEditCurso.horarioFim}
+                      onChange={(e) => setFormEditCurso({ ...formEditCurso, horarioFim: e.target.value })}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-[#D81B60]/20 space-y-2">
+                  <span className="block text-[10px] font-bold uppercase text-[#4A041C]">
+                    Gerenciar Datas de Aula (Adicionar aula, reposição ou cancelar aula)
+                  </span>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                    <input
+                      type="date"
+                      value={novaDataEditCurso}
+                      onChange={(e) => setNovaDataEditCurso(e.target.value)}
+                      className="sm:col-span-4 rounded-lg border border-zinc-300 bg-white p-2"
+                    />
+                    <select
+                      value={statusNovaDataEdit}
+                      onChange={(e) => setStatusNovaDataEdit(e.target.value)}
+                      className="sm:col-span-3 rounded-lg border border-zinc-300 bg-white p-2 font-bold"
+                    >
+                      <option value="agendada">Agendada</option>
+                      <option value="reposicao">Reposição / Nova</option>
+                      <option value="cancelada">Cancelada</option>
+                    </select>
+                    <input
+                      type="text"
+                      placeholder="Motivo / obs. (opcional)"
+                      value={obsNovaDataEdit}
+                      onChange={(e) => setObsNovaDataEdit(e.target.value)}
+                      className="sm:col-span-3 rounded-lg border border-zinc-300 bg-white p-2"
+                    />
+                    <button
+                      type="button"
+                      onClick={adicionarDataEditCurso}
+                      className="sm:col-span-2 inline-flex items-center justify-center gap-1 rounded-lg bg-[#4A041C] text-white font-bold px-2 py-2 hover:bg-[#D81B60]"
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
+
+                  {(formEditCurso.datasDetalhadas || []).length > 0 && (
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pt-1">
+                      {formEditCurso.datasDetalhadas.map((item) => (
+                        <div
+                          key={item.id}
+                          className="flex flex-wrap items-center justify-between gap-2 bg-white border border-zinc-200 rounded-xl px-3 py-1.5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <strong className="text-zinc-900">
+                              {item.data?.split('-').reverse().join('/')}
+                            </strong>
+                            {item.nota && <span className="text-zinc-500">— {item.nota}</span>}
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              value={item.status || 'agendada'}
+                              onChange={(e) =>
+                                atualizarStatusDataEditCurso(item.id, e.target.value)
+                              }
+                              className="rounded-lg border border-zinc-300 bg-zinc-50 px-2 py-1 text-[10px] font-bold"
+                            >
+                              <option value="agendada">Agendada</option>
+                              <option value="reposicao">Reposição / Nova</option>
+                              <option value="cancelada">Cancelada</option>
+                            </select>
+                            <button
+                              type="button"
+                              onClick={() => removerDataEditCurso(item.id)}
+                              className="p-1 text-zinc-400 hover:text-red-600"
+                              title="Remover data"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Ementa / Resumo
+                </label>
+                <textarea
+                  rows="2"
+                  value={formEditCurso.ementa}
+                  onChange={(e) => setFormEditCurso({ ...formEditCurso, ementa: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-4">
+                <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formEditCurso.ativo}
+                    onChange={(e) => setFormEditCurso({ ...formEditCurso, ativo: e.target.checked })}
+                    className="rounded border-zinc-300 text-[#D81B60]"
+                  />
+                  Curso / Turma Ativo
+                </label>
+
+                <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formEditCurso.inscricaoAberta}
+                    onChange={(e) =>
+                      setFormEditCurso({ ...formEditCurso, inscricaoAberta: e.target.checked })
+                    }
+                    className="rounded border-zinc-300 text-[#D81B60]"
+                  />
+                  Inscrições Abertas
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 sticky bottom-0 bg-white">
                 <button
-                  key={f}
-                  onClick={() => setFiltroFrente(f)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase ${
-                    filtroFrente === f ? 'bg-[#D81B60] text-white' : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                  }`}
+                  type="button"
+                  onClick={fecharModalEditarCurso}
+                  className="rounded-xl border border-zinc-300 px-4 py-2.5 font-bold uppercase text-zinc-700"
                 >
-                  {f === 'todas' ? 'Todas as Frentes' : f}
+                  Cancelar
                 </button>
-              ))}
-            </div>
+                <button
+                  type="submit"
+                  disabled={salvandoEditCurso}
+                  className="rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-2.5 font-bold uppercase text-white disabled:opacity-50"
+                >
+                  {salvandoEditCurso ? 'Salvando...' : 'Salvar Alterações'}
+                </button>
+              </div>
+            </form>
           </div>
-
-          {cursosAtivos.length === 0 ? (
-            <p className="text-sm text-zinc-400 py-6 text-center">
-              Nenhuma turma ativa nesta frente.
-            </p>
-          ) : (
-            <div className="space-y-3">
-              {cursosAtivos.map((c) => renderCardCurso(c, false))}
-            </div>
-          )}
-
-          {cursosEncerrados.length > 0 && (
-            <div className="pt-5 border-t border-zinc-200 space-y-3">
-              <div className="flex items-center justify-between">
-                <h4 className="text-sm font-bold uppercase font-condensed text-zinc-500 tracking-wider">
-                  Finalizados / Encerrados ({cursosEncerrados.length})
-                </h4>
-              </div>
-              <div className="space-y-3">
-                {cursosEncerrados.map((c) => renderCardCurso(c, true))}
-              </div>
-            </div>
-          )}
-        </div>
+        )}
       </div>
     );
   }
@@ -2786,7 +3438,6 @@ export default function AdminGestao({
             </span>
           </label>
 
-          {/* DIAS / SESSÕES DO EVENTO E LOTAÇÃO */}
           <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold uppercase text-[#4A041C]">
@@ -3016,7 +3667,6 @@ export default function AdminGestao({
         </form>
       </div>
 
-      {/* LISTA DE EVENTOS + PAINEL DE BILHETERIA POR DIA */}
       <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
         <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
           Eventos, Bilheteria & Escalas ({eventos.length})
@@ -3152,7 +3802,6 @@ export default function AdminGestao({
                   </div>
                 </div>
 
-                {/* RELATÓRIO DETALHADO POR DIA DO EVENTO */}
                 {bilheteriaAberta && (
                   <div className="p-4 rounded-xl bg-white border border-zinc-200 space-y-3">
                     <h5 className="text-xs font-bold uppercase text-[#4A041C]">
@@ -3249,7 +3898,6 @@ export default function AdminGestao({
                   </div>
                 )}
 
-                {/* LISTA DE CHAMADA DOS BOLSISTAS */}
                 {chamadaAberta && (
                   <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-2">
                     <p className="text-xs font-bold uppercase text-[#4A041C]">
