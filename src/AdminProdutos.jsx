@@ -18,6 +18,7 @@ import {
   Layers,
   CheckCircle2,
   XCircle,
+  Image as ImageIcon,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -39,7 +40,7 @@ const PRODUTO_VAZIO = {
   estoque: '0',
   sku: '',
   descricao: '',
-  imagemUrl: '',
+  cardUrl: '',
   ativo: true,
   destaque: false,
   temVariacoes: false,
@@ -61,10 +62,31 @@ function calcularEstoqueTotal(produto) {
   return Number(produto.estoque) || 0;
 }
 
+function processarImagemProduto(file, callback) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (event) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const MAX_WIDTH = 900;
+      const scale = img.width > MAX_WIDTH ? MAX_WIDTH / img.width : 1;
+      canvas.width = img.width * scale;
+      canvas.height = img.height * scale;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      callback(dataUrl);
+    };
+    img.src = event.target.result;
+  };
+  reader.readAsDataURL(file);
+}
+
 export default function AdminProdutos({
   produtos = [],
   recarregar,
-  colecaoFirestore = 'produtos_venda',
+  colecaoFirestore = 'produtos',
 }) {
   const { user, userData } = useAuth();
 
@@ -99,7 +121,7 @@ export default function AdminProdutos({
       estoque: produto.estoque ?? '0',
       sku: produto.sku || '',
       descricao: produto.descricao || '',
-      imagemUrl: produto.imagemUrl || '',
+      cardUrl: produto.cardUrl || produto.imagemUrl || '',
       ativo: produto.ativo !== false,
       destaque: Boolean(produto.destaque),
       temVariacoes: Boolean(produto.temVariacoes),
@@ -170,6 +192,8 @@ export default function AdminProdutos({
         ? variacoesLimpa.reduce((acc, v) => acc + (Number(v.estoque) || 0), 0)
         : Math.max(0, Number(form.estoque) || 0);
 
+      const urlFotoLimpa = (form.cardUrl || '').trim();
+
       const payload = {
         nome: form.nome.trim(),
         categoria: form.categoria,
@@ -178,7 +202,8 @@ export default function AdminProdutos({
         estoque: estoqueTotal,
         sku: form.sku.trim().toUpperCase(),
         descricao: form.descricao.trim(),
-        imagemUrl: form.imagemUrl.trim(),
+        cardUrl: urlFotoLimpa,
+        imagemUrl: urlFotoLimpa,
         ativo: Boolean(form.ativo),
         destaque: Boolean(form.destaque),
         temVariacoes: Boolean(form.temVariacoes && variacoesLimpa.length > 0),
@@ -415,6 +440,7 @@ export default function AdminProdutos({
           {produtosFiltrados.map((prod) => {
             const estoqueQtd = calcularEstoqueTotal(prod);
             const ativo = prod.ativo !== false;
+            const fotoProduto = prod.cardUrl || prod.imagemUrl;
             const temPromo =
               prod.precoPromocional !== null &&
               prod.precoPromocional !== undefined &&
@@ -433,9 +459,9 @@ export default function AdminProdutos({
               >
                 <div className="space-y-3">
                   <div className="flex items-start gap-3">
-                    {prod.imagemUrl ? (
+                    {fotoProduto ? (
                       <img
-                        src={prod.imagemUrl}
+                        src={fotoProduto}
                         alt={prod.nome}
                         className="w-16 h-16 rounded-xl object-cover border border-zinc-200 shrink-0 bg-zinc-100"
                       />
@@ -675,7 +701,7 @@ export default function AdminProdutos({
                 </div>
 
                 {!form.temVariacoes && (
-                  <div>
+                  <div className="sm:col-span-2">
                     <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
                       Quantidade em Estoque
                     </label>
@@ -691,19 +717,54 @@ export default function AdminProdutos({
                   </div>
                 )}
 
-                <div className={!form.temVariacoes ? '' : 'sm:col-span-2'}>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                    URL da Foto do Produto (Opcional)
+                <div className="sm:col-span-2 space-y-2">
+                  <label className="block text-[10px] font-bold uppercase text-zinc-600">
+                    Foto do Produto (Envie um arquivo ou cole a URL)
                   </label>
-                  <input
-                    type="url"
-                    placeholder="https://..."
-                    value={form.imagemUrl}
-                    onChange={(e) =>
-                      setForm({ ...form, imagemUrl: e.target.value })
-                    }
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-zinc-900"
-                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-zinc-300 bg-zinc-50 hover:bg-pink-50/40 hover:border-[#D81B60] p-2.5 font-bold text-[#4A041C] cursor-pointer transition">
+                      <ImageIcon size={15} className="text-[#D81B60]" />
+                      <span>Selecionar Foto do Aparelho</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          processarImagemProduto(e.target.files?.[0], (url) =>
+                            setForm((prev) => ({ ...prev, cardUrl: url }))
+                          )
+                        }
+                      />
+                    </label>
+
+                    <input
+                      type="text"
+                      placeholder="Ou cole o link https://..."
+                      value={form.cardUrl}
+                      onChange={(e) =>
+                        setForm({ ...form, cardUrl: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-zinc-900"
+                    />
+                  </div>
+
+                  {form.cardUrl && (
+                    <div className="relative inline-block rounded-xl overflow-hidden border border-zinc-200">
+                      <img
+                        src={form.cardUrl}
+                        alt="Prévia do produto"
+                        className="h-24 w-24 object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setForm({ ...form, cardUrl: '' })}
+                        className="absolute top-1 right-1 bg-black/70 text-white p-1 rounded-full hover:bg-red-600"
+                        title="Remover foto"
+                      >
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="sm:col-span-2">
