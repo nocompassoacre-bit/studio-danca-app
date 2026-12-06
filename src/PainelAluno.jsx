@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
+import { calcularDescontoAtividadeAcumulavel } from './utils/descontoAcumulavel';
 
 const CHAVE_PIX_STUDIO = '20936547000100';
 // Chave de controle temporária: mude para true quando a conta Mercado Pago do CNPJ estiver regularizada
@@ -346,14 +347,35 @@ export default function PainelAluno() {
     setParceiroEncontradoModal(null);
   };
 
-  const valorModalCalculado = useMemo(() => {
-    if (!cursoModalInscricao) return 0;
+  const infoDescontoModal = useMemo(() => {
+    if (!cursoModalInscricao) {
+      return {
+        aplicavel: false,
+        posicaoCurso: 1,
+        percentualDesconto: 0,
+        descricaoRegra: '',
+        valorFinalCobrado: 0,
+        valorSemDesconto: 0,
+        economiaReais: 0,
+      };
+    }
     const indiv = Number(cursoModalInscricao.valor || 0);
-    if (modalidadeRapida === 'individual') return indiv;
-    return cursoModalInscricao.valorCasal && Number(cursoModalInscricao.valorCasal) > 0
-      ? Number(cursoModalInscricao.valorCasal)
-      : indiv * 2;
-  }, [cursoModalInscricao, modalidadeRapida]);
+    const valorBase =
+      modalidadeRapida === 'individual'
+        ? indiv
+        : cursoModalInscricao.valorCasal && Number(cursoModalInscricao.valorCasal) > 0
+        ? Number(cursoModalInscricao.valorCasal)
+        : indiv * 2;
+
+    return calcularDescontoAtividadeAcumulavel({
+      curso: cursoModalInscricao,
+      valorBaseAtual: valorBase,
+      matriculasAtivasAluno: minhasMatriculas,
+      todosCursos,
+    });
+  }, [cursoModalInscricao, modalidadeRapida, minhasMatriculas, todosCursos]);
+
+  const valorModalCalculado = infoDescontoModal.valorFinalCobrado;
 
   const garantirIdParceiroModal = async () => {
     if (modalidadeRapida !== 'casal') return null;
@@ -1185,13 +1207,20 @@ export default function PainelAluno() {
                             />
                           )}
                           <div className="p-5 space-y-2.5">
-                            <span
-                              className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase text-white ${
-                                ativ.categoriaItem === 'evento' ? 'bg-[#D81B60]' : 'bg-[#4A041C]'
-                              }`}
-                            >
-                              {ativ.badge}
-                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span
+                                className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase text-white ${
+                                  ativ.categoriaItem === 'evento' ? 'bg-[#D81B60]' : 'bg-[#4A041C]'
+                                }`}
+                              >
+                                {ativ.badge}
+                              </span>
+                              {ativ.atividadeAcumulavel && (
+                                <span className="inline-block px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
+                                  Atividade Acumulável
+                                </span>
+                              )}
+                            </div>
 
                             <h4 className="text-xl font-bold font-condensed uppercase text-zinc-900">
                               {ativ.titulo}
@@ -1598,6 +1627,37 @@ export default function PainelAluno() {
                         className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-xs"
                       />
                     </div>
+                  </div>
+                )}
+
+                {infoDescontoModal.aplicavel && (
+                  <div
+                    className={`p-3 rounded-2xl border text-xs space-y-1 ${
+                      infoDescontoModal.economiaReais > 0
+                        ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                        : 'bg-zinc-50 border-zinc-200 text-zinc-700'
+                    }`}
+                  >
+                    <p className="font-bold uppercase text-[11px]">
+                      🎯 {infoDescontoModal.descricaoRegra}
+                    </p>
+                    {infoDescontoModal.economiaReais > 0 ? (
+                      <p>
+                        De{' '}
+                        <span className="line-through text-zinc-500">
+                          R$ {infoDescontoModal.valorSemDesconto.toFixed(2).replace('.', ',')}
+                        </span>{' '}
+                        por{' '}
+                        <strong className="text-emerald-700 text-sm">
+                          R$ {infoDescontoModal.valorFinalCobrado.toFixed(2).replace('.', ',')}
+                        </strong>{' '}
+                        (economia de R$ {infoDescontoModal.economiaReais.toFixed(2).replace('.', ',')})
+                      </p>
+                    ) : (
+                      <p className="text-[11px]">
+                        Ao concluir este curso, sua próxima atividade acumulável terá desconto progressivo automático!
+                      </p>
+                    )}
                   </div>
                 )}
 
