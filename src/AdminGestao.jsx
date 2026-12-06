@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
@@ -193,6 +193,8 @@ export default function AdminGestao({
   financeiro = [],
   avaliacoesBolsistas = [],
   presencasBolsistas = [],
+  cursoInicialId = null,
+  limparCursoInicial,
   recarregar,
 }) {
   const { user, userData } = useAuth();
@@ -200,6 +202,13 @@ export default function AdminGestao({
   const [cursoAbertoId, setCursoAbertoId] = useState(null);
   const [filtroFrente, setFiltroFrente] = useState('todas');
   const [buscaUsuario, setBuscaUsuario] = useState('');
+
+  useEffect(() => {
+    if (cursoInicialId) {
+      setCursoAbertoId(cursoInicialId);
+      if (limparCursoInicial) limparCursoInicial();
+    }
+  }, [cursoInicialId, limparCursoInicial]);
 
   // Modal de Envio de E-mail (Geral, por Categoria ou Individual)
   const [modalEmailUsuariosAberto, setModalEmailUsuariosAberto] = useState(false);
