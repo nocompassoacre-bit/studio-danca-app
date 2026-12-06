@@ -278,6 +278,9 @@ export default function AdminGestao({
   const [estilo, setEstilo] = useState('Forró');
   const [valorCurso, setValorCurso] = useState('');
   const [valorCasalCurso, setValorCasalCurso] = useState('');
+  const [atividadeAcumulavel, setAtividadeAcumulavel] = useState(false);
+  const [limiteCursosAcumulaveis, setLimiteCursosAcumulaveis] = useState('10');
+  const [tetoDescontoPct, setTetoDescontoPct] = useState('50');
   const [dataInfo, setDataInfo] = useState('');
   const [horaInicio, setHoraInicio] = useState('19:30');
   const [horarioFim, setHorarioFim] = useState('21:00');
@@ -761,6 +764,9 @@ export default function AdminGestao({
         estilo,
         valor: Number(valorCurso),
         valorCasal: valorCasalCurso !== '' ? Number(valorCasalCurso) : 0,
+        atividadeAcumulavel: Boolean(atividadeAcumulavel),
+        limiteCursosAcumulaveis: atividadeAcumulavel ? Math.max(5, Number(limiteCursosAcumulaveis || 10)) : 10,
+        tetoDescontoPct: atividadeAcumulavel ? Math.min(100, Math.max(10, Number(tetoDescontoPct || 50))) : 50,
         dataInfo,
         datasAulas: datasOrdenadas,
         horaInicio,
@@ -779,6 +785,9 @@ export default function AdminGestao({
       setTituloCurso('');
       setValorCurso('');
       setValorCasalCurso('');
+      setAtividadeAcumulavel(false);
+      setLimiteCursosAcumulaveis('10');
+      setTetoDescontoPct('50');
       setDataInfo('');
       setDatasAulas([]);
       setNovaDataAula('');
@@ -2282,6 +2291,11 @@ export default function AdminGestao({
               >
                 {c.tipoLabel || c.tipo}
               </span>
+              {c.atividadeAcumulavel && (
+                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
+                  Acumulável (até {c.tetoDescontoPct || 50}% OFF)
+                </span>
+              )}
               <h4 className="font-bold text-zinc-900">{c.titulo}</h4>
             </div>
             <p className="text-xs text-zinc-600 mt-1">
@@ -2483,6 +2497,54 @@ export default function AdminGestao({
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 />
               </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-300 space-y-2.5">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={atividadeAcumulavel}
+                  onChange={(e) => setAtividadeAcumulavel(e.target.checked)}
+                  className="mt-0.5 accent-emerald-700"
+                />
+                <span className="text-xs text-emerald-950 leading-snug">
+                  <strong>Habilitar Atividade Acumulável (Desconto Progressivo)</strong>
+                  <span className="block text-[11px] text-emerald-800 mt-0.5">
+                    1º curso: integral • 2º: 10% no global • 3º: 15% • 4º: 20% • 5º: 25% • até o teto configurado.
+                  </span>
+                </span>
+              </label>
+
+              {atividadeAcumulavel && (
+                <div className="grid grid-cols-2 gap-2 pt-1 border-t border-emerald-200">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                      Limite de Cursos (n)
+                    </label>
+                    <input
+                      type="number"
+                      min="5"
+                      max="30"
+                      value={limiteCursosAcumulaveis}
+                      onChange={(e) => setLimiteCursosAcumulaveis(e.target.value)}
+                      className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-emerald-900 mb-1">
+                      Desconto Máximo (%)
+                    </label>
+                    <input
+                      type="number"
+                      min="10"
+                      max="100"
+                      value={tetoDescontoPct}
+                      onChange={(e) => setTetoDescontoPct(e.target.value)}
+                      className="w-full rounded-lg border border-emerald-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
 
             <div>
