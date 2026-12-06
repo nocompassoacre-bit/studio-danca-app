@@ -32,6 +32,9 @@ import {
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
 
+// Chave de controle temporária: mude para true para reativar o repasse automático via Mercado Pago
+const MERCADO_PAGO_REPASSE_ATIVO = false;
+
 const TIPOS_CHAVE_PIX = [
   { id: 'cpf', label: 'CPF' },
   { id: 'telefone', label: 'Telefone / WhatsApp' },
@@ -39,7 +42,6 @@ const TIPOS_CHAVE_PIX = [
   { id: 'aleatoria', label: 'Chave Aleatória' },
 ];
 
-// Calcula automaticamente o 5º dia útil do mês seguinte ao mês de referência (YYYY-MM)
 function calcularQuintoDiaUtilPagamento(mesReferencia) {
   if (!mesReferencia || !mesReferencia.includes('-')) return null;
   const [anoStr, mesStr] = mesReferencia.split('-');
@@ -83,16 +85,14 @@ export default function AdminFinanceiro({
 
   const mesAtualPadrao = new Date().toISOString().slice(0, 7);
   const [periodo, setPeriodo] = useState(mesAtualPadrao);
-  const [subAba, setSubAba] = useState('caixa'); // 'caixa' | 'professores' | 'acessos'
+  const [subAba, setSubAba] = useState('caixa');
   const [radarExpandido, setRadarExpandido] = useState(true);
   const [enviandoEmailCobrancaId, setEnviandoEmailCobrancaId] = useState(null);
 
-  // Modais
   const [modalReceitaAberto, setModalReceitaAberto] = useState(false);
   const [modalPagarProfAberto, setModalPagarProfAberto] = useState(false);
   const [modalEditarPixProf, setModalEditarPixProf] = useState(null);
 
-  // Formulário Receita (Registrar Pagamento de Aluno)
   const [alunoId, setAlunoId] = useState('');
   const [cursoIdReceita, setCursoIdReceita] = useState('');
   const [valorReceita, setValorReceita] = useState('');
@@ -102,24 +102,23 @@ export default function AdminFinanceiro({
   const [observacaoReceita, setObservacaoReceita] = useState('');
   const [salvandoReceita, setSalvandoReceita] = useState(false);
 
-  // Formulário Pagar Professor (Senha exigida SOMENTE aqui na hora de pagar)
   const [mesRepasse, setMesRepasse] = useState(mesAtualPadrao);
   const [profSelecionadoId, setProfSelecionadoId] = useState('');
   const [bonificacao, setBonificacao] = useState('');
   const [motivoBonificacao, setMotivoBonificacao] = useState('');
   const [tipoChavePixForm, setTipoChavePixForm] = useState('cpf');
   const [chavePixForm, setChavePixForm] = useState('');
-  const [modoPagamentoProf, setModoPagamentoProf] = useState('automatico_mp');
+  const [modoPagamentoProf, setModoPagamentoProf] = useState(
+    MERCADO_PAGO_REPASSE_ATIVO ? 'automatico_mp' : 'manual_pix'
+  );
   const [senhaPagamentoDigitada, setSenhaPagamentoDigitada] = useState('');
   const [mostrarSenhaPagamento, setMostrarSenhaPagamento] = useState(false);
   const [processandoRepasse, setProcessandoRepasse] = useState(false);
 
-  // Edição rápida de Chave Pix na lista de professores
   const [editPixTipo, setEditPixTipo] = useState('cpf');
   const [editPixValor, setEditPixValor] = useState('');
   const [salvandoPix, setSalvandoPix] = useState(false);
 
-  // Gestão de Acessos & Senhas Específicas do Financeiro
   const [novoAdminIdSelecionado, setNovoAdminIdSelecionado] = useState('');
   const [novaSenhaNovoAdmin, setNovaSenhaNovoAdmin] = useState('');
   const [mostrarSenhaNovoAdmin, setMostrarSenhaNovoAdmin] = useState(false);
@@ -127,9 +126,6 @@ export default function AdminFinanceiro({
   const [mostrarSenhaAdminMap, setMostrarSenhaAdminMap] = useState({});
   const [salvandoAcessoId, setSalvandoAcessoId] = useState(null);
 
-  // =========================================================================
-  // VERIFICAÇÃO DE AUTORIZAÇÃO DE ACESSO À ABA FINANCEIRO
-  // =========================================================================
   const adminsSistema = useMemo(
     () =>
       usuarios.filter((u) =>
@@ -166,9 +162,6 @@ export default function AdminFinanceiro({
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
 
-  // =========================================================================
-  // RADAR DE MENSALIDADES (CORRIGIDO TELEFONE + E-MAIL + WHATSAPP)
-  // =========================================================================
   const radarMensalidades = useMemo(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -366,9 +359,6 @@ export default function AdminFinanceiro({
     [usuarios]
   );
 
-  // =========================================================================
-  // MAPA DE PROFESSORES POR TURMA (MATRÍCULAS + PROFID DO CURSO)
-  // =========================================================================
   const mapaProfsPorCurso = useMemo(() => {
     const mapa = {};
     cursos.forEach((c) => {
@@ -392,9 +382,6 @@ export default function AdminFinanceiro({
     return mapa;
   }, [cursos, matriculas, usuarios]);
 
-  // =========================================================================
-  // CÁLCULO AUTOMÁTICO DE REPASSE POR PROFESSOR E MÊS (50% STUDIO / 50% PROFS)
-  // =========================================================================
   const calcularRepasseProfessorMes = (pId, mesRef) => {
     const prazoQuintoDiaUtil = calcularQuintoDiaUtilPagamento(mesRef);
 
@@ -478,9 +465,6 @@ export default function AdminFinanceiro({
     return Math.max(0, Number((base + bonus).toFixed(2)));
   }, [calculoProfModal.totalAulas, bonificacao]);
 
-  // =========================================================================
-  // FILTRAGEM E INDICADORES DO CAIXA
-  // =========================================================================
   const lancamentosFiltrados = useMemo(() => {
     const lista =
       periodo === 'todos'
@@ -568,9 +552,6 @@ export default function AdminFinanceiro({
       .sort((a, b) => b.lucro - a.lucro);
   }, [lancamentosFiltrados, cursos, mapaProfsPorCurso]);
 
-  // =========================================================================
-  // VALIDAÇÃO DA SENHA SOMENTE NA HORA DO PAGAMENTO / ESTORNO
-  // =========================================================================
   const validarSenhaNaHoraDoPagamento = () => {
     if (!minhaSenhaFinanceiraSalva) {
       alert(
@@ -585,9 +566,6 @@ export default function AdminFinanceiro({
     return true;
   };
 
-  // =========================================================================
-  // AÇÕES: RECEITA, PAGAMENTO DE PROFESSOR, CHAVE PIX, ESTORNO E NOVO ACESSO
-  // =========================================================================
   const handleSalvarReceita = async (e) => {
     e.preventDefault();
     setSalvandoReceita(true);
@@ -627,7 +605,7 @@ export default function AdminFinanceiro({
     setMotivoBonificacao('');
     setTipoChavePixForm(pObj?.tipoChavePix || 'cpf');
     setChavePixForm(pObj?.chavePix || '');
-    setModoPagamentoProf('automatico_mp');
+    setModoPagamentoProf(MERCADO_PAGO_REPASSE_ATIVO ? 'automatico_mp' : 'manual_pix');
     setSenhaPagamentoDigitada('');
     setMostrarSenhaPagamento(false);
     setModalPagarProfAberto(true);
@@ -653,6 +631,11 @@ export default function AdminFinanceiro({
 
     const chaveFinal = (chavePixForm || profModalObj.chavePix || '').trim();
     const tipoChaveFinal = tipoChavePixForm || profModalObj.tipoChavePix || 'cpf';
+
+    if (modoPagamentoProf === 'automatico_mp' && !MERCADO_PAGO_REPASSE_ATIVO) {
+      alert('O repasse automático via Mercado Pago está temporariamente suspenso. Utilize a baixa manual via PIX.');
+      return;
+    }
 
     if (modoPagamentoProf === 'automatico_mp' && !chaveFinal) {
       alert('Informe a Chave Pix do professor para realizar a transferência.');
@@ -802,9 +785,6 @@ export default function AdminFinanceiro({
     }
   };
 
-  // =========================================================================
-  // CADASTRAR NOVO ACESSO AO FINANCEIRO
-  // =========================================================================
   const handleCadastrarNovoAcessoFinanceiro = async (e) => {
     e.preventDefault();
     if (!novoAdminIdSelecionado) {
@@ -892,9 +872,6 @@ export default function AdminFinanceiro({
   const getNomeCurso = (id, fallback) =>
     cursos.find((c) => c.id === id)?.titulo || fallback || 'Geral / Evento';
 
-  // =========================================================================
-  // BLOQUEIO PARA ADMINS QUE NÃO TÊM PERMISSÃO NA ABA FINANCEIRO
-  // =========================================================================
   if (!tenhoAcessoFinanceiro) {
     return (
       <div className="bg-white rounded-3xl border border-red-200 p-10 text-center max-w-lg mx-auto my-8 shadow-sm space-y-3">
@@ -913,7 +890,6 @@ export default function AdminFinanceiro({
 
   return (
     <div className="space-y-6">
-      {/* AVISO SE A SENHA DE PAGAMENTO AINDA NÃO FOI CADASTRADA */}
       {!minhaSenhaFinanceiraSalva && (
         <div className="p-4 rounded-2xl bg-amber-50 border-2 border-amber-400 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -938,7 +914,6 @@ export default function AdminFinanceiro({
         </div>
       )}
 
-      {/* NAVEGAÇÃO DO FINANCEIRO */}
       <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-zinc-200 shadow-sm">
         <button
           type="button"
@@ -978,12 +953,8 @@ export default function AdminFinanceiro({
         </button>
       </div>
 
-      {/* ===================================================================== */}
-      {/* SUB-ABA 1: CAIXA & MOVIMENTAÇÕES                                      */}
-      {/* ===================================================================== */}
       {subAba === 'caixa' && (
         <>
-          {/* RADAR DE MENSALIDADES SEPARADO CLARAMENTE ENTRE VENCIDAS E A VENCER */}
           {radarMensalidades.totalGeral > 0 && (
             <div className="bg-white rounded-2xl border border-zinc-200 p-4 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -1024,7 +995,6 @@ export default function AdminFinanceiro({
 
               {radarExpandido && (
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2 border-t border-zinc-100">
-                  {/* COLUNA 1: VENCIDAS / EM ATRASO (VERMELHO) */}
                   <div className="rounded-xl border border-red-200 bg-red-50/40 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase text-red-800 flex items-center gap-1.5">
@@ -1097,7 +1067,6 @@ export default function AdminFinanceiro({
                     )}
                   </div>
 
-                  {/* COLUNA 2: A VENCER NOS PRÓXIMOS 7 DIAS (AZUL / NO PRAZO) */}
                   <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase text-sky-900 flex items-center gap-1.5">
@@ -1176,7 +1145,6 @@ export default function AdminFinanceiro({
             </div>
           )}
 
-          {/* Barra de Filtro e Botões Principais */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
             <div className="flex items-center gap-3">
               <Filter size={18} className="text-[#4A041C]" />
@@ -1217,9 +1185,7 @@ export default function AdminFinanceiro({
             </div>
           </div>
 
-          {/* 4 INDICADORES PRINCIPAIS DO PERÍODO */}
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. RECEITAS RECEBIDAS */}
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between text-emerald-600 mb-2">
@@ -1237,7 +1203,6 @@ export default function AdminFinanceiro({
               </p>
             </div>
 
-            {/* 2. RECEITAS A RECEBER (NO PRAZO + VENCIDOS) */}
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between text-sky-600 mb-2">
@@ -1266,7 +1231,6 @@ export default function AdminFinanceiro({
               </div>
             </div>
 
-            {/* 3. REPASSE PROFESSORES (PAGO & A PAGAR) */}
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
               <div>
                 <div className="flex items-center justify-between text-[#4A041C] mb-2">
@@ -1294,7 +1258,6 @@ export default function AdminFinanceiro({
               </div>
             </div>
 
-            {/* 4. RESULTADO OPERACIONAL (TUDO RECEBIDO - TUDO PAGO AOS PROFS) */}
             <div
               className={`p-5 rounded-2xl border shadow-sm flex flex-col justify-between ${
                 resumo.resultadoOperacional >= 0
@@ -1484,9 +1447,6 @@ export default function AdminFinanceiro({
         </>
       )}
 
-      {/* ===================================================================== */}
-      {/* SUB-ABA 2: PROFESSORES & CHAVES PIX                                   */}
-      {/* ===================================================================== */}
       {subAba === 'professores' && (
         <div className="space-y-4">
           <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1616,9 +1576,6 @@ export default function AdminFinanceiro({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* SUB-ABA 3: ACESSOS & SENHA ESPECÍFICA DO FINANCEIRO                   */}
-      {/* ===================================================================== */}
       {subAba === 'acessos' && (
         <div className="space-y-6">
           <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
@@ -1807,9 +1764,6 @@ export default function AdminFinanceiro({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 1: REGISTRAR PAGAMENTO DE ALUNO                                 */}
-      {/* ===================================================================== */}
       {modalReceitaAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 overflow-y-auto">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200 my-auto">
@@ -1962,9 +1916,6 @@ export default function AdminFinanceiro({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 2: PAGAR PROFESSOR                                              */}
-      {/* ===================================================================== */}
       {modalPagarProfAberto && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-3 sm:p-4">
           <div className="w-full max-w-lg max-h-[92vh] flex flex-col rounded-3xl bg-white shadow-2xl border border-zinc-200 overflow-hidden">
@@ -2144,18 +2095,26 @@ export default function AdminFinanceiro({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setModoPagamentoProf('automatico_mp')}
-                    className={`p-2 rounded-xl border text-xs font-bold uppercase transition ${
-                      modoPagamentoProf === 'automatico_mp'
-                        ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                        : 'bg-zinc-50 text-zinc-700 border-zinc-300'
-                    }`}
-                  >
-                    Pix Automático (Mercado Pago)
-                  </button>
+                <div
+                  className={
+                    MERCADO_PAGO_REPASSE_ATIVO
+                      ? 'grid grid-cols-2 gap-2'
+                      : 'grid grid-cols-1 gap-2'
+                  }
+                >
+                  {MERCADO_PAGO_REPASSE_ATIVO && (
+                    <button
+                      type="button"
+                      onClick={() => setModoPagamentoProf('automatico_mp')}
+                      className={`p-2 rounded-xl border text-xs font-bold uppercase transition ${
+                        modoPagamentoProf === 'automatico_mp'
+                          ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-300'
+                      }`}
+                    >
+                      Pix Automático (Mercado Pago)
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => setModoPagamentoProf('manual_pix')}
@@ -2165,7 +2124,9 @@ export default function AdminFinanceiro({
                         : 'bg-zinc-50 text-zinc-700 border-zinc-300'
                     }`}
                   >
-                    Já Paguei por Fora (Baixa)
+                    {MERCADO_PAGO_REPASSE_ATIVO
+                      ? 'Já Paguei por Fora (Baixa)'
+                      : 'Pagamento via PIX Manual (Dar Baixa no Caixa)'}
                   </button>
                 </div>
               </div>
@@ -2222,9 +2183,6 @@ export default function AdminFinanceiro({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MODAL 3: EDITAR CHAVE PIX DO PROFESSOR                                */}
-      {/* ===================================================================== */}
       {modalEditarPixProf && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-zinc-200">
