@@ -61,12 +61,13 @@ export default function AdminCalendario({
 }) {
   const { user, userData } = useAuth();
   const hoje = new Date();
-  const hojeIso = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(
+  const anoAtualNum = hoje.getFullYear();
+  const hojeIso = `${anoAtualNum}-${String(hoje.getMonth() + 1).padStart(
     2,
     '0'
   )}-${String(hoje.getDate()).padStart(2, '0')}`;
 
-  const [ano, setAno] = useState(String(hoje.getFullYear()));
+  const [ano, setAno] = useState(String(anoAtualNum));
   const [mes, setMes] = useState(String(hoje.getMonth() + 1).padStart(2, '0'));
   const [tipoFiltro, setTipoFiltro] = useState('todos');
   const [diaSelecionado, setDiaSelecionado] = useState(hojeIso);
@@ -88,10 +89,10 @@ export default function AdminCalendario({
 
   const anosDisponiveis = useMemo(() => {
     const setAnos = new Set([
-      String(hoje.getFullYear() - 1),
-      String(hoje.getFullYear()),
-      String(hoje.getFullYear() + 1),
-      String(hoje.getFullYear() + 2),
+      String(anoAtualNum - 1),
+      String(anoAtualNum),
+      String(anoAtualNum + 1),
+      String(anoAtualNum + 2),
       ano,
     ]);
 
@@ -109,7 +110,7 @@ export default function AdminCalendario({
     atividadesCalendario.forEach((a) => adicionarAnoDeData(a.data));
 
     return Array.from(setAnos).sort();
-  }, [cursos, eventos, usuarios, atividadesCalendario, ano, hoje]);
+  }, [cursos, eventos, usuarios, atividadesCalendario, ano, anoAtualNum]);
 
   const todosCompromissosFiltradosTipo = useMemo(() => {
     const lista = [];
@@ -138,7 +139,8 @@ export default function AdminCalendario({
           ? ev.sessoes
           : [{ data: ev.data, horaInicio: ev.horaInicio, horaFim: ev.horaFim }];
 
-      sessoes.forEach((s, idx) => {
+      for (let idx = 0; idx < sessoes.length; idx++) {
+        const s = sessoes[idx];
         const iso = normalizarDataIso(s?.data);
         if (!iso) continue;
         lista.push({
@@ -149,7 +151,7 @@ export default function AdminCalendario({
           subtitulo: `Local: ${ev.local || 'A definir'}`,
           horario: `${s.horaInicio || '19:00'} – ${s.horaFim || '22:00'}`,
         });
-      });
+      }
     }
 
     for (const u of usuarios) {
