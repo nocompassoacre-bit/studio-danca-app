@@ -18,6 +18,7 @@ import { useAuth } from './AuthContext';
 import AdminFinanceiro from './AdminFinanceiro';
 import AdminGestao from './AdminGestao';
 import AdminSolicitacoesBolsa from './AdminSolicitacoesBolsa';
+import AdminProdutos from './AdminProdutos';
 import AdminCalendario from './AdminCalendario';
 
 export default function PainelAdmin() {
@@ -318,6 +319,13 @@ export default function PainelAdmin() {
             onAbrirCurso={handleAbrirCursoDoCalendario}
           />
         ) : (
+      ) : abaEfetiva === 'produtos' ? (
+  <AdminProdutos
+    produtos={produtos}
+    recarregar={carregarTudo}
+    colecaoFirestore="produtos"
+  />
+) : (
           <AdminGestao
             aba={abaEfetiva}
             usuarios={usuarios}
