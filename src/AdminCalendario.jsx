@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
   ClipboardList,
+  FolderOpen,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -58,6 +59,7 @@ export default function AdminCalendario({
   usuarios = [],
   atividadesCalendario = [],
   recarregar,
+  onAbrirCurso,
 }) {
   const { user, userData } = useAuth();
   const hoje = new Date();
@@ -122,6 +124,7 @@ export default function AdminCalendario({
         if (!iso) continue;
         lista.push({
           id: `curso_${c.id}_${iso}`,
+          cursoId: c.id,
           data: iso,
           tipo: 'curso',
           titulo: c.titulo || 'Curso',
@@ -425,7 +428,7 @@ export default function AdminCalendario({
                 return (
                   <div
                     key={cel.key}
-                    className="h-20 sm:h-24 rounded-xl bg-zinc-50/50 border border-transparent"
+                    className="h-24 sm:h-28 rounded-xl bg-zinc-50/50 border border-transparent"
                   />
                 );
               }
@@ -433,20 +436,15 @@ export default function AdminCalendario({
               const temAtividade = cel.itens.length > 0;
               const selecionado = diaSelecionado === cel.iso;
               const ehHoje = cel.iso === hojeIso;
-
-              const temCurso = cel.itens.some((i) => i.tipo === 'curso');
-              const temEvento = cel.itens.some((i) => i.tipo === 'evento');
-              const temAtivAvulsa = cel.itens.some(
-                (i) => i.tipo === 'atividade'
-              );
-              const temBolsa = cel.itens.some((i) => i.tipo === 'bolsa');
+              const previewItens = cel.itens.slice(0, 3);
+              const extrasCount = cel.itens.length - previewItens.length;
 
               return (
                 <button
                   key={cel.key}
                   type="button"
                   onClick={() => setDiaSelecionado(cel.iso)}
-                  className={`h-20 sm:h-24 rounded-xl border p-2 flex flex-col justify-between text-left transition ${
+                  className={`min-h-24 sm:min-h-28 rounded-xl border p-1.5 sm:p-2 flex flex-col justify-between text-left transition ${
                     selecionado
                       ? 'bg-[#4A041C] text-white border-[#4A041C] shadow-sm'
                       : temAtividade
@@ -454,7 +452,7 @@ export default function AdminCalendario({
                       : 'bg-white border-zinc-200 hover:bg-zinc-50 text-zinc-700'
                   }`}
                 >
-                  <div className="flex items-center justify-between w-full">
+                  <div className="flex items-center justify-between w-full mb-1">
                     <span
                       className={`text-xs sm:text-sm font-extrabold ${
                         ehHoje && !selecionado
@@ -479,44 +477,53 @@ export default function AdminCalendario({
                   </div>
 
                   {temAtividade ? (
-                    <div className="space-y-1 w-full">
-                      <p
-                        className={`text-[10px] font-bold truncate ${
-                          selecionado ? 'text-pink-100' : 'text-[#4A041C]'
-                        }`}
-                      >
-                        {cel.itens[0].titulo}
-                      </p>
-                      <div className="flex items-center gap-1">
-                        {temCurso && (
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              selecionado ? 'bg-amber-300' : 'bg-[#4A041C]'
-                            }`}
-                          />
-                        )}
-                        {temEvento && (
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              selecionado ? 'bg-pink-300' : 'bg-[#D81B60]'
-                            }`}
-                          />
-                        )}
-                        {temAtivAvulsa && (
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              selecionado ? 'bg-emerald-300' : 'bg-emerald-600'
-                            }`}
-                          />
-                        )}
-                        {temBolsa && (
-                          <span
-                            className={`w-2 h-2 rounded-full ${
-                              selecionado ? 'bg-cyan-200' : 'bg-cyan-600'
-                            }`}
-                          />
-                        )}
-                      </div>
+                    <div className="space-y-0.5 w-full overflow-hidden">
+                      {previewItens.map((item) => {
+                        const dotCor = selecionado
+                          ? item.tipo === 'curso'
+                            ? 'bg-amber-300'
+                            : item.tipo === 'evento'
+                            ? 'bg-pink-300'
+                            : item.tipo === 'atividade'
+                            ? 'bg-emerald-300'
+                            : 'bg-cyan-200'
+                          : item.tipo === 'curso'
+                          ? 'bg-[#4A041C]'
+                          : item.tipo === 'evento'
+                          ? 'bg-[#D81B60]'
+                          : item.tipo === 'atividade'
+                          ? 'bg-emerald-600'
+                          : 'bg-cyan-600';
+
+                        return (
+                          <div
+                            key={item.id}
+                            className="flex items-center gap-1 w-full min-w-0"
+                            title={`${item.horario} — ${item.titulo}`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotCor}`}
+                            />
+                            <span
+                              className={`text-[10px] font-bold truncate leading-tight ${
+                                selecionado ? 'text-pink-50' : 'text-zinc-800'
+                              }`}
+                            >
+                              {item.titulo}
+                            </span>
+                          </div>
+                        );
+                      })}
+
+                      {extrasCount > 0 && (
+                        <p
+                          className={`text-[9px] font-extrabold pl-2.5 leading-tight ${
+                            selecionado ? 'text-pink-200' : 'text-[#D81B60]'
+                          }`}
+                        >
+                          +{extrasCount} mais
+                        </p>
+                      )}
                     </div>
                   ) : (
                     <span className="text-[10px] text-zinc-400 hidden sm:block">
@@ -681,7 +688,7 @@ export default function AdminCalendario({
               {compromissosDoDia.map((comp) => (
                 <div
                   key={comp.id}
-                  className="rounded-xl bg-white border border-zinc-200 p-3.5 text-xs space-y-1.5"
+                  className="rounded-xl bg-white border border-zinc-200 p-3.5 text-xs space-y-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2">
@@ -731,6 +738,19 @@ export default function AdminCalendario({
                       )}
                     </div>
                   </div>
+
+                  {comp.tipo === 'curso' && comp.cursoId && onAbrirCurso && (
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => onAbrirCurso(comp.cursoId)}
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3 py-1.5 text-[11px] font-bold uppercase text-white hover:bg-[#2D0210] transition"
+                      >
+                        <FolderOpen size={13} />
+                        Abrir Curso
+                      </button>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
