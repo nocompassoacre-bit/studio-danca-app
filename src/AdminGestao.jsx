@@ -58,31 +58,129 @@ const DIAS_SEMANA_INDICES = [
   { idx: 6, chaves: ['sab', 'sáb', 'sabado', 'sábado'] },
 ];
 
-function gerarProximasDatasPorTexto(textoDias, qtdEncontros = 4) {
+function parseDuracaoParaHoras(texto) {
+  if (!texto) return 0;
+  const limpo = String(texto).toLowerCase().replace(',', '.').trim();
+
+  const matchHm = limpo.match(
+    /(\d+(?:\.\d+)?)\s*h(?:\s*(?:e|:)?\s*(\d+)\s*(?:min|m)?)?/
+  );
+  if (matchHm) {
+    const horas = parseFloat(matchHm[1] || '0');
+    const minutos = parseFloat(matchHm[2] || '0');
+    return horas + minutos / 60;
+  }
+
+  const matchMin = limpo.match(/(\d+(?:\.\d+)?)\s*(?:min|minutos|m)\b/);
+  if (matchMin) {
+    return parseFloat(matchMin[1]) / 60;
+  }
+
+  const matchNum = limpo.match(/(\d+(?:\.\d+)?)/);
+  if (matchNum) {
+    return parseFloat(matchNum[1]);
+  }
+
+  return 0;
+}
+
+function calcularHorasAulaEfetivas(horaInicio, horarioFim, duracaoAulaTexto) {
+  const parsed = parseDuracaoParaHoras(duracaoAulaTexto);
+  if (parsed > 0) return parsed;
+
+  if (horaInicio && horarioFim) {
+    const [hIni, mIni] = horaInicio.split(':').map(Number);
+    const [hFim, mFim] = horarioFim.split(':').map(Number);
+    if (
+      !Number.isNaN(hIni) &&
+      !Number.isNaN(mIni) &&
+      !Number.isNaN(hFim) &&
+      !Number.isNaN(mFim)
+    ) {
+      const diffHoras = (hFim * 60 + mFim - (hIni * 60 + mIni)) / 60;
+      if (diffHoras > 0) return diffHoras;
+    }
+  }
+
+  return 1.5;
+}
+
+function gerarDatasAteLimiteHoras({
+  textoDias,
+  dataInicialIso,
+  horaInicio,
+  horarioFim,
+  duracaoAulaTexto,
+  duracaoTotalTexto,
+}) {
   const norm = (textoDias || '')
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '');
 
   const diasAlvo = DIAS_SEMANA_INDICES.filter((d) =>
-    d.chaves.some((c) => norm.includes(c.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))
+    d.chaves.some((c) =>
+      norm.includes(c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''))
+    )
   ).map((d) => d.idx);
 
-  if (diasAlvo.length === 0) return [];
+  if (diasAlvo.length === 0) {
+    return {
+      datas: [],
+      erro: 'Preencha primeiro o campo "Data / Dias da Semana" (ex: Sábado ou Ter e Qui).',
+    };
+  }
 
-  const datas = [];
+  const horasPorAula = calcularHorasAulaEfetivas(
+    horaInicio,
+    horarioFim,
+    duracaoAulaTexto
+  );
+  const horasTotais = parseDuracaoParaHoras(duracaoTotalTexto);
+
+  if (horasTotais <= 0) {
+    return {
+      datas: [],
+      erro: 'Informe a "Duração Total" em horas (ex: "3 horas" ou "6 horas") para calcular o limite de encontros.',
+    };
+  }
+
+  const qtdEncontros = Math.max(
+    1,
+    Math.floor((horasTotais + 1e-6) / horasPorAula)
+  );
+
   const cursor = new Date();
+  if (dataInicialIso) {
+    const [ano, mes, dia] = dataInicialIso.split('-').map(Number);
+    cursor.setFullYear(ano, mes - 1, dia);
+  }
   cursor.setHours(12, 0, 0, 0);
 
+  const datas = [];
   let seguranca = 0;
-  while (datas.length < qtdEncontros && seguranca < 120) {
+
+  while (datas.length < qtdEncontros && seguranca < 365) {
     if (diasAlvo.includes(cursor.getDay())) {
-      datas.push(cursor.toISOString().split('T')[0]);
+      const y = cursor.getFullYear();
+      const m = String(cursor.getMonth() + 1).padStart(2, '0');
+      const d = String(cursor.getDate()).padStart(2, '0');
+      datas.push(`${y}-${m}-${d}`);
     }
     cursor.setDate(cursor.getDate() + 1);
     seguranca++;
   }
-  return datas;
+
+  const totalCalculado = (datas.length * horasPorAula)
+    .toFixed(1)
+    .replace('.0', '');
+  const aulaFormatada = horasPorAula.toFixed(1).replace('.0', '');
+  const limiteFormatado = horasTotais.toFixed(1).replace('.0', '');
+
+  return {
+    datas,
+    resumo: `${datas.length} encontro(s) de ${aulaFormatada}h = ${totalCalculado}h (limite: ${limiteFormatado}h)`,
+  };
 }
 
 function calcularIdade(dataNasc) {
@@ -206,6 +304,8 @@ export default function AdminGestao({
   // Estados de Edição Completa de Curso / Turma
   const [cursoEditando, setCursoEditando] = useState(null);
   const [formEditCurso, setFormEditCurso] = useState(null);
+  const [dataInicioEditCurso, setDataInicioEditCurso] = useState('');
+  const [resumoAutoEditCurso, setResumoAutoEditCurso] = useState('');
   const [novaDataEditCurso, setNovaDataEditCurso] = useState('');
   const [statusNovaDataEdit, setStatusNovaDataEdit] = useState('agendada'); // agendada | reposicao | cancelada
   const [obsNovaDataEdit, setObsNovaDataEdit] = useState('');
@@ -294,8 +394,10 @@ export default function AdminGestao({
   const [horarioFim, setHorarioFim] = useState('21:00');
   const [duracaoAula, setDuracaoAula] = useState('1h30');
   const [duracaoTotal, setDuracaoTotal] = useState('Mensal');
+  const [dataInicioCurso, setDataInicioCurso] = useState('');
   const [datasAulas, setDatasAulas] = useState([]);
   const [novaDataAula, setNovaDataAula] = useState('');
+  const [resumoAutoCriarCurso, setResumoAutoCriarCurso] = useState('');
   const [profIdSelecionado, setProfIdSelecionado] = useState('');
   const [ementaInicial, setEmentaInicial] = useState('');
   const [cardCursoUrl, setCardCursoUrl] = useState('');
@@ -376,6 +478,10 @@ export default function AdminGestao({
       inscricaoAberta: curso.inscricaoAberta !== false,
       datasDetalhadas,
     });
+    setDataInicioEditCurso(
+      curso.dataInicioCurso || datasDetalhadas[0]?.data || curso.datasAulas?.[0] || ''
+    );
+    setResumoAutoEditCurso('');
     setNovaDataEditCurso('');
     setStatusNovaDataEdit('agendada');
     setObsNovaDataEdit('');
@@ -385,6 +491,38 @@ export default function AdminGestao({
     if (salvandoEditCurso) return;
     setCursoEditando(null);
     setFormEditCurso(null);
+    setDataInicioEditCurso('');
+    setResumoAutoEditCurso('');
+  };
+
+  const handleGerarDatasEdicaoPorHoras = () => {
+    if (!formEditCurso) return;
+    const resultado = gerarDatasAteLimiteHoras({
+      textoDias: formEditCurso.dataInfo,
+      dataInicialIso: dataInicioEditCurso,
+      horaInicio: formEditCurso.horaInicio,
+      horarioFim: formEditCurso.horarioFim,
+      duracaoAulaTexto: formEditCurso.duracaoAula,
+      duracaoTotalTexto: formEditCurso.duracaoTotal,
+    });
+
+    if (resultado.erro) {
+      alert(resultado.erro);
+      return;
+    }
+
+    const novasDetalhadas = resultado.datas.map((dt, idx) => ({
+      id: `${Date.now()}_${idx}_${dt}`,
+      data: dt,
+      status: 'agendada',
+      nota: '',
+    }));
+
+    setFormEditCurso((prev) => ({
+      ...prev,
+      datasDetalhadas: novasDetalhadas,
+    }));
+    setResumoAutoEditCurso(resultado.resumo);
   };
 
   const adicionarDataEditCurso = () => {
@@ -401,6 +539,7 @@ export default function AdminGestao({
         (a.data || '').localeCompare(b.data || '')
       ),
     }));
+    setResumoAutoEditCurso('');
     setNovaDataEditCurso('');
     setStatusNovaDataEdit('agendada');
     setObsNovaDataEdit('');
@@ -420,6 +559,7 @@ export default function AdminGestao({
       ...prev,
       datasDetalhadas: (prev.datasDetalhadas || []).filter((d) => d.id !== idItem),
     }));
+    setResumoAutoEditCurso('');
   };
 
   const toggleBolsistaEditCurso = (bolsistaId) => {
@@ -469,6 +609,7 @@ export default function AdminGestao({
           ? Math.min(100, Math.max(10, Number(formEditCurso.tetoDescontoPct || 50)))
           : 50,
         dataInfo: (formEditCurso.dataInfo || '').trim(),
+        dataInicioCurso: dataInicioEditCurso || (datasAulasSimples[0] ?? ''),
         datasAulas: datasAulasSimples,
         datasAulasDetalhadas: datasOrdenadasDetalhadas,
         horaInicio: formEditCurso.horaInicio || '19:30',
@@ -898,24 +1039,33 @@ export default function AdminGestao({
     if (!novaDataAula) return;
     if (!datasAulas.includes(novaDataAula)) {
       setDatasAulas((prev) => [...prev, novaDataAula].sort());
+      setResumoAutoCriarCurso('');
     }
     setNovaDataAula('');
   };
 
   const removerDataAula = (dt) => {
     setDatasAulas((prev) => prev.filter((item) => item !== dt));
+    setResumoAutoCriarCurso('');
   };
 
   const handleGerarDatasAutomaticas = () => {
-    const matchNum = (duracaoTotal || '').match(/(\d+)/);
-    const qtd = matchNum ? Math.min(24, Math.max(1, Number(matchNum[1]))) : 4;
-    const geradas = gerarProximasDatasPorTexto(dataInfo, qtd);
-    if (geradas.length === 0) {
-      alert('Preencha primeiro o campo "Data / Dias da Semana" (ex: Sábado ou Ter e Qui).');
+    const resultado = gerarDatasAteLimiteHoras({
+      textoDias: dataInfo,
+      dataInicialIso: dataInicioCurso,
+      horaInicio,
+      horarioFim,
+      duracaoAulaTexto: duracaoAula,
+      duracaoTotalTexto: duracaoTotal,
+    });
+
+    if (resultado.erro) {
+      alert(resultado.erro);
       return;
     }
-    const combinadas = Array.from(new Set([...datasAulas, ...geradas])).sort();
-    setDatasAulas(combinadas);
+
+    setDatasAulas(resultado.datas);
+    setResumoAutoCriarCurso(resultado.resumo);
   };
 
   const handleCriarCurso = async (e) => {
@@ -943,6 +1093,7 @@ export default function AdminGestao({
         limiteCursosAcumulaveis: atividadeAcumulavel ? Math.max(5, Number(limiteCursosAcumulaveis || 10)) : 10,
         tetoDescontoPct: atividadeAcumulavel ? Math.min(100, Math.max(10, Number(tetoDescontoPct || 50))) : 50,
         dataInfo,
+        dataInicioCurso: dataInicioCurso || (datasOrdenadas[0] ?? ''),
         datasAulas: datasOrdenadas,
         datasAulasDetalhadas: datasDetalhadasIniciais,
         horaInicio,
@@ -965,8 +1116,10 @@ export default function AdminGestao({
       setLimiteCursosAcumulaveis('10');
       setTetoDescontoPct('50');
       setDataInfo('');
+      setDataInicioCurso('');
       setDatasAulas([]);
       setNovaDataAula('');
+      setResumoAutoCriarCurso('');
       setEmentaInicial('');
       setCardCursoUrl('');
       setCardPosicao('contain');
@@ -2826,25 +2979,49 @@ export default function AdminGestao({
                     onClick={handleGerarDatasAutomaticas}
                     className="text-[10px] font-bold uppercase text-[#D81B60] hover:underline"
                   >
-                    Auto-preencher dias
+                    Auto-preencher por horas
                   </button>
                 </div>
 
-                <div className="flex gap-1.5">
-                  <input
-                    type="date"
-                    value={novaDataAula}
-                    onChange={(e) => setNovaDataAula(e.target.value)}
-                    className="flex-1 rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={adicionarDataAulaManual}
-                    className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-3 py-2 text-xs font-bold text-white hover:bg-[#D81B60]"
-                  >
-                    <Plus size={14} /> Marcar
-                  </button>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-0.5">
+                      1ª Data (Início)
+                    </label>
+                    <input
+                      type="date"
+                      value={dataInicioCurso}
+                      onChange={(e) => setDataInicioCurso(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 text-xs text-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-0.5">
+                      Adicionar Data Avulsa
+                    </label>
+                    <div className="flex gap-1.5">
+                      <input
+                        type="date"
+                        value={novaDataAula}
+                        onChange={(e) => setNovaDataAula(e.target.value)}
+                        className="flex-1 rounded-lg border border-zinc-300 bg-white p-1.5 text-xs text-zinc-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={adicionarDataAulaManual}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[#4A041C] px-2.5 py-1.5 text-xs font-bold text-white hover:bg-[#D81B60]"
+                      >
+                        <Plus size={13} /> Marcar
+                      </button>
+                    </div>
+                  </div>
                 </div>
+
+                {resumoAutoCriarCurso && (
+                  <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1.5">
+                    ✓ {resumoAutoCriarCurso}
+                  </p>
+                )}
 
                 {datasAulas.length > 0 ? (
                   <div className="flex flex-wrap gap-1.5 pt-1">
@@ -3184,7 +3361,7 @@ export default function AdminGestao({
                 )}
               </div>
 
-              {/* DIAS, HORÁRIOS E DATAS (ADICIONAR, CANCELAR OU REPOSIÇÃO) */}
+              {/* DIAS, HORÁRIOS E DATAS (ADICIONAR, CANCELAR, REPOSIÇÃO OU CALCULAR POR HORAS) */}
               <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-3">
                 <p className="font-bold uppercase text-[#4A041C]">
                   Dias, Horários e Datas das Aulas
@@ -3258,9 +3435,33 @@ export default function AdminGestao({
                 </div>
 
                 <div className="pt-2 border-t border-[#D81B60]/20 space-y-2">
-                  <span className="block text-[10px] font-bold uppercase text-[#4A041C]">
-                    Gerenciar Datas de Aula (Adicionar aula, reposição ou cancelar aula)
-                  </span>
+                  <div className="flex flex-wrap items-end justify-between gap-2">
+                    <span className="block text-[10px] font-bold uppercase text-[#4A041C]">
+                      Gerenciar Datas de Aula (1ª data + horas ou data avulsa)
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="date"
+                        value={dataInicioEditCurso}
+                        onChange={(e) => setDataInicioEditCurso(e.target.value)}
+                        className="rounded-lg border border-zinc-300 bg-white px-2 py-1 text-[11px]"
+                        title="1ª Data para cálculo por horas"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleGerarDatasEdicaoPorHoras}
+                        className="rounded-lg bg-[#D81B60] text-white font-bold px-2.5 py-1 text-[10px] uppercase hover:bg-[#AD1457]"
+                      >
+                        Calcular por Horas
+                      </button>
+                    </div>
+                  </div>
+
+                  {resumoAutoEditCurso && (
+                    <p className="text-[11px] font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg px-2.5 py-1">
+                      ✓ {resumoAutoEditCurso}
+                    </p>
+                  )}
 
                   <div className="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
                     <input
