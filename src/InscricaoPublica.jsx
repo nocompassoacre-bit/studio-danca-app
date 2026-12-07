@@ -12,7 +12,6 @@ import {
 } from 'firebase/firestore';
 import {
   CheckCircle2,
-  QrCode,
   Calendar,
   Clock,
   ArrowLeft,
@@ -21,19 +20,58 @@ import {
   Copy,
   Check,
   ExternalLink,
-  AlertCircle,
-  Ticket,
   MapPin,
+  Ticket,
   Users,
   User,
   UserCheck,
+  MessageCircle,
 } from 'lucide-react';
 import { db } from './firebase';
 import { calcularDescontoAtividadeAcumulavel } from './utils/descontoAcumulavel';
 
 // Chave de controle temporária: mude para true quando a conta Mercado Pago do CNPJ estiver regularizada
 const MERCADO_PAGO_ATIVO = false;
-const CHAVE_PIX_STUDIO = '20936547000100';
+
+const DADOS_PIX_STUDIO = {
+  chave: '20936547000100',
+  chaveFormatada: '20.936.547/0001-00',
+  favorecido: '3JMG EVENTOS LTDA',
+  banco: 'Banco do Brasil',
+  whatsappStudio: '5568999533619',
+};
+
+function gerarProtocoloPix() {
+  const agora = new Date();
+  const parteData = agora.toISOString().slice(2, 10).replace(/-/g, '');
+  const aleatorio = Math.floor(1000 + Math.random() * 9000);
+  return `NC-${parteData}-${aleatorio}`;
+}
+
+function montarUrlWhatsappComprovante({
+  nome,
+  itemTitulo,
+  valor,
+  modalidade,
+  protocolo,
+  observacao,
+}) {
+  const valorBr = Number(valor || 0).toFixed(2).replace('.', ',');
+  const linhas = [
+    `Olá! Acabei de realizar um PIX para *${DADOS_PIX_STUDIO.favorecido}* (${DADOS_PIX_STUDIO.banco} - CNPJ ${DADOS_PIX_STUDIO.chaveFormatada}) e seguem os dados para conferência:`,
+    `• *Protocolo:* ${protocolo}`,
+    `• *Nome:* ${nome || 'Não informado'}`,
+    `• *Atividade:* ${itemTitulo || 'Inscrição'}`,
+    modalidade ? `• *Modalidade:* ${modalidade}` : null,
+    `• *Valor:* R$ ${valorBr}`,
+    observacao?.trim() ? `• *Obs./ID:* ${observacao.trim()}` : null,
+    `Estou enviando o comprovante logo abaixo!`,
+  ].filter(Boolean);
+
+  return `https://wa.me/${DADOS_PIX_STUDIO.whatsappStudio}?text=${encodeURIComponent(
+    linhas.join('\n')
+  )}`;
+}
 
 function limparDigitos(v) {
   return (v || '').replace(/\D/g, '');
@@ -549,70 +587,89 @@ export default function InscricaoPublica() {
   };
 
   const copiarChavePix = () => {
-    navigator.clipboard.writeText(CHAVE_PIX_STUDIO);
+    navigator.clipboard.writeText(DADOS_PIX_STUDIO.chave);
     setPixCopiado(true);
     setTimeout(() => setPixCopiado(false), 2500);
   };
 
   const finalizarRegistroPago = async (isGratuito = false) => {
-    if (!isGratuito && !idTransacao.trim()) {
-      alert(
-        'Informe o código/ID do comprovante PIX ou da transação para validar o pagamento.'
-      );
-      return;
-    }
+    const observacaoPix = idTransacao.trim();
 
     setProcessando(true);
     try {
-      const codigoComprovante = `NC-${Date.now().toString(36).toUpperCase()}-${Math.floor(
-        100 + Math.random() * 900
-      )}`;
+      const protocolo = gerarProtocoloPix();
       const hoje = new Date().toISOString().split('T')[0];
+      const agoraIso = new Date().toISOString();
 
       const { titularId, parceiroId } = await garantirCadastrosAlunos();
       const isCasal = tipo === 'curso' && modalidadeInscricao === 'casal';
+      const modalidadeLabel =
+        tipo === 'evento'
+          ? `${qtdInteira} Inteira(s), ${qtdMeia} Meia(s)`
+          : isCasal
+          ? `Casal (${nomeParceiro || 'Dupla'})`
+          : 'Individual';
 
-      await addDoc(collection(db, 'matriculas'), {
+      const docMatTitular = await addDoc(collection(db, 'matriculas'), {
         alunoId: titularId,
         alunoNome: nome,
+        alunoEmail: email.trim().toLowerCase(),
+        alunoTelefone: telefone,
         roleParticipante: 'aluno',
         cursoId: id,
         cursoTitulo: item.titulo,
+        itemId: item.id,
+        itemTitulo: item.titulo,
         tipoInscricao: tipo,
         modalidadeInscricao: tipo === 'curso' ? modalidadeInscricao : 'evento',
         parceiroNome: isCasal ? nomeParceiro : '',
-        codigoComprovante,
+        protocolo,
+        codigoComprovante: protocolo,
         dataMatricula: hoje,
         diasRestantes: tipo === 'curso' ? 30 : 1,
-        status: 'ativa',
+        status: isGratuito ? 'ativa' : 'aguardando_pagamento',
       });
 
       if (isCasal && parceiroId) {
         await addDoc(collection(db, 'matriculas'), {
           alunoId: parceiroId,
           alunoNome: nomeParceiro,
+          alunoEmail: (emailParceiro || '').trim().toLowerCase(),
+          alunoTelefone: telefoneParceiro,
           roleParticipante: 'aluno',
           cursoId: id,
           cursoTitulo: item.titulo,
+          itemId: item.id,
+          itemTitulo: item.titulo,
           tipoInscricao: tipo,
           modalidadeInscricao: 'casal',
           parceiroNome: nome,
-          codigoComprovante,
+          protocolo,
+          codigoComprovante: protocolo,
           dataMatricula: hoje,
           diasRestantes: 30,
-          status: 'ativa',
+          status: isGratuito ? 'ativa' : 'aguardando_pagamento',
         });
       }
 
       await addDoc(collection(db, 'financeiro'), {
         tipo: 'receita',
         alunoId: titularId,
+        alunoNome: nome,
         alunoNomeAvulso: nome,
+        alunoEmail: email.trim().toLowerCase(),
+        alunoTelefone: telefone,
         parceiroId: parceiroId || '',
         parceiroNome: isCasal ? nomeParceiro : '',
         modalidadeInscricao: tipo === 'curso' ? modalidadeInscricao : 'evento',
+        compradorEmail: email.trim().toLowerCase(),
+        compradorTelefone: telefone,
+        cpfComprador: cpf,
         cursoId: tipo === 'curso' ? id : '',
         eventoId: tipo === 'evento' ? id : '',
+        matriculaId: docMatTitular.id,
+        itemId: item.id,
+        itemTitulo: item.titulo,
         tituloItem: item.titulo,
         sessaoId: sessaoAtual?.id || 'sessao_1',
         dataSessao: sessaoAtual?.data || item.data || '',
@@ -620,20 +677,39 @@ export default function InscricaoPublica() {
         qtdMeia: tipo === 'evento' ? Number(qtdMeia) : 0,
         valor: valorTotalCalculado,
         dataVencimento: hoje,
-        dataPagamento: hoje,
-        status: 'pago',
-        metodo: isGratuito
-          ? 'Isento / Gratuito'
-          : `${metodoPagamento} (Ref: ${idTransacao})`,
-        codigoComprovante,
+        dataPagamento: isGratuito ? hoje : null,
+        dataCriacao: agoraIso,
+        status: isGratuito ? 'pago' : 'aguardando_conferencia',
+        metodo: isGratuito ? 'Isento / Gratuito' : 'PIX Direto (WhatsApp / BB)',
+        protocolo,
+        codigoComprovante: protocolo,
+        favorecidoPix: DADOS_PIX_STUDIO.favorecido,
+        bancoPix: DADOS_PIX_STUDIO.banco,
+        chavePix: DADOS_PIX_STUDIO.chaveFormatada,
+        idTransacaoPix: observacaoPix || protocolo,
+        formaPagamentoDetalhe:
+          'PIX Direto - CNPJ 20.936.547/0001-00 (3JMG Eventos Ltda)',
+        registradoPor: 'Inscrição Pública (Envio WhatsApp)',
         observacao: isCasal
           ? `Inscrição Casal (${item.titulo}) - ${nome} & ${nomeParceiro}`
           : `Inscrição Online (${item.titulo}) - ${nome}`,
-        criadoEm: new Date().toISOString(),
+        criadoEm: agoraIso,
       });
 
+      if (!isGratuito) {
+        const urlWhatsapp = montarUrlWhatsappComprovante({
+          nome: isCasal ? `${nome} & ${nomeParceiro}` : nome,
+          itemTitulo: item.titulo,
+          valor: valorTotalCalculado,
+          modalidade: modalidadeLabel,
+          protocolo,
+          observacao: observacaoPix,
+        });
+        window.open(urlWhatsapp, '_blank', 'noopener,noreferrer');
+      }
+
       setComprovante({
-        codigo: codigoComprovante,
+        codigo: protocolo,
         nome: isCasal ? `${nome} & ${nomeParceiro}` : nome,
         cpf,
         titulo: item.titulo,
@@ -645,7 +721,9 @@ export default function InscricaoPublica() {
           sessaoAtual?.horaFim || item.horarioFim || item.horaFim || '21:00'
         }`,
         valor: valorTotalCalculado,
-        metodo: isGratuito ? 'Gratuito' : `${metodoPagamento} • Ref: ${idTransacao}`,
+        metodo: isGratuito
+          ? 'Gratuito'
+          : `PIX Direto • Protocolo ${protocolo} (Aguardando Conferência)`,
         detalheIngressos:
           tipo === 'evento'
             ? `${qtdInteira} Inteira(s), ${qtdMeia} Meia(s)`
@@ -708,10 +786,10 @@ export default function InscricaoPublica() {
             <div className="bg-gradient-to-r from-[#4A041C] to-[#D81B60] p-6 text-center text-white">
               <CheckCircle2 size={44} className="mx-auto mb-2 text-emerald-300" />
               <h1 className="text-2xl font-bold uppercase font-condensed">
-                Ingresso / Inscrição Confirmada!
+                Solicitação Registrada!
               </h1>
               <p className="text-xs opacity-90 mt-1">
-                Apresente este QR Code na entrada — No Compasso Studio
+                Envie o comprovante no WhatsApp • Protocolo {comprovante.codigo}
               </p>
             </div>
 
@@ -719,9 +797,9 @@ export default function InscricaoPublica() {
               <div className="inline-block p-4 bg-white rounded-2xl border-2 border-dashed border-[#4A041C]/30 shadow-inner">
                 <img
                   src={`https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(
-                    `PAGO|${comprovante.codigo}|${comprovante.nome}|${comprovante.detalheIngressos}|${comprovante.titulo}`
+                    `PROTOCOLO|${comprovante.codigo}|${comprovante.nome}|${comprovante.detalheIngressos}|${comprovante.titulo}`
                   )}`}
-                  alt="QR Code Comprovante"
+                  alt="QR Code Protocolo"
                   className="w-44 h-44 mx-auto"
                 />
                 <span className="block mt-2 font-mono text-sm font-bold tracking-widest text-[#4A041C]">
@@ -743,20 +821,36 @@ export default function InscricaoPublica() {
                   <strong>Data / Horário:</strong> {comprovante.data} •{' '}
                   {comprovante.horario}
                 </p>
-                <p className="text-emerald-700 font-bold">
-                  <strong>Valor Pago:</strong> R${' '}
+                <p className="text-[#4A041C] font-bold">
+                  <strong>Valor:</strong> R${' '}
                   {comprovante.valor.toFixed(2).replace('.', ',')}
                 </p>
                 <p className="text-xs text-zinc-500">
-                  <strong>Pagamento:</strong> {comprovante.metodo}
+                  <strong>Status / Pagamento:</strong> {comprovante.metodo}
                 </p>
               </div>
+
+              <a
+                href={montarUrlWhatsappComprovante({
+                  nome: comprovante.nome,
+                  itemTitulo: comprovante.titulo,
+                  valor: comprovante.valor,
+                  modalidade: comprovante.detalheIngressos,
+                  protocolo: comprovante.codigo,
+                  observacao: idTransacao,
+                })}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-emerald-700"
+              >
+                <MessageCircle size={16} /> Abrir WhatsApp para Enviar Comprovante
+              </a>
 
               <button
                 onClick={() => window.print()}
                 className="w-full rounded-xl bg-[#4A041C] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#2D0210]"
               >
-                Salvar / Imprimir Comprovante
+                Salvar / Imprimir Protocolo
               </button>
             </div>
           </div>
@@ -1232,19 +1326,27 @@ export default function InscricaoPublica() {
                 )}
 
                 <div className="p-4 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3">
-                  <p className="text-xs font-bold uppercase text-[#4A041C]">
-                    {MERCADO_PAGO_ATIVO
-                      ? 'Opção 2: Transferência PIX Direta'
-                      : 'Pagamento via PIX Direto'}
+                  <div className="flex items-center justify-between text-xs text-zinc-600">
+                    <span className="font-bold uppercase text-[#4A041C]">
+                      {MERCADO_PAGO_ATIVO
+                        ? 'Opção 2: Transferência PIX Direta'
+                        : 'Pagamento via PIX Direto'}
+                    </span>
+                    <span className="font-bold text-zinc-800">{DADOS_PIX_STUDIO.banco}</span>
+                  </div>
+
+                  <p className="text-xs text-zinc-600">
+                    Favorecido: <strong>{DADOS_PIX_STUDIO.favorecido}</strong> • CNPJ:{' '}
+                    <strong>{DADOS_PIX_STUDIO.chaveFormatada}</strong>
                   </p>
 
                   <div className="flex items-center justify-between gap-2 bg-white p-3 rounded-xl border border-zinc-300">
                     <div className="truncate">
                       <span className="block text-[10px] uppercase text-zinc-400">
-                        Chave PIX No Compasso Studio
+                        Chave PIX (CNPJ) — {DADOS_PIX_STUDIO.favorecido}
                       </span>
                       <span className="font-mono text-sm font-bold text-zinc-800">
-                        {CHAVE_PIX_STUDIO}
+                        {DADOS_PIX_STUDIO.chave}
                       </span>
                     </div>
                     <button
@@ -1258,13 +1360,13 @@ export default function InscricaoPublica() {
                   </div>
 
                   <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200 space-y-2">
-                    <p className="text-[11px] font-bold uppercase text-amber-900 flex items-center gap-1">
-                      <AlertCircle size={14} /> Cole o ID da transação PIX para emitir o
-                      comprovante:
+                    <p className="text-[11px] font-bold uppercase text-amber-900">
+                      Realize o PIX para {DADOS_PIX_STUDIO.favorecido} ({DADOS_PIX_STUDIO.banco}) e
+                      envie o comprovante no WhatsApp:
                     </p>
                     <input
                       type="text"
-                      placeholder="ID / Código do comprovante PIX"
+                      placeholder="ID da transação ou nome do titular da conta (opcional)"
                       value={idTransacao}
                       onChange={(e) => setIdTransacao(e.target.value)}
                       className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
@@ -1275,17 +1377,18 @@ export default function InscricaoPublica() {
                       onClick={() => finalizarRegistroPago(false)}
                       className="w-full flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-3 text-xs font-bold uppercase tracking-wider text-white transition"
                     >
-                      <QrCode size={16} />
+                      <MessageCircle size={16} />
                       {processando
-                        ? 'Validando...'
-                        : 'Confirmar PIX & Concluir Inscrição'}
+                        ? 'Registrando inscrição...'
+                        : 'Concluir & Enviar Comprovante no WhatsApp'}
                     </button>
                   </div>
                 </div>
 
                 <p className="text-[11px] text-center text-zinc-500 flex items-center justify-center gap-1">
-                  <ShieldCheck size={14} className="text-emerald-600" />A matrícula e
-                  o QR Code são liberados imediatamente após confirmação.
+                  <ShieldCheck size={14} className="text-emerald-600" />
+                  Sua inscrição fica registrada para conferência e ativação assim que o PIX cair na
+                  conta.
                 </p>
               </div>
             )}
