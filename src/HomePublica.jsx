@@ -116,7 +116,7 @@ export default function HomePublica() {
       .replace('.', ',');
     const detalheVar = variacao ? ` — Opção/Tamanho: *${variacao}*` : '';
     const texto = `Olá! Tenho interesse no produto *${prod.nome}*${detalheVar} (R$ ${precoFinal}) do catálogo do No Compasso Studio de Dança.`;
-    window.open(`https://wa.me/55689933619?text=${encodeURIComponent(texto)}`, '_blank');
+    window.open(`https://wa.me/5568999533619?text=${encodeURIComponent(texto)}`, '_blank');
   };
 
   const obterPrecoInteira = (ev) =>
@@ -223,7 +223,7 @@ export default function HomePublica() {
           </div>
 
           <a
-            href="https://wa.me/55689933619"
+            href="https://wa.me/5568999533619"
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-3 text-[#E5C17B] hover:text-white transition"
@@ -828,7 +828,7 @@ export default function HomePublica() {
 
                 <div className="flex items-center gap-2">
                   <a
-                    href={`https://wa.me/55689933619?text=${encodeURIComponent(
+                    href={`https://wa.me/5568999533619?text=${encodeURIComponent(
                       `Olá! Gostaria de mais informações sobre o evento "${eventoDetalhes.titulo}" (${formatarDataEventoBr(eventoDetalhes.data)}).`
                     )}`}
                     target="_blank"
