@@ -497,7 +497,7 @@ export default function AdminFinanceiro({
           if (profsTurma.length > 0) {
             cotaTotalProfsPrevista += val * 0.5;
           }
-        } else if (item.status === 'pendente') {
+        } else if (item.status === 'pendente' || item.status === 'aguardando_conferencia') {
           if (item.dataVencimento && item.dataVencimento < hoje) vencidos += val;
           else aReceberNoPrazo += val;
         }
@@ -773,12 +773,78 @@ export default function AdminFinanceiro({
   };
 
   const handleBaixarPagamento = async (item) => {
+    const isPixDireto = item.status === 'aguardando_conferencia';
+    if (isPixDireto) {
+      const ok = window.confirm(
+        `Confirmar que o PIX de R$ ${Number(item.valor || 0)
+          .toFixed(2)
+          .replace('.', ',')} (${
+          item.alunoNome || item.alunoNomeAvulso || 'Aluno'
+        }) caiu na conta 3JMG Eventos Ltda (Banco do Brasil) e ativar a matrícula?`
+      );
+      if (!ok) return;
+    }
+
     try {
+      const hoje = new Date().toISOString().split('T')[0];
+      const agoraIso = new Date().toISOString();
+      const nomeAprovador = meuPerfilAtual.nome || user?.email || 'Admin';
+
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'pago',
-        dataPagamento: new Date().toISOString().split('T')[0],
-        recebidoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
+        dataPagamento: hoje,
+        ...(isPixDireto
+          ? {
+              aprovadoEm: agoraIso,
+              aprovadoPor: nomeAprovador,
+              metodo: 'PIX Direto (Confirmado BB)',
+            }
+          : {
+              recebidoPorNome: nomeAprovador,
+            }),
       });
+
+      if (item.matriculaId) {
+        await updateDoc(doc(db, 'matriculas', item.matriculaId), {
+          status: 'ativa',
+          dataAtivacao: agoraIso,
+          ...(isPixDireto ? { formaPagamento: 'PIX Direto (Confirmado BB)' } : {}),
+        });
+      }
+
+      if (isPixDireto && item.alunoEmail) {
+        try {
+          const destinoItem = item.itemTitulo || item.tituloItem || 'Atividade No Compasso';
+          await fetch('/api/enviar-email', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              to: item.alunoEmail,
+              subject: `Pagamento Confirmado & Matrícula Ativa: ${destinoItem} — No Compasso`,
+              badge: 'Matrícula Ativada',
+              tituloDestaque: `Seu PIX foi confirmado para ${destinoItem}!`,
+              protocolo: item.protocolo || item.codigoComprovante || '',
+              text: [
+                `Olá, ${item.alunoNome || item.alunoNomeAvulso || 'Aluno(a)'}!`,
+                ``,
+                `Confirmamos o recebimento do seu PIX referente a "${destinoItem}" (Valor: R$ ${Number(
+                  item.valor || 0
+                )
+                  .toFixed(2)
+                  .replace('.', ',')}).`,
+                `Sua matrícula está ativa e você já pode acompanhar tudo pelo Portal do Aluno.`,
+                ``,
+                `Equipe No Compasso Studio de Dança`,
+              ].join('\n'),
+              ctaTexto: 'Acessar Meu Portal do Aluno',
+              ctaUrl: window.location.origin,
+            }),
+          });
+        } catch (errEmail) {
+          console.warn('Pagamento aprovado, mas houve falha ao enviar e-mail:', errEmail);
+        }
+      }
+
       recarregar();
     } catch (err) {
       alert('Erro ao confirmar recebimento: ' + err.message);
@@ -1375,13 +1441,27 @@ export default function AdminFinanceiro({
                         </td>
                         <td className="py-3 px-2 font-medium text-zinc-900">
                           {isReceita
-                            ? getNomeUsuario(item.alunoId, item.alunoNomeAvulso)
+                            ? getNomeUsuario(item.alunoId, item.alunoNome || item.alunoNomeAvulso)
                             : getNomeUsuario(item.profId, item.profNome)}
                         </td>
                         <td className="py-3 px-2 text-zinc-600 text-xs">
-                          {isReceita
-                            ? getNomeCurso(item.cursoId, item.tituloItem)
-                            : `Mês ${item.mesReferencia || ''} • ${item.detalhesCalculo || ''}`}
+                          {isReceita ? (
+                            <div>
+                              <span>
+                                {getNomeCurso(item.cursoId, item.itemTitulo || item.tituloItem)}
+                              </span>
+                              {item.protocolo && (
+                                <span className="block font-mono text-[10px] text-zinc-400">
+                                  Prot: {item.protocolo}
+                                  {item.idTransacaoPix && item.idTransacaoPix !== item.protocolo
+                                    ? ` • Obs: ${item.idTransacaoPix}`
+                                    : ''}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            `Mês ${item.mesReferencia || ''} • ${item.detalhesCalculo || ''}`
+                          )}
                         </td>
                         <td className="py-3 px-2 text-zinc-600 text-xs">
                           {item.dataPagamento || item.dataVencimento || '—'}
@@ -1395,13 +1475,24 @@ export default function AdminFinanceiro({
                               <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
                                 <CheckCircle2 size={14} /> Pago ({item.metodo})
                               </span>
-                              {(item.autorizadoPorNome || item.registradoPorNome) && (
+                              {(item.aprovadoPor ||
+                                item.autorizadoPorNome ||
+                                item.registradoPorNome) && (
                                 <span className="block text-[10px] text-zinc-500 mt-0.5">
                                   Por:{' '}
-                                  <strong>{item.autorizadoPorNome || item.registradoPorNome}</strong>
+                                  <strong>
+                                    {item.aprovadoPor ||
+                                      item.autorizadoPorNome ||
+                                      item.registradoPorNome}
+                                  </strong>
                                 </span>
                               )}
                             </div>
+                          )}
+                          {item.status === 'aguardando_conferencia' && (
+                            <span className="inline-flex items-center gap-1 font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                              Aguardando Conferência PIX
+                            </span>
                           )}
                           {item.status === 'pendente' && (
                             <span className="font-bold text-sky-700">Pendente</span>
@@ -1420,6 +1511,14 @@ export default function AdminFinanceiro({
                           )}
                         </td>
                         <td className="py-3 px-2 text-right space-x-2">
+                          {item.status === 'aguardando_conferencia' && (
+                            <button
+                              onClick={() => handleBaixarPagamento(item)}
+                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                            >
+                              Aprovar PIX & Ativar
+                            </button>
+                          )}
                           {item.status === 'pendente' && (
                             <button
                               onClick={() => handleBaixarPagamento(item)}
