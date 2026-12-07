@@ -40,9 +40,48 @@ import { db } from './firebase';
 import { useAuth } from './AuthContext';
 import { calcularDescontoAtividadeAcumulavel } from './utils/descontoAcumulavel';
 
-const CHAVE_PIX_STUDIO = '20936547000100';
+const DADOS_PIX_STUDIO = {
+  chave: '20936547000100',
+  chaveFormatada: '20.936.547/0001-00',
+  favorecido: '3JMG EVENTOS LTDA',
+  banco: 'Banco do Brasil',
+  whatsappStudio: '5568999533619',
+};
+
 // Chave de controle temporária: mude para true quando a conta Mercado Pago do CNPJ estiver regularizada
 const MERCADO_PAGO_ATIVO = false;
+
+function gerarProtocoloPix() {
+  const agora = new Date();
+  const parteData = agora.toISOString().slice(2, 10).replace(/-/g, '');
+  const aleatorio = Math.floor(1000 + Math.random() * 9000);
+  return `NC-${parteData}-${aleatorio}`;
+}
+
+function montarUrlWhatsappComprovante({
+  nome,
+  itemTitulo,
+  valor,
+  modalidade,
+  protocolo,
+  observacao,
+}) {
+  const valorBr = Number(valor || 0).toFixed(2).replace('.', ',');
+  const linhas = [
+    `Olá! Acabei de realizar um PIX para *${DADOS_PIX_STUDIO.favorecido}* (${DADOS_PIX_STUDIO.banco} - CNPJ ${DADOS_PIX_STUDIO.chaveFormatada}) e seguem os dados para conferência:`,
+    `• *Protocolo:* ${protocolo}`,
+    `• *Nome:* ${nome || 'Não informado'}`,
+    `• *Atividade:* ${itemTitulo || 'Inscrição'}`,
+    modalidade ? `• *Modalidade:* ${modalidade}` : null,
+    `• *Valor:* R$ ${valorBr}`,
+    observacao?.trim() ? `• *Obs./ID:* ${observacao.trim()}` : null,
+    `Estou enviando o comprovante logo abaixo!`,
+  ].filter(Boolean);
+
+  return `https://wa.me/${DADOS_PIX_STUDIO.whatsappStudio}?text=${encodeURIComponent(
+    linhas.join('\n')
+  )}`;
+}
 
 const DIAS_SEMANA_MAP = [
   { idx: 0, chaves: ['dom', 'domingo'] },
@@ -498,98 +537,122 @@ export default function PainelAluno() {
 
   const concluirInscricaoLogada = async (isGratuito = false) => {
     if (!cursoModalInscricao) return;
-    if (!isGratuito && !idTransacaoPixModal.trim()) {
-      alert('Cole o código/ID do comprovante PIX para confirmar.');
-      return;
-    }
+    const observacaoPix = idTransacaoPixModal.trim();
 
     setProcessandoModal(true);
     try {
-      const codigoComprovante = `NC-${Date.now().toString(36).toUpperCase()}-${Math.floor(
-        100 + Math.random() * 900
-      )}`;
+      const protocolo = gerarProtocoloPix();
       const hoje = new Date().toISOString().split('T')[0];
+      const agoraIso = new Date().toISOString();
       const parceiroId = await garantirIdParceiroModal();
       const nomeTitular = userData?.nome || user.email;
+      const isCasal = modalidadeRapida === 'casal';
 
-      await addDoc(collection(db, 'matriculas'), {
+      const docMatTitular = await addDoc(collection(db, 'matriculas'), {
         alunoId: user.uid,
         alunoNome: nomeTitular,
-        roleParticipante: 'aluno',
+        alunoEmail: userData?.email || user.email || '',
+        alunoTelefone: userData?.telefoneRaw || userData?.telefone || '',
         cursoId: cursoModalInscricao.id,
         cursoTitulo: cursoModalInscricao.titulo,
         tipoInscricao: 'curso',
         modalidadeInscricao: modalidadeRapida,
-        parceiroNome: modalidadeRapida === 'casal' ? nomeDupla : '',
-        codigoComprovante,
+        parceiroNome: isCasal ? nomeDupla : '',
+        protocolo,
+        codigoComprovante: protocolo,
         dataMatricula: hoje,
         diasRestantes: 30,
-        status: 'ativa',
+        status: isGratuito ? 'ativa' : 'aguardando_pagamento',
       });
 
-      if (modalidadeRapida === 'casal' && parceiroId) {
+      if (isCasal && parceiroId) {
         await addDoc(collection(db, 'matriculas'), {
           alunoId: parceiroId,
           alunoNome: nomeDupla,
-          roleParticipante: 'aluno',
+          alunoEmail: emailDupla.trim().toLowerCase(),
+          alunoTelefone: whatsDupla,
           cursoId: cursoModalInscricao.id,
           cursoTitulo: cursoModalInscricao.titulo,
           tipoInscricao: 'curso',
           modalidadeInscricao: 'casal',
           parceiroNome: nomeTitular,
-          codigoComprovante,
+          protocolo,
+          codigoComprovante: protocolo,
           dataMatricula: hoje,
           diasRestantes: 30,
-          status: 'ativa',
+          status: isGratuito ? 'ativa' : 'aguardando_pagamento',
         });
       }
 
       await addDoc(collection(db, 'financeiro'), {
         tipo: 'receita',
         alunoId: user.uid,
+        alunoNome: nomeTitular,
         alunoNomeAvulso: nomeTitular,
+        alunoEmail: userData?.email || user.email || '',
+        alunoTelefone: userData?.telefoneRaw || userData?.telefone || '',
         parceiroId: parceiroId || '',
-        parceiroNome: modalidadeRapida === 'casal' ? nomeDupla : '',
+        parceiroNome: isCasal ? nomeDupla : '',
         modalidadeInscricao: modalidadeRapida,
         cursoId: cursoModalInscricao.id,
         eventoId: '',
+        matriculaId: docMatTitular.id,
+        itemTitulo: cursoModalInscricao.titulo,
         tituloItem: cursoModalInscricao.titulo,
         valor: valorModalCalculado,
         dataVencimento: hoje,
-        dataPagamento: hoje,
-        status: 'pago',
-        metodo: isGratuito ? 'Gratuito' : `PIX Direto (Ref: ${idTransacaoPixModal})`,
-        codigoComprovante,
-        observacao:
-          modalidadeRapida === 'casal'
-            ? `Inscrição Casal Portal (${cursoModalInscricao.titulo}) - ${nomeTitular} & ${nomeDupla}`
-            : `Inscrição Portal (${cursoModalInscricao.titulo}) - ${nomeTitular}`,
-        criadoEm: new Date().toISOString(),
+        dataPagamento: isGratuito ? hoje : null,
+        dataCriacao: agoraIso,
+        status: isGratuito ? 'pago' : 'aguardando_conferencia',
+        metodo: isGratuito ? 'Gratuito' : 'PIX Direto (WhatsApp / BB)',
+        protocolo,
+        codigoComprovante: protocolo,
+        favorecidoPix: DADOS_PIX_STUDIO.favorecido,
+        bancoPix: DADOS_PIX_STUDIO.banco,
+        chavePix: DADOS_PIX_STUDIO.chaveFormatada,
+        idTransacaoPix: observacaoPix || protocolo,
+        formaPagamentoDetalhe:
+          'PIX Direto - CNPJ 20.936.547/0001-00 (3JMG Eventos Ltda)',
+        registradoPor: 'Portal do Aluno (Envio WhatsApp)',
+        observacao: isCasal
+          ? `Inscrição Casal Portal (${cursoModalInscricao.titulo}) - ${nomeTitular} & ${nomeDupla}`
+          : `Inscrição Portal (${cursoModalInscricao.titulo}) - ${nomeTitular}`,
+        criadoEm: agoraIso,
       });
 
-      enviarEmailConfirmacaoMatricula({
-        nomeAluno: nomeTitular,
-        emailAluno: userData?.email || user.email,
-        curso: cursoModalInscricao,
-        protocolo: codigoComprovante,
-        parceiroNome: modalidadeRapida === 'casal' ? nomeDupla : '',
-      });
-
-      if (modalidadeRapida === 'casal' && emailDupla) {
+      if (isGratuito) {
         enviarEmailConfirmacaoMatricula({
-          nomeAluno: nomeDupla,
-          emailAluno: emailDupla.trim(),
+          nomeAluno: nomeTitular,
+          emailAluno: userData?.email || user.email,
           curso: cursoModalInscricao,
-          protocolo: codigoComprovante,
-          parceiroNome: nomeTitular,
+          protocolo,
+          parceiroNome: isCasal ? nomeDupla : '',
         });
+        if (isCasal && emailDupla) {
+          enviarEmailConfirmacaoMatricula({
+            nomeAluno: nomeDupla,
+            emailAluno: emailDupla.trim(),
+            curso: cursoModalInscricao,
+            protocolo,
+            parceiroNome: nomeTitular,
+          });
+        }
+        alert('✅ Inscrição gratuita confirmada com sucesso!');
+      } else {
+        const urlWhatsapp = montarUrlWhatsappComprovante({
+          nome: nomeTitular,
+          itemTitulo: cursoModalInscricao.titulo,
+          valor: valorModalCalculado,
+          modalidade: isCasal ? `Casal (${nomeDupla})` : 'Individual',
+          protocolo,
+          observacao: observacaoPix,
+        });
+        window.open(urlWhatsapp, '_blank', 'noopener,noreferrer');
+        alert(
+          `Solicitação registrada (Protocolo ${protocolo})!\n\nEnvie o comprovante no WhatsApp que acabou de abrir. Assim que a coordenação confirmar o PIX no Banco do Brasil, sua matrícula será ativada.`
+        );
       }
 
-      alert(
-        modalidadeRapida === 'casal'
-          ? `✅ Inscrição em casal confirmada para ${nomeTitular} & ${nomeDupla}!`
-          : '✅ Inscrição confirmada com sucesso!'
-      );
       setCursoModalInscricao(null);
       setAbaAtiva('turmas');
       carregarDadosAluno();
@@ -1704,15 +1767,22 @@ export default function PainelAluno() {
                 )}
 
                 <div className="p-3.5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-2.5">
-                  <span className="block text-[11px] font-bold uppercase text-[#4A041C]">
-                    {MERCADO_PAGO_ATIVO ? 'Ou pague via PIX Direto:' : 'Pagamento via PIX Direto:'}
-                  </span>
+                  <div className="flex items-center justify-between text-[11px] text-zinc-600">
+                    <span className="font-bold uppercase text-[#4A041C]">
+                      {MERCADO_PAGO_ATIVO ? 'Ou pague via PIX Direto:' : 'Pagamento via PIX Direto:'}
+                    </span>
+                    <span className="font-bold text-zinc-800">{DADOS_PIX_STUDIO.banco}</span>
+                  </div>
+                  <p className="text-[11px] text-zinc-600">
+                    Favorecido: <strong>{DADOS_PIX_STUDIO.favorecido}</strong> • CNPJ:{' '}
+                    <strong>{DADOS_PIX_STUDIO.chaveFormatada}</strong>
+                  </p>
                   <div className="flex items-center justify-between gap-2 bg-white p-2.5 rounded-xl border border-zinc-300">
-                    <span className="font-mono text-xs font-bold">{CHAVE_PIX_STUDIO}</span>
+                    <span className="font-mono text-xs font-bold">{DADOS_PIX_STUDIO.chave}</span>
                     <button
                       type="button"
                       onClick={() => {
-                        navigator.clipboard.writeText(CHAVE_PIX_STUDIO);
+                        navigator.clipboard.writeText(DADOS_PIX_STUDIO.chave);
                         setPixCopiadoModal(true);
                         setTimeout(() => setPixCopiadoModal(false), 2000);
                       }}
@@ -1725,7 +1795,7 @@ export default function PainelAluno() {
 
                   <input
                     type="text"
-                    placeholder="Cole o ID / Código do comprovante PIX"
+                    placeholder="ID da transação ou observação (opcional)"
                     value={idTransacaoPixModal}
                     onChange={(e) => setIdTransacaoPixModal(e.target.value)}
                     className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-xs"
@@ -1737,7 +1807,10 @@ export default function PainelAluno() {
                     onClick={() => concluirInscricaoLogada(false)}
                     className="w-full flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 py-2.5 text-xs font-bold uppercase text-white"
                   >
-                    <QrCode size={15} /> Confirmar PIX & Ativar Matrícula
+                    <QrCode size={15} />
+                    {processandoModal
+                      ? 'Registrando...'
+                      : 'Já paguei • Enviar Comprovante no WhatsApp'}
                   </button>
                 </div>
               </div>
