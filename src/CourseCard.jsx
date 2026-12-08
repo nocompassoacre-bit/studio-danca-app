@@ -7,7 +7,7 @@ import {
 // Mapeamento completo de cores para os 14 estilos + Combo
 const ESTILOS_CORES = {
   forro: {
-    headerBg: 'from-[#9A3412] via-[#C2410C] to-[#EA580C]', // Laranja Terracota
+    headerBg: 'from-[#9A3412] via-[#C2410C] to-[#EA580C]',
     badgeBg: 'bg-orange-950/65 text-orange-100 border-orange-300/30',
     iconText: 'text-orange-400',
     pillDatas: 'bg-orange-500/10 border-orange-500/30 text-orange-200',
@@ -15,7 +15,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#EA580C]/60',
   },
   bolero: {
-    headerBg: 'from-[#4C1D95] via-[#6D28D9] to-[#7C3AED]', // Roxo Violeta
+    headerBg: 'from-[#4C1D95] via-[#6D28D9] to-[#7C3AED]',
     badgeBg: 'bg-violet-950/65 text-violet-100 border-violet-300/30',
     iconText: 'text-violet-400',
     pillDatas: 'bg-violet-500/10 border-violet-500/30 text-violet-200',
@@ -23,7 +23,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#7C3AED]/60',
   },
   salsa: {
-    headerBg: 'from-[#92400E] via-[#B45309] to-[#D97706]', // Âmbar Quente
+    headerBg: 'from-[#92400E] via-[#B45309] to-[#D97706]',
     badgeBg: 'bg-amber-950/65 text-amber-100 border-amber-300/30',
     iconText: 'text-amber-400',
     pillDatas: 'bg-amber-500/10 border-amber-500/30 text-amber-200',
@@ -31,7 +31,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#D97706]/60',
   },
   bachata: {
-    headerBg: 'from-[#881337] via-[#BE123C] to-[#E11D48]', // Vermelho Carmim
+    headerBg: 'from-[#881337] via-[#BE123C] to-[#E11D48]',
     badgeBg: 'bg-rose-950/65 text-rose-100 border-rose-300/30',
     iconText: 'text-rose-400',
     pillDatas: 'bg-rose-500/10 border-rose-500/30 text-rose-200',
@@ -39,7 +39,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#E11D48]/60',
   },
   samba: {
-    headerBg: 'from-[#065F46] via-[#047857] to-[#059669]', // Verde Esmeralda
+    headerBg: 'from-[#065F46] via-[#047857] to-[#059669]',
     badgeBg: 'bg-emerald-950/65 text-emerald-100 border-emerald-300/30',
     iconText: 'text-emerald-400',
     pillDatas: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200',
@@ -47,7 +47,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#059669]/60',
   },
   rockSoltinho: {
-    headerBg: 'from-[#115E59] via-[#0F766E] to-[#0D9488]', // Verde-Azulado (Teal)
+    headerBg: 'from-[#115E59] via-[#0F766E] to-[#0D9488]',
     badgeBg: 'bg-teal-950/65 text-teal-100 border-teal-300/30',
     iconText: 'text-teal-400',
     pillDatas: 'bg-teal-500/10 border-teal-500/30 text-teal-200',
@@ -55,7 +55,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#0D9488]/60',
   },
   brega: {
-    headerBg: 'from-[#86198F] via-[#A21CAF] to-[#C026D3]', // Fúcsia / Magenta Vibrante
+    headerBg: 'from-[#86198F] via-[#A21CAF] to-[#C026D3]',
     badgeBg: 'bg-fuchsia-950/65 text-fuchsia-100 border-fuchsia-300/30',
     iconText: 'text-fuchsia-400',
     pillDatas: 'bg-fuchsia-500/10 border-fuchsia-500/30 text-fuchsia-200',
@@ -63,7 +63,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#C026D3]/60',
   },
   westCoastSwing: {
-    headerBg: 'from-[#312E81] via-[#4338CA] to-[#4F46E5]', // Índigo Urbano
+    headerBg: 'from-[#312E81] via-[#4338CA] to-[#4F46E5]',
     badgeBg: 'bg-indigo-950/65 text-indigo-100 border-indigo-300/30',
     iconText: 'text-indigo-400',
     pillDatas: 'bg-indigo-500/10 border-indigo-500/30 text-indigo-200',
@@ -71,7 +71,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#4F46E5]/60',
   },
   calypso: {
-    headerBg: 'from-[#164E63] via-[#0E7490] to-[#0891B2]', // Ciano Tropical
+    headerBg: 'from-[#164E63] via-[#0E7490] to-[#0891B2]',
     badgeBg: 'bg-cyan-950/65 text-cyan-100 border-cyan-300/30',
     iconText: 'text-cyan-400',
     pillDatas: 'bg-cyan-500/10 border-cyan-500/30 text-cyan-200',
@@ -79,7 +79,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#0891B2]/60',
   },
   ballet: {
-    headerBg: 'from-[#9D174D] via-[#BE185D] to-[#EC4899]', // Rosa Clássico / Rosé
+    headerBg: 'from-[#9D174D] via-[#BE185D] to-[#EC4899]',
     badgeBg: 'bg-pink-950/65 text-pink-100 border-pink-300/30',
     iconText: 'text-pink-400',
     pillDatas: 'bg-pink-500/10 border-pink-500/30 text-pink-200',
@@ -87,7 +87,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#EC4899]/60',
   },
   tango: {
-    headerBg: 'from-[#7F1D1D] via-[#991B1B] to-[#DC2626]', // Vermelho Escarlate
+    headerBg: 'from-[#7F1D1D] via-[#991B1B] to-[#DC2626]',
     badgeBg: 'bg-red-950/65 text-red-100 border-red-300/30',
     iconText: 'text-red-400',
     pillDatas: 'bg-red-500/10 border-red-500/30 text-red-200',
@@ -95,7 +95,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#DC2626]/60',
   },
   valsa: {
-    headerBg: 'from-[#0C4A6E] via-[#0369A1] to-[#0284C7]', // Azul Celeste
+    headerBg: 'from-[#0C4A6E] via-[#0369A1] to-[#0284C7]',
     badgeBg: 'bg-sky-950/65 text-sky-100 border-sky-300/30',
     iconText: 'text-sky-400',
     pillDatas: 'bg-sky-500/10 border-sky-500/30 text-sky-200',
@@ -103,7 +103,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#0284C7]/60',
   },
   country: {
-    headerBg: 'from-[#78350F] via-[#854D0E] to-[#A16207]', // Bronze / Couro
+    headerBg: 'from-[#78350F] via-[#854D0E] to-[#A16207]',
     badgeBg: 'bg-yellow-950/65 text-yellow-100 border-yellow-300/30',
     iconText: 'text-yellow-400',
     pillDatas: 'bg-yellow-500/10 border-yellow-500/30 text-yellow-200',
@@ -111,7 +111,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#A16207]/60',
   },
   zouk: {
-    headerBg: 'from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB]', // Azul Royal
+    headerBg: 'from-[#1E3A8A] via-[#1D4ED8] to-[#2563EB]',
     badgeBg: 'bg-blue-950/65 text-blue-100 border-blue-300/30',
     iconText: 'text-blue-400',
     pillDatas: 'bg-blue-500/10 border-blue-500/30 text-blue-200',
@@ -119,7 +119,7 @@ const ESTILOS_CORES = {
     borderHover: 'hover:border-[#2563EB]/60',
   },
   combo: {
-    headerBg: 'from-[#4A041C] via-[#880E4F] to-[#D81B60]', // Vinho & Pink Oficial do Studio
+    headerBg: 'from-[#4A041C] via-[#880E4F] to-[#D81B60]',
     badgeBg: 'bg-pink-950/65 text-pink-100 border-pink-300/30',
     iconText: 'text-[#D81B60]',
     pillDatas: 'bg-pink-500/10 border-pink-500/30 text-pink-200',
@@ -161,7 +161,6 @@ function obterTemaEstilo(curso) {
   return ESTILOS_CORES.padrao;
 }
 
-// Mapeamento de ícones por Modalidade (Tipo de Curso)
 function obterIconeModalidade(curso) {
   const mod = `${curso.tipoLabel || ''} ${curso.tipo || ''}`
     .toLowerCase()
@@ -175,7 +174,6 @@ function obterIconeModalidade(curso) {
   return Sparkles;
 }
 
-// Formata o array de datas exatas (ex: ["2027-01-10", "2027-01-17", "2027-01-24"] -> "10/01, 17/01 e 24/01")
 function formatarDiasEspecificos(datasAulas) {
   if (!Array.isArray(datasAulas) || datasAulas.length === 0) return null;
 
@@ -191,20 +189,15 @@ function formatarDiasEspecificos(datasAulas) {
   return `${formatadas.join(', ')} e ${ultima}`;
 }
 
-function obterClassePosicaoImagem(cardPosicao) {
-  if (cardPosicao === 'contain') return 'object-contain';
-  if (cardPosicao === 'top') return 'object-cover object-top';
-  if (cardPosicao === 'bottom') return 'object-cover object-bottom';
-  return 'object-cover object-center';
-}
-
 export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
   const navigate = useNavigate();
   const tema = obterTemaEstilo(curso);
   const IconeModalidade = obterIconeModalidade(curso);
   const diasEspecificosTexto = formatarDiasEspecificos(curso.datasAulas);
   const imagemCurso = curso.cardUrl || curso.bannerUrl;
-  const classeImagem = obterClassePosicaoImagem(curso.cardPosicao);
+  const estiloFoco = {
+    objectPosition: `${curso.cardPosX ?? 50}% ${curso.cardPosY ?? 50}%`,
+  };
 
   const handleAbrirInscricao = () => {
     const callback = onInscrever || onSelect || onClick;
@@ -233,23 +226,38 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
         </span>
       </div>
 
-      {/* Imagem do curso com sombreado suave e sem moldura rígida */}
-      {imagemCurso && (
-        <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.8)]">
-          <img
-            src={imagemCurso}
-            alt={curso.titulo}
-            className={`w-full h-full ${classeImagem} group-hover:scale-105 transition-transform duration-500`}
-          />
-        </div>
-      )}
-
       {/* Corpo do Card */}
       <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
         <div>
-          <h3 className="text-2xl font-bold uppercase font-condensed text-white tracking-wide group-hover:text-pink-100 transition">
-            {curso.titulo}
-          </h3>
+          {/* Topo do conteúdo com mini prévia discreta (a arte completa abre no link de inscrição) */}
+          <div className="flex items-start gap-3.5">
+            {imagemCurso && (
+              <button
+                type="button"
+                onClick={handleAbrirInscricao}
+                title="Abrir página do curso e ver arte completa"
+                className="w-14 h-14 rounded-xl overflow-hidden bg-zinc-950 shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.8)] cursor-pointer group/thumb"
+              >
+                <img
+                  src={imagemCurso}
+                  alt={curso.titulo}
+                  style={estiloFoco}
+                  className="w-full h-full object-cover group-hover/thumb:scale-110 transition-transform duration-300"
+                />
+              </button>
+            )}
+
+            <div className="min-w-0 flex-1">
+              <h3 className="text-2xl font-bold uppercase font-condensed text-white tracking-wide leading-tight group-hover:text-pink-100 transition">
+                {curso.titulo}
+              </h3>
+              {imagemCurso && (
+                <span className="inline-block mt-1 text-[10px] font-medium text-zinc-400">
+                  Clique em inscrever-se para ver a arte completa
+                </span>
+              )}
+            </div>
+          </div>
 
           <div className="mt-4 space-y-2 text-xs text-zinc-300">
             <p className="flex items-center gap-2">
@@ -268,7 +276,6 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
               </span>
             </p>
 
-            {/* Dias exatos do curso caso tenha duração específica */}
             {diasEspecificosTexto && (
               <div className={`mt-2 px-3 py-1.5 rounded-xl border text-[11px] font-semibold flex items-center gap-1.5 ${tema.pillDatas}`}>
                 <span>🗓️ Dias do curso: <strong>{diasEspecificosTexto}</strong></span>
@@ -304,39 +311,24 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
           </div>
         </div>
 
-        {/* Parte inferior com mini prévia discreta no topo, investimento e botão */}
-        <div className="pt-4 border-t border-zinc-800/80 space-y-3">
-          {imagemCurso && (
-            <div className="flex items-center gap-2 rounded-xl bg-[#121217]/90 px-2.5 py-1.5 shadow-[0_8px_18px_-8px_rgba(0,0,0,0.75)]">
-              <img
-                src={imagemCurso}
-                alt={`Prévia ${curso.titulo}`}
-                className={`w-10 h-7 rounded-md ${classeImagem} shrink-0 shadow-[0_4px_12px_rgba(0,0,0,0.75)]`}
-              />
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 truncate">
-                {curso.frente || 'Turma'} • {curso.tipoLabel || curso.tipo || 'Regular'}
-              </span>
-            </div>
-          )}
-
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                Investimento
-              </span>
-              <span className="text-2xl font-bold font-condensed text-white">
-                R$ {Number(curso.valor || 0).toFixed(2).replace('.', ',')}
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleAbrirInscricao}
-              className={`inline-flex items-center gap-1.5 rounded-xl ${tema.btnBg} px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer`}
-            >
-              Inscrever-se <ArrowUpRight size={15} />
-            </button>
+        {/* Rodapé com Investimento e Botão */}
+        <div className="pt-4 border-t border-zinc-800/80 flex items-end justify-between gap-3">
+          <div>
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+              Investimento
+            </span>
+            <span className="text-2xl font-bold font-condensed text-white">
+              R$ {Number(curso.valor || 0).toFixed(2).replace('.', ',')}
+            </span>
           </div>
+
+          <button
+            type="button"
+            onClick={handleAbrirInscricao}
+            className={`inline-flex items-center gap-1.5 rounded-xl ${tema.btnBg} px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer`}
+          >
+            Inscrever-se <ArrowUpRight size={15} />
+          </button>
         </div>
       </div>
     </div>
