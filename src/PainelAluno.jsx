@@ -296,17 +296,35 @@ export default function PainelAluno() {
                   dataMatricula: hoje,
                   diasRestantes: 30,
                   status: 'ativa',
-      const [matSnap, cursosSnap, eventosSnap, produtosSnap, finSnap, msgsEnvSnap, msgsRecSnap, avisosSnap] =
-        await Promise.all([
-          getDocs(query(collection(db, 'matriculas'), where('alunoId', '==', user.uid))),
-          getDocs(collection(db, 'cursos')),
-          getDocs(collection(db, 'eventos')),
-          getDocs(collection(db, 'produtos')).catch(() => ({ docs: [] })),
-          getDocs(query(collection(db, 'financeiro'), where('alunoId', '==', user.uid))),
-          getDocs(query(collection(db, 'mensagens'), where('remetenteId', '==', user.uid))),
-          getDocs(query(collection(db, 'mensagens'), where('destinatarioId', '==', user.uid))).catch(() => ({ docs: [] })),
-          getDocs(collection(db, 'avisos_gerais')).catch(() => ({ docs: [] })),
-        ]);
+                });
+              }
+            }
+          }
+        }
+        setSearchParams({});
+      }
+
+      const [
+        matSnap,
+        cursosSnap,
+        eventosSnap,
+        produtosSnap,
+        finSnap,
+        msgsEnvSnap,
+        msgsRecSnap,
+        avisosSnap,
+      ] = await Promise.all([
+        getDocs(query(collection(db, 'matriculas'), where('alunoId', '==', user.uid))),
+        getDocs(collection(db, 'cursos')),
+        getDocs(collection(db, 'eventos')),
+        getDocs(collection(db, 'produtos')).catch(() => ({ docs: [] })),
+        getDocs(query(collection(db, 'financeiro'), where('alunoId', '==', user.uid))),
+        getDocs(query(collection(db, 'mensagens'), where('remetenteId', '==', user.uid))),
+        getDocs(query(collection(db, 'mensagens'), where('destinatarioId', '==', user.uid))).catch(
+          () => ({ docs: [] })
+        ),
+        getDocs(collection(db, 'avisos_gerais')).catch(() => ({ docs: [] })),
+      ]);
 
       const mats = matSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
@@ -926,6 +944,7 @@ export default function PainelAluno() {
     setEnviandoMsg(true);
     try {
       await addDoc(collection(db, 'mensagens'), {
+        chatUserId: user.uid,
         remetenteId: user.uid,
         remetenteNome: userData?.nome || user.email,
         remetenteTelefone: userData?.telefone || '',
@@ -1068,6 +1087,7 @@ export default function PainelAluno() {
               </div>
             )}
 
+            {/* Mural de Avisos Gerais da Coordenação */}
             {avisosGerais.length > 0 && (
               <div className="p-4 sm:p-5 rounded-2xl bg-white border-l-4 border-l-[#D81B60] border border-zinc-200 shadow-sm space-y-2.5">
                 <div className="flex items-center justify-between">
@@ -1165,7 +1185,7 @@ export default function PainelAluno() {
                 }`}
               >
                 <MessageSquare size={16} />
-                Fale Conosco
+                Fale Conosco ({minhasMensagens.length})
               </button>
             </div>
 
@@ -1335,7 +1355,6 @@ export default function PainelAluno() {
                     </p>
                   </div>
 
-                  {/* Botões de Seleção / Filtro de Atividades */}
                   <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-100">
                     <button
                       type="button"
@@ -1688,7 +1707,8 @@ export default function PainelAluno() {
                   ) : (
                     <div className="space-y-3 max-h-[460px] overflow-y-auto">
                       {minhasMensagens.map((msg) => {
-                        const iniciadaPelaCoord = msg.iniciadoPorCoordenacao || msg.remetenteTipo === 'coordenacao';
+                        const iniciadaPelaCoord =
+                          msg.iniciadoPorCoordenacao || msg.remetenteTipo === 'coordenacao';
                         return (
                           <div
                             key={msg.id}
@@ -1765,7 +1785,9 @@ export default function PainelAluno() {
                   <p className="font-bold flex items-center gap-1.5 text-emerald-800">
                     <UserCheck size={15} /> Seus dados já foram preenchidos pelo Portal:
                   </p>
-                  <p><strong>Nome:</strong> {userData?.nome || user.email}</p>
+                  <p>
+                    <strong>Nome:</strong> {userData?.nome || user.email}
+                  </p>
                   <p>
                     <strong>CPF:</strong> {userData?.cpf || 'Cadastrado'} • <strong>WhatsApp:</strong>{' '}
                     {userData?.telefoneRaw || userData?.telefone || 'Cadastrado'}
@@ -1929,15 +1951,21 @@ export default function PainelAluno() {
                   {valorModalCalculado === 0
                     ? 'Confirmar Inscrição Gratuita'
                     : modalidadeRapida === 'casal'
-                    ? `Confirmar Dupla & Ir para Pagamento (R$ ${valorModalCalculado.toFixed(2).replace('.', ',')})`
-                    : `Confirmar Inscrição Individual (R$ ${valorModalCalculado.toFixed(2).replace('.', ',')})`}
+                    ? `Confirmar Dupla & Ir para Pagamento (R$ ${valorModalCalculado
+                        .toFixed(2)
+                        .replace('.', ',')})`
+                    : `Confirmar Inscrição Individual (R$ ${valorModalCalculado
+                        .toFixed(2)
+                        .replace('.', ',')})`}
                 </button>
               </form>
             ) : (
               <div className="p-6 space-y-4">
                 <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
                   <div>
-                    <span className="text-[11px] font-bold uppercase text-zinc-500">Total a Pagar</span>
+                    <span className="text-[11px] font-bold uppercase text-zinc-500">
+                      Total a Pagar
+                    </span>
                     <p className="text-2xl font-bold font-condensed text-[#4A041C]">
                       R$ {valorModalCalculado.toFixed(2).replace('.', ',')}
                     </p>
@@ -2026,7 +2054,9 @@ function gerarLinkGoogleAgenda(curso) {
     curso?.local || 'No Compasso Studio de Dança — Estrada das Placas, 1909, Rio Branco - AC'
   );
   const detalhes = encodeURIComponent(
-    `Matrícula confirmada!\nAtividade: ${tituloCurso}\nDias: ${curso?.dataInfo || ''}\nHorário: ${curso?.horaInicio || '19:00'}${curso?.horarioFim ? ` às ${curso.horarioFim}` : ''}`
+    `Matrícula confirmada!\nAtividade: ${tituloCurso}\nDias: ${curso?.dataInfo || ''}\nHorário: ${
+      curso?.horaInicio || '19:00'
+    }${curso?.horarioFim ? ` às ${curso.horarioFim}` : ''}`
   );
 
   const dataBase =
