@@ -30,6 +30,7 @@ import {
   Music,
   ZoomIn,
   ShieldCheck,
+  Bell,
 } from 'lucide-react';
 import { db } from './firebase';
 import LoginModal from './LoginModal';
@@ -127,6 +128,7 @@ export default function HomePublica() {
   const [compradorTelefone, setCompradorTelefone] = useState('');
   const [compradorObservacao, setCompradorObservacao] = useState('');
   const [etapaCompra, setEtapaCompra] = useState('detalhes'); // 'detalhes' | 'verificacao' | 'concluida'
+  const [erroCompra, setErroCompra] = useState('');
   const [reservandoProduto, setReservandoProduto] = useState(false);
   const [reservaConfirmada, setReservaConfirmada] = useState(null);
 
@@ -150,10 +152,17 @@ export default function HomePublica() {
   useEffect(() => {
     const carregarDadosPublicos = async () => {
       try {
-        const [snapCursos, snapEventos, listaProdutos, snapEditais] = await Promise.all([
+        const [
+          snapCursos,
+          snapEventos,
+          listaProdutos,
+          snapEditais,
+          snapEditaisLegado,
+        ] = await Promise.all([
           getDocs(collection(db, 'cursos')),
           getDocs(collection(db, 'eventos')),
           buscarProdutosAtivos(),
+          getDocs(collection(db, 'editais_bolsa')).catch(() => ({ docs: [] })),
           getDocs(collection(db, 'editais_bolsas')).catch(() => ({ docs: [] })),
         ]);
 
@@ -176,15 +185,22 @@ export default function HomePublica() {
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
         const hojeIso = obterDataLocalISO();
-        const listaEditais = (snapEditais.docs || [])
-          .map((d) => ({ id: d.id, ...d.data() }))
+        const mapaEditais = new Map();
+        [...(snapEditais.docs || []), ...(snapEditaisLegado.docs || [])].forEach((d) => {
+          mapaEditais.set(d.id, { id: d.id, ...d.data() });
+        });
+
+        const listaEditais = Array.from(mapaEditais.values())
           .filter((ed) => {
-            const ativo =
-              ed.ativo !== false && ed.aberto !== false && ed.status !== 'encerrado';
-            if (!ativo) return false;
+            const aberto =
+              ed.ativo !== false &&
+              ed.aberto !== false &&
+              ed.status !== 'encerrado';
+            if (!aberto) return false;
             if (ed.dataEncerramento && ed.dataEncerramento < hojeIso) return false;
             return true;
-          });
+          })
+          .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
 
         setCursos(listaCursos);
         setEventos(listaEventos);
@@ -205,6 +221,20 @@ export default function HomePublica() {
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  };
+
+  // Ação ao clicar no ícone/notificação "Seja um Bolsista" no topo
+  const handleAbrirInscricaoBolsista = () => {
+    if (editaisBolsas.length === 1) {
+      const unicoEdital = editaisBolsas[0];
+      if (unicoEdital.linkInscricao) {
+        window.open(unicoEdital.linkInscricao, '_blank', 'noopener,noreferrer');
+      } else {
+        navigate(`/selecao-bolsa/${unicoEdital.id}`);
+      }
+      return;
+    }
+    irParaSecaoComFiltro('editais-bolsas');
   };
 
   const hojeIso = obterDataLocalISO();
@@ -255,6 +285,7 @@ export default function HomePublica() {
     setFotoAtivaIndex(0);
     setQuantidadeCompra(1);
     setEtapaCompra('detalhes');
+    setErroCompra('');
     setReservaConfirmada(null);
 
     if (temVar) {
@@ -272,11 +303,13 @@ export default function HomePublica() {
     setProdutoDetalhes(null);
     setFotoAtivaIndex(0);
     setEtapaCompra('detalhes');
+    setErroCompra('');
     setReservaConfirmada(null);
   };
 
   const avancarParaVerificacaoCompra = () => {
     if (!produtoDetalhes) return;
+    setErroCompra('');
 
     const ehEncomenda = Boolean(produtoDetalhes.sobEncomenda);
     const temVar =
@@ -285,7 +318,7 @@ export default function HomePublica() {
       produtoDetalhes.variacoes.length > 0;
 
     if (temVar && !variacaoEscolhida) {
-      alert('Selecione uma opção de tamanho ou modelo.');
+      setErroCompra('Selecione uma opção de tamanho ou modelo.');
       return;
     }
 
@@ -299,17 +332,17 @@ export default function HomePublica() {
         : Number(produtoDetalhes.estoque || 0);
 
       if (disp <= 0) {
-        alert('Este item está sem estoque para reserva imediata.');
+        setErroCompra('Este item está sem estoque para reserva imediata.');
         return;
       }
       if (qtd > disp) {
-        alert(`Quantidade indisponível. Máximo disponível: ${disp} unidade(s).`);
+        setErroCompra(`Quantidade indisponível. Máximo disponível: ${disp} unidade(s).`);
         return;
       }
     }
 
     if (!compradorNome.trim() || !compradorTelefone.trim()) {
-      alert('Preencha seu nome e WhatsApp para verificar e confirmar a reserva.');
+      setErroCompra('Preencha seu nome e WhatsApp para verificar e confirmar a reserva.');
       return;
     }
 
@@ -318,6 +351,7 @@ export default function HomePublica() {
 
   const handleConfirmarReservaEBaixaEstoque = async () => {
     if (!produtoDetalhes) return;
+    setErroCompra('');
 
     const ehEncomenda = Boolean(produtoDetalhes.sobEncomenda);
     const temVar =
@@ -446,7 +480,7 @@ export default function HomePublica() {
       setEtapaCompra('concluida');
       setCompradorObservacao('');
     } catch (err) {
-      alert(err.message || 'Erro ao reservar produto.');
+      setErroCompra(err.message || 'Erro ao reservar produto.');
     } finally {
       setReservandoProduto(false);
     }
@@ -501,10 +535,10 @@ export default function HomePublica() {
       ? [
           {
             id: 'bolsas',
-            label: 'Edital Bolsas',
-            icone: Award,
+            label: 'Seja um Bolsista',
+            icone: GraduationCap,
             destaque: true,
-            onClick: () => irParaSecaoComFiltro('editais-bolsas'),
+            onClick: handleAbrirInscricaoBolsista,
           },
         ]
       : []),
@@ -588,14 +622,20 @@ export default function HomePublica() {
               type="button"
               onClick={item.onClick}
               title={item.label}
-              className={`group flex items-center gap-2 px-2.5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
+              className={`group relative flex items-center gap-2 px-2.5 py-2 rounded-xl text-[10px] font-bold uppercase tracking-wider transition cursor-pointer ${
                 item.destaque
-                  ? 'bg-[#D81B60] text-white hover:bg-[#AD1457]'
+                  ? 'bg-gradient-to-r from-[#D81B60] to-[#AD1457] text-white hover:brightness-110 shadow-lg'
                   : 'bg-[#1F1F28] text-zinc-300 hover:text-[#E5C17B] hover:bg-[#272733]'
               }`}
             >
+              {item.destaque && (
+                <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FDE68A] opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#E5C17B]" />
+                </span>
+              )}
               <Icone size={15} className="shrink-0" />
-              <span className="max-w-0 overflow-hidden group-hover:max-w-[120px] transition-all duration-300 whitespace-nowrap">
+              <span className="max-w-0 overflow-hidden group-hover:max-w-[140px] transition-all duration-300 whitespace-nowrap">
                 {item.label}
               </span>
             </button>
@@ -610,36 +650,68 @@ export default function HomePublica() {
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0F0F12]/85 via-[#1C040D]/75 to-[#0F0F12]" />
 
-        {/* BARRA SUPERIOR ALINHADA À DIREITA (SOME QUANDO ROLA A PÁGINA) */}
+        {/* BARRA SUPERIOR (NOTIFICAÇÃO DE BOLSISTA + NAVEGAÇÃO POR CATEGORIAS) */}
         <div
-          className={`relative z-20 max-w-6xl w-full mx-auto flex justify-end transition-all duration-300 ${
+          className={`relative z-20 max-w-6xl w-full mx-auto flex flex-wrap items-center justify-between gap-3 transition-all duration-300 ${
             rolouPagina
               ? 'opacity-0 -translate-y-2 pointer-events-none'
               : 'opacity-100 translate-y-0'
           }`}
         >
+          {/* NOTIFICAÇÃO / ÍCONE "SEJA UM BOLSISTA" QUANDO HOUVER INSCRIÇÕES ABERTAS */}
+          <div>
+            {editaisBolsas.length > 0 && (
+              <button
+                type="button"
+                onClick={handleAbrirInscricaoBolsista}
+                title={editaisBolsas[0]?.titulo || 'Inscrições abertas para bolsistas'}
+                className="group relative inline-flex items-center gap-2.5 rounded-2xl bg-gradient-to-r from-[#3A0618]/95 via-[#6B0A2B]/95 to-[#D81B60]/95 hover:brightness-110 border border-[#E5C17B]/70 px-3.5 py-2 text-left shadow-[0_10px_28px_-6px_rgba(216,27,96,0.65)] backdrop-blur-md transition-all duration-300 hover:-translate-y-0.5 cursor-pointer"
+              >
+                <span className="relative flex h-8 w-8 items-center justify-center rounded-xl bg-black/35 border border-[#E5C17B]/50 text-[#FDE68A] shrink-0">
+                  <GraduationCap size={17} />
+                  <span className="absolute -top-1 -right-1 flex h-3 w-3">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#FDE68A] opacity-80" />
+                    <span className="relative inline-flex rounded-full h-3 w-3 bg-[#E5C17B] border border-[#3A0618]" />
+                  </span>
+                </span>
+
+                <div className="leading-tight">
+                  <span className="flex items-center gap-1 text-[9px] font-extrabold uppercase tracking-[0.2em] text-[#FDE68A]">
+                    <Bell size={10} className="animate-bounce" /> Inscrições Abertas
+                  </span>
+                  <span className="block text-xs font-bold uppercase tracking-wider text-white">
+                    Seja um Bolsista
+                  </span>
+                </div>
+
+                <ArrowUpRight
+                  size={15}
+                  className="text-[#FDE68A] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform ml-0.5"
+                />
+              </button>
+            )}
+          </div>
+
           <nav
             aria-label="Navegação por categorias"
-            className="flex flex-wrap items-center justify-end gap-1.5 bg-black/50 backdrop-blur-md border border-[#C5A059]/30 px-2.5 py-1.5 rounded-2xl shadow-lg"
+            className="ml-auto flex flex-wrap items-center justify-end gap-1.5 bg-black/50 backdrop-blur-md border border-[#C5A059]/30 px-2.5 py-1.5 rounded-2xl shadow-lg"
           >
-            {atalhosRapidos.map((item) => {
-              const Icone = item.icone;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={item.onClick}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold uppercase tracking-wider transition cursor-pointer ${
-                    item.destaque
-                      ? 'bg-[#D81B60] text-white hover:bg-[#AD1457] shadow'
-                      : 'bg-[#1A1A22]/90 text-zinc-200 hover:text-[#E5C17B] border border-white/10'
-                  }`}
-                >
-                  <Icone size={13} className="text-[#E5C17B]" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+            {atalhosRapidos
+              .filter((item) => item.id !== 'bolsas')
+              .map((item) => {
+                const Icone = item.icone;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onClick}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold uppercase tracking-wider transition cursor-pointer bg-[#1A1A22]/90 text-zinc-200 hover:text-[#E5C17B] border border-white/10"
+                  >
+                    <Icone size={13} className="text-[#E5C17B]" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
           </nav>
         </div>
 
@@ -723,7 +795,7 @@ export default function HomePublica() {
                   <Award size={15} /> Seleção & Programa de Bolsas
                 </span>
                 <h2 className="text-2xl md:text-3xl font-bold uppercase font-condensed text-white mt-1">
-                  Editais de Bolsas Abertos
+                  Seja um Bolsista • Processos Seletivos Abertos
                 </h2>
               </div>
               <span className="self-start sm:self-center px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold uppercase">
@@ -740,17 +812,31 @@ export default function HomePublica() {
                     className="rounded-xl bg-[#121217]/90 border border-zinc-800 p-4 flex flex-col justify-between gap-3"
                   >
                     <div className="flex items-start gap-3">
-                      {thumbEdital && (
+                      {thumbEdital ? (
                         <img
                           src={thumbEdital}
                           alt={ed.titulo || 'Edital de Bolsas'}
                           className="w-12 h-12 rounded-lg object-cover shrink-0 shadow-[0_6px_16px_rgba(0,0,0,0.65)]"
                         />
+                      ) : (
+                        <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#3A0618] to-[#1F030D] border border-[#C5A059]/40 flex items-center justify-center text-[#E5C17B] shrink-0">
+                          <GraduationCap size={22} />
+                        </div>
                       )}
                       <div>
                         <h3 className="text-base font-bold uppercase font-condensed text-[#E5C17B]">
                           {ed.titulo || 'Edital de Bolsas No Compasso'}
                         </h3>
+                        {ed.dataAvaliacao && (
+                          <p className="text-xs text-zinc-300 mt-1">
+                            Avaliação presencial: <strong>{ed.dataAvaliacao}</strong>
+                          </p>
+                        )}
+                        {ed.vigenciaMeses && (
+                          <p className="text-[11px] text-zinc-400 mt-0.5">
+                            Vigência da bolsa: <strong>{ed.vigenciaMeses} meses (100% integral)</strong>
+                          </p>
+                        )}
                         {ed.descricao && (
                           <p className="text-xs text-zinc-300 mt-1 line-clamp-2">
                             {ed.descricao}
@@ -773,15 +859,15 @@ export default function HomePublica() {
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 rounded-lg bg-[#D81B60] hover:bg-[#AD1457] px-3.5 py-2 text-xs font-bold uppercase text-white transition"
                         >
-                          Inscrever-se <ArrowUpRight size={14} />
+                          Inscrever-se Agora <ArrowUpRight size={14} />
                         </a>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => setPerfilSelecionado('bolsista')}
+                          onClick={() => navigate(`/selecao-bolsa/${ed.id}`)}
                           className="inline-flex items-center gap-1 rounded-lg bg-[#D81B60] hover:bg-[#AD1457] px-3.5 py-2 text-xs font-bold uppercase text-white transition cursor-pointer"
                         >
-                          Acessar Portal de Bolsas <ArrowUpRight size={14} />
+                          Inscrever-se Agora <ArrowUpRight size={14} />
                         </button>
                       )}
                     </div>
@@ -1306,6 +1392,12 @@ export default function HomePublica() {
             </div>
 
             <div className="p-6 space-y-4">
+              {erroCompra && (
+                <div className="rounded-xl bg-red-950/80 border border-red-500/50 p-3 text-xs text-red-200">
+                  {erroCompra}
+                </div>
+              )}
+
               <div>
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-2xl font-bold uppercase font-condensed text-white">
