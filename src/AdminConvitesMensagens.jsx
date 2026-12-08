@@ -1,13 +1,3 @@
-import { useState, useEffect } from 'react';
-import {
-  collection,
-  getDocs,
-  doc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  addDoc,
-} from 'firebase/firestore';
 import {
   Link2,
   Copy,
@@ -20,616 +10,642 @@ import {
   Clock,
   ExternalLink,
   Mail,
+  Megaphone,
+  Search,
+  Users,
+  User,
+  Plus,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
-
-const LABELS_MOD = {
-  aluno: { nome: 'Aluno(a)', cor: 'bg-zinc-900 text-white' },
-  prof: { nome: 'Professor(a)', cor: 'bg-[#D81B60] text-white' },
-  bolsista: { nome: 'Bolsista', cor: 'bg-cyan-700 text-white' },
-  admin: { nome: 'Admin / Coordenação', cor: 'bg-amber-600 text-white' },
-};
-
-export function GeradorLinkCadastroUnico() {
-  const { userData } = useAuth();
-  const [modalidade, setModalidade] = useState('aluno');
-  const [nomeSugerido, setNomeSugerido] = useState('');
-  const [emailSugerido, setEmailSugerido] = useState('');
-  const [dataEntradaBolsa, setDataEntradaBolsa] = useState(
-    new Date().toISOString().split('T')[0]
-  );
-  const [vigenciaBolsaMeses, setVigenciaBolsaMeses] = useState(6);
-  const [podeAvaliarBolsistas, setPodeAvaliarBolsistas] = useState(false);
-
-  const [convites, setConvites] = useState([]);
-  const [gerando, setGerando] = useState(false);
-  const [ultimoLinkGerado, setUltimoLinkGerado] = useState('');
-  const [ultimoNomeGerado, setUltimoNomeGerado] = useState('');
-  const [ultimoEmailGerado, setUltimoEmailGerado] = useState('');
-  const [ultimaModalidadeGerada, setUltimaModalidadeGerada] = useState('aluno');
-  const [copiadoId, setCopiadoId] = useState('');
-  const [enviandoEmailId, setEnviandoEmailId] = useState('');
-
-  const carregarConvites = async () => {
-    try {
-      const snap = await getDocs(collection(db, 'convites_cadastro'));
-      const lista = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
-      setConvites(lista);
-    } catch (err) {
-      console.error('Erro ao carregar convites:', err);
-    }
-  };
-
-  useEffect(() => {
-    carregarConvites();
-  }, []);
-
-  const gerarTokenUnico = () => {
-    const parte1 = Math.random().toString(36).substring(2, 10);
-    const parte2 = Date.now().toString(36);
-    const parte3 = Math.random().toString(36).substring(2, 8);
-    return `${parte1}-${parte2}-${parte3}`;
-  };
-
-  const handleGerarLink = async (e) => {
-    e.preventDefault();
-    setGerando(true);
-    try {
-      const token = gerarTokenUnico();
-      const urlCompleta = `${window.location.origin}/cadastro-unico/${token}`;
-
-      await setDoc(doc(db, 'convites_cadastro', token), {
-        token,
-        modalidade,
-        nomeSugerido: nomeSugerido.trim(),
-        emailSugerido: emailSugerido.trim().toLowerCase(),
-        dataEntradaBolsa: modalidade === 'bolsista' ? dataEntradaBolsa : '',
-        vigenciaBolsaMeses: modalidade === 'bolsista' ? Number(vigenciaBolsaMeses) : 0,
-        podeAvaliarBolsistas: modalidade === 'prof' ? podeAvaliarBolsistas : false,
-        status: 'ativo',
-        usado: false,
-        criadoPor: userData?.nome || 'Coordenação',
-        criadoEm: new Date().toISOString(),
-      });
-
-      setUltimoLinkGerado(urlCompleta);
-      setUltimoNomeGerado(nomeSugerido.trim());
-      setUltimoEmailGerado(emailSugerido.trim().toLowerCase());
-      setUltimaModalidadeGerada(modalidade);
-      setNomeSugerido('');
-      setEmailSugerido('');
-      await carregarConvites();
-    } catch (err) {
-      alert('Erro ao gerar link de convite: ' + err.message);
-    } finally {
-      setGerando(false);
-    }
-  };
-
-  const copiarTexto = async (texto, idRef) => {
-    try {
-      await navigator.clipboard.writeText(texto);
-      setCopiadoId(idRef);
-      setTimeout(() => setCopiadoId(''), 2500);
-    } catch {
-      alert('Não foi possível copiar automaticamente. Selecione e copie o link manualmente.');
-    }
-  };
-
-  const abrirWhatsAppConvite = (url, mod, nomeRef) => {
-    const rotulo = LABELS_MOD[mod]?.nome || 'Integrante';
-    const saudacao = nomeRef ? `Olá, ${nomeRef}!` : 'Olá!';
-    const msg = `${saudacao} Segue seu link exclusivo (uso único) para realizar seu cadastro como *${rotulo}* no portal do *No Compasso Studio de Dança*:\n\n${url}\n\n⚠️ Atenção: este link expira assim que você concluir o envio.`;
-    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, '_blank');
-  };
-
-  const enviarEmailConvite = async (url, mod, nomeRef, emailPadrao = '', idRef = 'topo') => {
-    const destino = window.prompt(
-      'Informe o e-mail do destinatário para enviar este link de cadastro:',
-      emailPadrao || ''
-    );
-    if (!destino || !destino.trim()) return;
-
-    const emailLimpo = destino.trim().toLowerCase();
-    const rotulo = LABELS_MOD[mod]?.nome || 'Integrante';
-    const saudacao = nomeRef ? `Olá, ${nomeRef}!` : 'Olá!';
-
-    const assunto = `Convite de Cadastro (${rotulo}) — Studio de Dança No Compasso`;
-    const texto = `${saudacao}
-
-Você recebeu um convite exclusivo para realizar seu cadastro como ${rotulo} no portal do Studio de Dança No Compasso.
-
-Acesse o link abaixo para preencher seus dados e criar sua senha de acesso:
-${url}
-
-⚠️ Atenção: Este link é de uso único e expira automaticamente assim que você concluir o envio.
-
-Atenciosamente,
-Direção — Studio de Dança No Compasso`;
-
-    setEnviandoEmailId(idRef);
-    try {
-      const resp = await fetch('/api/enviar-email', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          to: emailLimpo,
-          subject: assunto,
-          text: texto,
-        }),
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok) {
-        throw new Error(data.error || `Falha HTTP ${resp.status} ao enviar e-mail.`);
-      }
-
-      await addDoc(collection(db, 'comunicados_email'), {
-        tipo: 'convite_cadastro_unico',
-        destinatarioEmail: emailLimpo,
-        destinatarioNome: nomeRef || 'Convidado(a)',
-        assunto,
-        mensagem: texto,
-        statusEnvio: 'enviado',
-        messageId: data.messageId || '',
-        criadoEm: new Date().toISOString(),
-      });
-
-      alert(`✅ Convite enviado por e-mail com sucesso para ${emailLimpo}!`);
-    } catch (err) {
-      alert('❌ Erro ao enviar convite por e-mail: ' + err.message);
-    } finally {
-      setEnviandoEmailId('');
-    }
-  };
-
-  const revogarConvite = async (id) => {
-    if (!window.confirm('Deseja invalidar/excluir este link de convite?')) return;
-    try {
-      await deleteDoc(doc(db, 'convites_cadastro', id));
-      carregarConvites();
-    } catch (err) {
-      alert('Erro ao excluir convite: ' + err.message);
-    }
-  };
-
-  return (
-    <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-200 pb-3">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
-            Autocadastro Seguro • Uso Único
-          </span>
-          <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-            <Link2 size={19} className="text-[#D81B60]" /> Gerar Link de Cadastro Único
-          </h3>
-        </div>
-        <span className="text-[11px] font-semibold text-zinc-500 flex items-center gap-1">
-          <ShieldCheck size={14} className="text-emerald-600" /> Expira automaticamente após o 1º envio
-        </span>
-      </div>
-
-      <form onSubmit={handleGerarLink} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-        <div className="md:col-span-3">
-          <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-            Modalidade do Cadastro *
-          </label>
-          <select
-            value={modalidade}
-            onChange={(e) => setModalidade(e.target.value)}
-            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm font-bold text-zinc-900"
-          >
-            <option value="aluno">Aluno(a)</option>
-            <option value="prof">Professor(a)</option>
-            <option value="bolsista">Bolsista</option>
-            <option value="admin">Admin / Coordenação</option>
-          </select>
-        </div>
-
-        <div className="md:col-span-3">
-          <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-            Nome (Opcional)
-          </label>
-          <input
-            type="text"
-            placeholder="Ex: Maria Clara"
-            value={nomeSugerido}
-            onChange={(e) => setNomeSugerido(e.target.value)}
-            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
-          />
-        </div>
-
-        <div className="md:col-span-3">
-          <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-            E-mail (Opcional)
-          </label>
-          <input
-            type="email"
-            placeholder="maria@email.com"
-            value={emailSugerido}
-            onChange={(e) => setEmailSugerido(e.target.value)}
-            className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
-          />
-        </div>
-
-        <div className="md:col-span-3">
-          <button
-            type="submit"
-            disabled={gerando}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] py-2.5 px-4 text-xs font-bold uppercase tracking-wider text-white transition shadow-sm"
-          >
-            <UserPlus size={16} />
-            {gerando ? 'Gerando...' : 'Gerar Link'}
-          </button>
-        </div>
-
-        {modalidade === 'bolsista' && (
-          <div className="md:col-span-12 grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-xl bg-cyan-50 border border-cyan-200">
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-cyan-900 mb-1">
-                Data de Início da Bolsa
-              </label>
-              <input
-                type="date"
-                value={dataEntradaBolsa}
-                onChange={(e) => setDataEntradaBolsa(e.target.value)}
-                className="w-full rounded-lg border border-cyan-300 bg-white p-2 text-xs font-semibold"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-bold uppercase text-cyan-900 mb-1">
-                Vigência do Ciclo (Meses)
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="36"
-                value={vigenciaBolsaMeses}
-                onChange={(e) => setVigenciaBolsaMeses(e.target.value)}
-                className="w-full rounded-lg border border-cyan-300 bg-white p-2 text-xs font-semibold"
-              />
-            </div>
-          </div>
-        )}
-
-        {modalidade === 'prof' && (
-          <div className="md:col-span-12 p-3 rounded-xl bg-pink-50 border border-pink-200 flex items-center gap-2">
-            <input
-              id="permAvaliarLink"
-              type="checkbox"
-              checked={podeAvaliarBolsistas}
-              onChange={(e) => setPodeAvaliarBolsistas(e.target.checked)}
-              className="rounded border-zinc-400"
-            />
-            <label htmlFor="permAvaliarLink" className="text-xs font-semibold text-zinc-800">
-              Liberar permissão para este(a) professor(a) avaliar bolsistas no portal
-            </label>
-          </div>
-        )}
-      </form>
-
-      {ultimoLinkGerado && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-300 space-y-2.5">
-          <p className="text-xs font-bold uppercase text-emerald-900">
-            ✅ Link Único Gerado! Envie para a pessoa preencher:
-          </p>
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              readOnly
-              value={ultimoLinkGerado}
-              className="flex-1 rounded-xl border border-emerald-300 bg-white px-3 py-2 text-xs font-mono text-zinc-800"
-            />
-            <button
-              type="button"
-              onClick={() => copiarTexto(ultimoLinkGerado, 'topo')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 px-4 py-2 text-xs font-bold uppercase text-white"
-            >
-              {copiadoId === 'topo' ? <Check size={15} /> : <Copy size={15} />}
-              {copiadoId === 'topo' ? 'Copiado!' : 'Copiar'}
-            </button>
-            <button
-              type="button"
-              disabled={enviandoEmailId === 'topo'}
-              onClick={() =>
-                enviarEmailConvite(
-                  ultimoLinkGerado,
-                  ultimaModalidadeGerada,
-                  ultimoNomeGerado,
-                  ultimoEmailGerado,
-                  'topo'
-                )
-              }
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-4 py-2 text-xs font-bold uppercase text-white"
-            >
-              <Mail size={15} />
-              {enviandoEmailId === 'topo' ? 'Enviando...' : 'E-mail'}
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                abrirWhatsAppConvite(
-                  ultimoLinkGerado,
-                  ultimaModalidadeGerada,
-                  ultimoNomeGerado
-                )
-              }
-              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#25D366] hover:brightness-95 px-4 py-2 text-xs font-bold uppercase text-white"
-            >
-              <ExternalLink size={15} /> WhatsApp
-            </button>
-          </div>
-        </div>
-      )}
-
-      {convites.length > 0 && (
-        <div className="space-y-2 pt-2">
-          <span className="block text-[11px] font-bold uppercase text-zinc-500">
-            Histórico de Links Gerados ({convites.length})
-          </span>
-          <div className="space-y-2 max-h-64 overflow-y-auto">
-            {convites.map((c) => {
-              const expirado = c.usado || c.status === 'expirado';
-              const linkItem = `${window.location.origin}/cadastro-unico/${c.token}`;
-              const info = LABELS_MOD[c.modalidade] || LABELS_MOD.aluno;
-
-              return (
-                <div
-                  key={c.id}
-                  className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
-                    expirado
-                      ? 'bg-zinc-100 border-zinc-200 opacity-75'
-                      : 'bg-zinc-50 border-zinc-300'
-                  }`}
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${info.cor}`}>
-                        {info.nome}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
-                          expirado
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-emerald-100 text-emerald-800'
-                        }`}
-                      >
-                        {expirado ? 'Expirado (Utilizado)' : 'Ativo • Aguardando Uso'}
-                      </span>
-                      {c.nomeSugerido && (
-                        <strong className="text-zinc-900">• {c.nomeSugerido}</strong>
-                      )}
-                      {c.emailSugerido && (
-                        <span className="text-zinc-500">({c.emailSugerido})</span>
-                      )}
-                    </div>
-
-                    <p className="text-[11px] text-zinc-500">
-                      {expirado
-                        ? `Preenchido por: ${c.usadoPorNome || 'Usuário'} (${c.usadoPorEmail || ''}) em ${
-                            c.usadoEm ? new Date(c.usadoEm).toLocaleDateString('pt-BR') : ''
-                          }`
-                        : `Criado em ${
-                            c.criadoEm ? new Date(c.criadoEm).toLocaleDateString('pt-BR') : ''
-                          }`}
-                    </p>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 self-end sm:self-center">
-                    {!expirado && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => copiarTexto(linkItem, c.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100"
-                        >
-                          {copiadoId === c.id ? <Check size={13} /> : <Copy size={13} />}
-                          {copiadoId === c.id ? 'Copiado' : 'Copiar'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={enviandoEmailId === c.id}
-                          onClick={() =>
-                            enviarEmailConvite(
-                              linkItem,
-                              c.modalidade,
-                              c.nomeSugerido,
-                              c.emailSugerido,
-                              c.id
-                            )
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-sky-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-sky-700"
-                        >
-                          <Mail size={13} />
-                          {enviandoEmailId === c.id ? '...' : 'E-mail'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            abrirWhatsAppConvite(linkItem, c.modalidade, c.nomeSugerido)
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
-                        >
-                          WhatsApp
-                        </button>
-                      </>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => revogarConvite(c.id)}
-                      title="Excluir registro do convite"
-                      className="p-1.5 rounded-lg text-zinc-400 hover:text-red-600 hover:bg-red-50"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-export function CentralMensagensCoordenacao() {
-  const { userData } = useAuth();
+// ... existing code ...
+export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
+  const { user, userData } = useAuth();
+  const [abaCentral, setAbaCentral] = useState('chats'); // 'chats' | 'avisos'
   const [mensagens, setMensagens] = useState([]);
+  const [usuarios, setUsuarios] = useState(usuariosProp);
+  const [avisos, setAvisos] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [respostasTexto, setRespostasTexto] = useState({});
-  const [enviandoId, setEnviandoId] = useState('');
 
-  const carregarMensagens = async () => {
+  // Estados do Chat Individualizado
+  const [filtroPerfilChat, setFiltroPerfilChat] = useState('todos'); // 'todos' | 'prof' | 'aluno' | 'bolsista'
+  const [buscaContatoChat, setBuscaContatoChat] = useState('');
+  const [contatoSelecionadoId, setContatoSelecionadoId] = useState('');
+  const [textoNovaMensagemChat, setTextoNovaMensagemChat] = useState('');
+  const [enviandoChat, setEnviandoChat] = useState(false);
+
+  // Estados de Avisos Gerais
+  const [tituloAviso, setTituloAviso] = useState('');
+  const [publicoAviso, setPublicoAviso] = useState('todos'); // 'todos' | 'aluno' | 'bolsista' | 'prof'
+  const [mensagemAviso, setMensagemAviso] = useState('');
+  const [publicandoAviso, setPublicandoAviso] = useState(false);
+
+  const carregarDadosCentral = async () => {
     setCarregando(true);
     try {
-      const snap = await getDocs(collection(db, 'mensagens'));
-      const lista = snap.docs
+      const promessas = [
+        getDocs(collection(db, 'mensagens')),
+        getDocs(collection(db, 'avisos_gerais')).catch(() => ({ docs: [] })),
+      ];
+      if (!usuariosProp || usuariosProp.length === 0) {
+        promessas.push(getDocs(collection(db, 'users')));
+      }
+
+      const resultados = await Promise.all(promessas);
+      const listaMsgs = resultados[0].docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.dataEnvio || '').localeCompare(a.dataEnvio || ''));
-      setMensagens(lista);
+        .sort((a, b) => (a.dataEnvio || '').localeCompare(b.dataEnvio || ''));
+      setMensagens(listaMsgs);
+
+      const listaAvisos = resultados[1].docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+      setAvisos(listaAvisos);
+
+      if (resultados[2]) {
+        setUsuarios(resultados[2].docs.map((d) => ({ id: d.id, ...d.data() })));
+      } else {
+        setUsuarios(usuariosProp);
+      }
     } catch (err) {
-      console.error('Erro ao carregar mensagens da coordenação:', err);
+      console.error('Erro ao carregar central de mensagens:', err);
     } finally {
       setCarregando(false);
     }
   };
 
   useEffect(() => {
-    carregarMensagens();
+    if (usuariosProp && usuariosProp.length > 0) {
+      setUsuarios(usuariosProp);
+    }
+  }, [usuariosProp]);
+
+  useEffect(() => {
+    carregarDadosCentral();
   }, []);
 
-  const handleResponder = async (msg) => {
-    const textoResp = (respostasTexto[msg.id] || '').trim();
-    if (!textoResp) return;
+  // Lista de contatos (Professores, Alunos e Bolsistas) com indicadores de chat
+  const contatosOrdenados = usuarios
+    .filter((u) => {
+      if (u.status === 'inativo') return false;
+      const papeis =
+        Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
 
-    setEnviandoId(msg.id);
-    try {
-      await updateDoc(doc(db, 'mensagens', msg.id), {
-        resposta: textoResp,
-        respondidoPor: userData?.nome || 'Coordenação Geral',
-        dataResposta: new Date().toISOString(),
-        lida: true,
-      });
+      // Exclui contas exclusivamente admin se não tiverem outro papel
+      const temPapelNaoAdmin = papeis.some((r) => ['prof', 'aluno', 'bolsista'].includes(r));
+      if (!temPapelNaoAdmin) return false;
 
-      setRespostasTexto((prev) => ({ ...prev, [msg.id]: '' }));
-      await carregarMensagens();
-    } catch (err) {
-      alert('Erro ao salvar resposta: ' + err.message);
-    } finally {
-      setEnviandoId('');
+      if (filtroPerfilChat !== 'todos' && !papeis.includes(filtroPerfilChat)) {
+        return false;
+      }
+
+      const termo = buscaContatoChat.trim().toLowerCase();
+      if (termo) {
+        const matchNome = (u.nome || '').toLowerCase().includes(termo);
+        const matchEmail = (u.email || '').toLowerCase().includes(termo);
+        if (!matchNome && !matchEmail) return false;
+      }
+      return true;
+    })
+    .map((u) => {
+      const msgsDoContato = mensagens.filter(
+        (m) =>
+          m.chatUserId === u.id ||
+          m.remetenteId === u.id ||
+          m.destinatarioId === u.id
+      );
+      const naoLidas = msgsDoContato.filter(
+        (m) => m.remetenteId === u.id && !m.lida && !m.resposta
+      ).length;
+      const ultimaMsg = msgsDoContato[msgsDoContato.length - 1] || null;
+      return {
+        ...u,
+        msgsDoContato,
+        naoLidas,
+        ultimaData: ultimaMsg?.dataEnvio || '',
+        ultimaPrevia: ultimaMsg?.texto || '',
+      };
+    })
+    .sort((a, b) => {
+      if (b.naoLidas !== a.naoLidas) return b.naoLidas - a.naoLidas;
+      if (b.ultimaData !== a.ultimaData) return b.ultimaData.localeCompare(a.ultimaData);
+      return (a.nome || '').localeCompare(b.nome || '');
+    });
+
+  const contatoAtivo =
+    contatosOrdenados.find((c) => c.id === contatoSelecionadoId) ||
+    usuarios.find((u) => u.id === contatoSelecionadoId) ||
+    null;
+
+  // Histórico cronológico do chat selecionado (incluindo respostas antigas no formato legado)
+  const historicoChatAtivo = contatoAtivo
+    ? mensagens
+        .filter(
+          (m) =>
+            m.chatUserId === contatoAtivo.id ||
+            m.remetenteId === contatoAtivo.id ||
+            m.destinatarioId === contatoAtivo.id
+        )
+        .flatMap((m) => {
+          const enviadoPelaCoord =
+            m.iniciadoPorCoordenacao ||
+            m.remetenteTipo === 'coordenacao' ||
+            m.destinatarioId === contatoAtivo.id;
+
+          const itens = [
+            {
+              id: m.id,
+              autor: enviadoPelaCoord ? 'coordenacao' : 'usuario',
+              autorNome: enviadoPelaCoord
+                ? m.remetenteNome || 'Coordenação Geral'
+                : m.remetenteNome || contatoAtivo.nome,
+              texto: m.texto,
+              data: m.dataEnvio,
+              referencia: m.cursoTitulo || '',
+            },
+          ];
+
+          if (m.resposta) {
+            itens.push({
+              id: `${m.id}_resp`,
+              autor: 'coordenacao',
+              autorNome: m.respondidoPor || 'Coordenação Geral',
+              texto: m.resposta,
+              data: m.dataResposta || m.dataEnvio,
+              referencia: '',
+            });
+          }
+
+          return itens;
+        })
+        .sort((a, b) => (a.data || '').localeCompare(b.data || ''))
+    : [];
+
+  const handleSelecionarChat = async (contato) => {
+    setContatoSelecionadoId(contato.id);
+    // Marca mensagens recebidas deste contato como lidas
+    const pendentes = mensagens.filter(
+      (m) => m.remetenteId === contato.id && !m.lida
+    );
+    for (const p of pendentes) {
+      updateDoc(doc(db, 'mensagens', p.id), { lida: true }).catch(() => {});
+    }
+    if (pendentes.length > 0) {
+      setMensagens((prev) =>
+        prev.map((m) => (m.remetenteId === contato.id ? { ...m, lida: true } : m))
+      );
     }
   };
 
+  const handleEnviarMensagemChat = async (e) => {
+    e.preventDefault();
+    const texto = textoNovaMensagemChat.trim();
+    if (!texto || !contatoAtivo) return;
+
+    setEnviandoChat(true);
+    try {
+      const agoraIso = new Date().toISOString();
+      const papeisContato =
+        Array.isArray(contatoAtivo.roles) && contatoAtivo.roles.length > 0
+          ? contatoAtivo.roles
+          : [contatoAtivo.role || 'aluno'];
+
+      await addDoc(collection(db, 'mensagens'), {
+        chatUserId: contatoAtivo.id,
+        remetenteId: user?.uid || 'coordenacao',
+        remetenteNome: userData?.nome || 'Coordenação Geral',
+        remetenteTipo: 'coordenacao',
+        iniciadoPorCoordenacao: true,
+        destinoTipo: papeisContato.includes('prof')
+          ? 'professor'
+          : papeisContato.includes('bolsista')
+          ? 'bolsista'
+          : 'aluno',
+        destinatarioId: contatoAtivo.id,
+        destinatarioNome: contatoAtivo.nome,
+        cursoId: '',
+        cursoTitulo: 'Mensagem Direta da Coordenação',
+        assunto: 'Comunicado Individual',
+        texto,
+        lida: false,
+        resposta: '',
+        dataEnvio: agoraIso,
+      });
+
+      setTextoNovaMensagemChat('');
+      await carregarDadosCentral();
+    } catch (err) {
+      alert('Erro ao enviar mensagem: ' + err.message);
+    } finally {
+      setEnviandoChat(false);
+    }
+  };
+
+  const handlePublicarAvisoGeral = async (e) => {
+    e.preventDefault();
+    if (!tituloAviso.trim() || !mensagemAviso.trim()) return;
+
+    setPublicandoAviso(true);
+    try {
+      await addDoc(collection(db, 'avisos_gerais'), {
+        titulo: tituloAviso.trim(),
+        mensagem: mensagemAviso.trim(),
+        publicoAlvo: publicoAviso,
+        autorNome: userData?.nome || 'Coordenação Geral',
+        ativo: true,
+        criadoEm: new Date().toISOString(),
+      });
+
+      setTituloAviso('');
+      setMensagemAviso('');
+      setPublicoAviso('todos');
+      await carregarDadosCentral();
+      alert('✅ Aviso geral publicado com sucesso!');
+    } catch (err) {
+      alert('Erro ao publicar aviso geral: ' + err.message);
+    } finally {
+      setPublicandoAviso(false);
+    }
+  };
+
+  const handleExcluirAviso = async (idAviso) => {
+    if (!window.confirm('Deseja remover este aviso geral do mural?')) return;
+    try {
+      await deleteDoc(doc(db, 'avisos_gerais', idAviso));
+      setAvisos((prev) => prev.filter((a) => a.id !== idAviso));
+    } catch (err) {
+      alert('Erro ao excluir aviso: ' + err.message);
+    }
+  };
+
+  const totalNaoLidasGeral = mensagens.filter(
+    (m) => m.remetenteTipo !== 'coordenacao' && !m.iniciadoPorCoordenacao && !m.lida && !m.resposta
+  ).length;
+
   return (
-    <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
-      <div className="flex items-center justify-between border-b border-zinc-200 pb-3">
+    <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+      {/* Cabeçalho da Central */}
+      <div className="p-5 bg-gradient-to-r from-[#4A041C] to-[#D81B60] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
-            Comunicação Interna & Secretaria
+          <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200 block">
+            Comunicação Direta no App • Coordenação
           </span>
-          <h3 className="text-xl font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-            <MessageSquare size={20} className="text-[#D81B60]" /> Mensagens de Alunos & Bolsistas ({mensagens.length})
+          <h3 className="text-xl font-bold uppercase font-condensed flex items-center gap-2">
+            <MessageSquare size={20} /> Chats Individuais & Avisos Gerais
           </h3>
         </div>
-        <button
-          type="button"
-          onClick={carregarMensagens}
-          className="rounded-xl border border-zinc-300 px-3 py-1.5 text-xs font-bold uppercase text-zinc-700 hover:bg-zinc-100"
-        >
-          Atualizar
-        </button>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAbaCentral('chats')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase transition ${
+              abaCentral === 'chats'
+                ? 'bg-white text-[#4A041C] shadow'
+                : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            <Users size={14} />
+            Chats Individuais
+            {totalNaoLidasGeral > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#D81B60] text-white text-[10px]">
+                {totalNaoLidasGeral}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAbaCentral('avisos')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase transition ${
+              abaCentral === 'avisos'
+                ? 'bg-white text-[#4A041C] shadow'
+                : 'bg-white/15 text-white hover:bg-white/25'
+            }`}
+          >
+            <Megaphone size={14} />
+            Avisos Gerais ({avisos.length})
+          </button>
+        </div>
       </div>
 
       {carregando ? (
-        <p className="text-xs text-zinc-500 py-8 text-center">Carregando mensagens...</p>
-      ) : mensagens.length === 0 ? (
-        <p className="text-xs text-zinc-400 py-8 text-center">
-          Nenhuma mensagem recebida ainda.
+        <p className="text-xs text-zinc-500 py-10 text-center">
+          Carregando conversas e avisos...
         </p>
-      ) : (
-        <div className="space-y-3">
-          {mensagens.map((msg) => (
-            <div
-              key={msg.id}
-              className={`p-4 rounded-2xl border space-y-2.5 text-xs ${
-                msg.resposta
-                  ? 'bg-zinc-50 border-zinc-200'
-                  : 'bg-pink-50/40 border-pink-200'
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                      msg.destinoTipo === 'coordenacao'
-                        ? 'bg-[#4A041C] text-white'
-                        : 'bg-[#D81B60] text-white'
+      ) : abaCentral === 'chats' ? (
+        <div className="grid grid-cols-1 lg:grid-cols-12 min-h-[520px]">
+          {/* Coluna Esquerda: Lista de Contatos (Chats Separados) */}
+          <div className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-zinc-200 bg-zinc-50/70 flex flex-col">
+            <div className="p-3.5 border-b border-zinc-200 space-y-2.5 bg-white">
+              <div className="relative">
+                <Search size={14} className="absolute left-3 top-2.5 text-zinc-400" />
+                <input
+                  type="text"
+                  placeholder="Buscar professor, aluno ou bolsista..."
+                  value={buscaContatoChat}
+                  onChange={(e) => setBuscaContatoChat(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 pl-8 pr-3 py-1.5 text-xs text-zinc-900"
+                />
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'todos', label: 'Todos' },
+                  { id: 'prof', label: 'Profs' },
+                  { id: 'bolsista', label: 'Bolsistas' },
+                  { id: 'aluno', label: 'Alunos' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setFiltroPerfilChat(tab.id)}
+                    className={`flex-1 py-1.5 px-2 rounded-lg text-[10px] font-bold uppercase border transition ${
+                      filtroPerfilChat === tab.id
+                        ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                        : 'bg-zinc-50 text-zinc-600 border-zinc-200 hover:bg-zinc-100'
                     }`}
                   >
-                    Para: {msg.destinatarioNome || 'Coordenação'}
-                  </span>
-                  <strong className="text-sm text-zinc-900">{msg.remetenteNome}</strong>
-                  {msg.remetenteTelefone && (
-                    <span className="text-zinc-500">({msg.remetenteTelefone})</span>
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto max-h-[440px] divide-y divide-zinc-200/70">
+              {contatosOrdenados.length === 0 ? (
+                <p className="text-xs text-zinc-400 p-6 text-center">
+                  Nenhuma pessoa encontrada neste filtro.
+                </p>
+              ) : (
+                contatosOrdenados.map((c) => {
+                  const selecionado = contatoAtivo?.id === c.id;
+                  const papeis =
+                    Array.isArray(c.roles) && c.roles.length > 0 ? c.roles : [c.role || 'aluno'];
+
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleSelecionarChat(c)}
+                      className={`w-full text-left p-3.5 transition flex items-start justify-between gap-2 ${
+                        selecionado
+                          ? 'bg-pink-100/80 border-l-4 border-l-[#D81B60]'
+                          : 'hover:bg-white'
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <strong className="text-xs font-bold text-zinc-900 truncate">
+                            {c.nome}
+                          </strong>
+                          {papeis.includes('prof') && (
+                            <span className="px-1.5 py-0.2 rounded bg-pink-100 text-[#D81B60] text-[9px] font-bold uppercase">
+                              Prof
+                            </span>
+                          )}
+                          {papeis.includes('bolsista') && (
+                            <span className="px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 text-[9px] font-bold uppercase">
+                              Bolsista
+                            </span>
+                          )}
+                          {papeis.includes('aluno') &&
+                            !papeis.includes('prof') &&
+                            !papeis.includes('bolsista') && (
+                              <span className="px-1.5 py-0.2 rounded bg-zinc-200 text-zinc-700 text-[9px] font-bold uppercase">
+                                Aluno
+                              </span>
+                            )}
+                        </div>
+                        <p className="text-[11px] text-zinc-500 truncate mt-0.5">
+                          {c.ultimaPrevia || 'Clique para iniciar conversa individual...'}
+                        </p>
+                      </div>
+
+                      {c.naoLidas > 0 && (
+                        <span className="px-2 py-0.5 rounded-full bg-[#D81B60] text-white text-[10px] font-extrabold shrink-0">
+                          {c.naoLidas}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+
+          {/* Coluna Direita: Conversa Individualizada */}
+          <div className="lg:col-span-8 flex flex-col bg-white">
+            {!contatoAtivo ? (
+              <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-2 text-zinc-400">
+                <MessageSquare size={36} className="text-zinc-300" />
+                <p className="text-sm font-bold text-zinc-600">
+                  Selecione um Professor, Aluno ou Bolsista à esquerda
+                </p>
+                <p className="text-xs max-w-sm">
+                  Cada pessoa possui um chat individual separado para você enviar mensagens diretas ou responder dúvidas.
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Topo da Conversa */}
+                <div className="px-5 py-3.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-full bg-[#4A041C] text-white flex items-center justify-center font-bold text-xs">
+                      {(contatoAtivo.nome || 'U').slice(0, 2).toUpperCase()}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-bold text-zinc-900">
+                        {contatoAtivo.nome}
+                      </h4>
+                      <span className="text-[11px] text-zinc-500">
+                        {contatoAtivo.email}
+                        {contatoAtivo.telefone ? ` • ${contatoAtivo.telefone}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Balões de Mensagem */}
+                <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[360px] bg-[#F9F9FB]">
+                  {historicoChatAtivo.length === 0 ? (
+                    <div className="text-center py-12 text-xs text-zinc-400">
+                      Nenhuma mensagem trocada com <strong>{contatoAtivo.nome}</strong> ainda. Envie a primeira mensagem abaixo!
+                    </div>
+                  ) : (
+                    historicoChatAtivo.map((item) => {
+                      const isCoord = item.autor === 'coordenacao';
+                      return (
+                        <div
+                          key={item.id}
+                          className={`flex flex-col max-w-[82%] ${
+                            isCoord ? 'ml-auto items-end' : 'mr-auto items-start'
+                          }`}
+                        >
+                          <span className="text-[10px] font-semibold text-zinc-400 mb-0.5 px-1">
+                            {item.autorNome} •{' '}
+                            {item.data
+                              ? new Date(item.data).toLocaleString('pt-BR', {
+                                  day: '2-digit',
+                                  month: '2-digit',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : ''}
+                          </span>
+                          <div
+                            className={`px-4 py-2.5 rounded-2xl text-xs leading-relaxed shadow-xs whitespace-pre-line ${
+                              isCoord
+                                ? 'bg-[#4A041C] text-white rounded-br-sm'
+                                : 'bg-white border border-zinc-200 text-zinc-800 rounded-bl-sm'
+                            }`}
+                          >
+                            {item.texto}
+                          </div>
+                        </div>
+                      );
+                    })
                   )}
                 </div>
 
-                <span className="text-[11px] text-zinc-400 flex items-center gap-1">
-                  <Clock size={12} />
-                  {msg.dataEnvio
-                    ? new Date(msg.dataEnvio).toLocaleString('pt-BR')
-                    : ''}
-                </span>
-              </div>
-
-              {msg.cursoTitulo && (
-                <p className="text-[11px] font-semibold text-zinc-500">
-                  Referência: {msg.cursoTitulo}
-                </p>
-              )}
-
-              <p className="p-3 rounded-xl bg-white border border-zinc-200 text-zinc-800 text-sm">
-                {msg.texto}
-              </p>
-
-              {msg.resposta ? (
-                <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-950">
-                  <strong className="block text-[10px] uppercase text-emerald-800 mb-0.5">
-                    Respondido por {msg.respondidoPor || 'Coordenação'}:
-                  </strong>
-                  {msg.resposta}
-                </div>
-              ) : (
-                <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                {/* Caixa de Envio */}
+                <form
+                  onSubmit={handleEnviarMensagemChat}
+                  className="p-3.5 border-t border-zinc-200 bg-white flex items-center gap-2"
+                >
                   <input
                     type="text"
-                    placeholder="Escreva uma resposta para aparecer no painel do aluno/bolsista..."
-                    value={respostasTexto[msg.id] || ''}
-                    onChange={(e) =>
-                      setRespostasTexto((prev) => ({
-                        ...prev,
-                        [msg.id]: e.target.value,
-                      }))
-                    }
-                    className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs"
+                    placeholder={`Escreva uma mensagem individual para ${contatoAtivo.nome}...`}
+                    value={textoNovaMensagemChat}
+                    onChange={(e) => setTextoNovaMensagemChat(e.target.value)}
+                    className="flex-1 rounded-xl border border-zinc-300 px-3.5 py-2.5 text-xs text-zinc-900 focus:border-[#D81B60] focus:outline-none"
                   />
                   <button
-                    type="button"
-                    disabled={enviandoId === msg.id}
-                    onClick={() => handleResponder(msg)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A041C] hover:bg-[#2D0210] px-4 py-2 text-xs font-bold uppercase text-white"
+                    type="submit"
+                    disabled={enviandoChat || !textoNovaMensagemChat.trim()}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] disabled:opacity-50 px-4 py-2.5 text-xs font-bold uppercase text-white transition shadow-xs"
                   >
-                    <Send size={13} />
-                    {enviandoId === msg.id ? 'Enviando...' : 'Responder'}
+                    <Send size={14} />
+                    {enviandoChat ? 'Enviando...' : 'Enviar'}
                   </button>
-                </div>
-              )}
+                </form>
+              </>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* Aba de Avisos Gerais */
+        <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <form
+            onSubmit={handlePublicarAvisoGeral}
+            className="lg:col-span-5 p-5 rounded-2xl bg-zinc-50 border border-zinc-200 space-y-3 h-fit"
+          >
+            <h4 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-1.5">
+              <Plus size={16} className="text-[#D81B60]" /> Novo Aviso Geral no Mural
+            </h4>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                Público-Alvo *
+              </label>
+              <select
+                value={publicoAviso}
+                onChange={(e) => setPublicoAviso(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs font-bold text-zinc-900"
+              >
+                <option value="todos">Todos (Alunos, Bolsistas e Professores)</option>
+                <option value="aluno">Somente Alunos(as)</option>
+                <option value="bolsista">Somente Bolsistas</option>
+                <option value="prof">Somente Professores(as)</option>
+              </select>
             </div>
-          ))}
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                Título do Aviso *
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex: Recesso de Feriado / Ensaio Geral"
+                value={tituloAviso}
+                onChange={(e) => setTituloAviso(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                Conteúdo do Comunicado *
+              </label>
+              <textarea
+                rows="4"
+                required
+                placeholder="Digite o comunicado que aparecerá no painel dos integrantes..."
+                value={mensagemAviso}
+                onChange={(e) => setMensagemAviso(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={publicandoAviso}
+              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-2.5 text-xs font-bold uppercase text-white transition"
+            >
+              <Megaphone size={14} />
+              {publicandoAviso ? 'Publicando...' : 'Publicar Aviso Geral'}
+            </button>
+          </form>
+
+          <div className="lg:col-span-7 space-y-3">
+            <h4 className="text-base font-bold uppercase font-condensed text-zinc-900">
+              Avisos Publicados ({avisos.length})
+            </h4>
+
+            {avisos.length === 0 ? (
+              <p className="text-xs text-zinc-400 py-8 text-center">
+                Nenhum aviso geral publicado ainda.
+              </p>
+            ) : (
+              <div className="space-y-2.5 max-h-[440px] overflow-y-auto">
+                {avisos.map((av) => (
+                  <div
+                    key={av.id}
+                    className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 flex items-start justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
+                          {av.publicoAlvo === 'prof'
+                            ? 'Professores'
+                            : av.publicoAlvo === 'bolsista'
+                            ? 'Bolsistas'
+                            : av.publicoAlvo === 'aluno'
+                            ? 'Alunos'
+                            : 'Geral (Todos)'}
+                        </span>
+                        <strong className="text-sm text-zinc-900">{av.titulo}</strong>
+                        <span className="text-[10px] text-zinc-400">
+                          {av.criadoEm ? new Date(av.criadoEm).toLocaleDateString('pt-BR') : ''}
+                        </span>
+                      </div>
+                      <p className="text-zinc-700 whitespace-pre-line">{av.mensagem}</p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => handleExcluirAviso(av.id)}
+                      className="p-1.5 text-zinc-400 hover:text-red-600 rounded-lg"
+                      title="Excluir aviso"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>
