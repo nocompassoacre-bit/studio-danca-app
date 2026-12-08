@@ -1,60 +1,76 @@
 import { useState, useEffect, useMemo } from 'react';
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore';
 import {
-  LogOut,
-  DollarSign,
+  collection,
+  getDocs,
+  updateDoc,
+  doc,
+} from 'firebase/firestore';
+import {
   Users,
   BookOpen,
   Calendar,
-  CalendarDays,
+  DollarSign,
   Award,
+  BarChart3,
   MessageSquare,
-  Send,
-  FileCheck2,
+  LogOut,
   ShoppingBag,
+  Sparkles,
+  CheckCircle2,
+  Clock,
+  FileText,
+  UserPlus,
+  Building2,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
+
+import AdminUsuarios from './AdminUsuarios';
+import AdminCursos from './AdminCursos';
+import AdminEventos from './AdminEventos';
 import AdminFinanceiro from './AdminFinanceiro';
-import AdminGestao from './AdminGestao';
+import AdminBolsistas from './AdminBolsistas';
+import AdminRelatorios from './AdminRelatorios';
 import AdminSolicitacoesBolsa from './AdminSolicitacoesBolsa';
 import AdminCalendario from './AdminCalendario';
 import AdminProdutos from './AdminProdutos';
+import {
+  CentralMensagensCoordenacao,
+  GeradorConvitesCadastro,
+} from './AdminConvitesMensagens';
 
 export default function PainelAdmin() {
   const { user, userData, logout } = useAuth();
-  const [abaAtiva, setAbaAtiva] = useState('usuarios');
-  const [cursoInicialId, setCursoInicialId] = useState(null);
+  const [abaAtiva, setAbaAtiva] = useState('cursos');
+  const [cursoInicialId, setCursoInicialId] = useState('');
+  const [carregando, setCarregando] = useState(true);
 
-  const [financeiro, setFinanceiro] = useState([]);
   const [usuarios, setUsuarios] = useState([]);
   const [cursos, setCursos] = useState([]);
   const [eventos, setEventos] = useState([]);
-  const [produtos, setProdutos] = useState([]);
   const [matriculas, setMatriculas] = useState([]);
+  const [financeiro, setFinanceiro] = useState([]);
+  const [solicitacoesBolsa, setSolicitacoesBolsa] = useState([]);
+  const [produtos, setProdutos] = useState([]);
   const [mensagensCoord, setMensagensCoord] = useState([]);
-  const [avaliacoesBolsistas, setAvaliacoesBolsistas] = useState([]);
-  const [presencasBolsistas, setPresencasBolsistas] = useState([]);
   const [atividadesCalendario, setAtividadesCalendario] = useState([]);
-  const [carregando, setCarregando] = useState(true);
 
   const [caixaMensagensAberta, setCaixaMensagensAberta] = useState(false);
-  const [respostaCoord, setRespostaCoord] = useState({});
+  const [modalConvitesAberto, setModalConvitesAberto] = useState(false);
 
   const carregarTudo = async () => {
     setCarregando(true);
     try {
       const resultados = await Promise.allSettled([
-        getDocs(collection(db, 'financeiro')),
         getDocs(collection(db, 'users')),
         getDocs(collection(db, 'cursos')),
         getDocs(collection(db, 'eventos')),
-        getDocs(collection(db, 'avaliacoes_bolsistas')),
-        getDocs(collection(db, 'presencas_bolsistas')),
         getDocs(collection(db, 'matriculas')),
-        getDocs(collection(db, 'mensagens')),
-        getDocs(collection(db, 'calendario_atividades')),
+        getDocs(collection(db, 'financeiro')),
+        getDocs(collection(db, 'solicitacoes_bolsa')),
         getDocs(collection(db, 'produtos')),
+        getDocs(collection(db, 'mensagens')),
+        getDocs(collection(db, 'atividades_calendario')),
       ]);
 
       const extrair = (res) =>
@@ -62,29 +78,30 @@ export default function PainelAdmin() {
           ? res.value.docs.map((d) => ({ id: d.id, ...d.data() }))
           : [];
 
-      setFinanceiro(extrair(resultados[0]));
-      setUsuarios(extrair(resultados[1]));
-      setCursos(extrair(resultados[2]));
-      setEventos(extrair(resultados[3]));
-      setAvaliacoesBolsistas(extrair(resultados[4]));
-      setPresencasBolsistas(extrair(resultados[5]));
-      setMatriculas(extrair(resultados[6]));
+      setUsuarios(extrair(resultados[0]));
+      setCursos(extrair(resultados[1]));
+      setEventos(extrair(resultados[2]));
+      setMatriculas(extrair(resultados[3]));
+      setFinanceiro(extrair(resultados[4]));
+      setSolicitacoesBolsa(extrair(resultados[5]));
+      setProdutos(extrair(resultados[6]));
 
       const todasMsgs = extrair(resultados[7]);
       const msgsParaCoord = todasMsgs
         .filter(
           (m) =>
-            m.destinoTipo === 'coordenacao' ||
-            m.destinatarioId === 'coordenacao' ||
-            !m.destinatarioId
+            m.remetenteTipo !== 'coordenacao' &&
+            !m.iniciadoPorCoordenacao &&
+            (m.destinoTipo === 'coordenacao' ||
+              m.destinatarioId === 'coordenacao' ||
+              !m.destinatarioId)
         )
         .sort((a, b) => (b.dataEnvio || '').localeCompare(a.dataEnvio || ''));
       setMensagensCoord(msgsParaCoord);
 
       setAtividadesCalendario(extrair(resultados[8]));
-      setProdutos(extrair(resultados[9]));
     } catch (err) {
-      console.error('Erro ao carregar dados do admin:', err);
+      console.error('Erro ao carregar painel administrativo:', err);
     } finally {
       setCarregando(false);
     }
@@ -94,13 +111,10 @@ export default function PainelAdmin() {
     carregarTudo();
   }, []);
 
-  const podeVerFinanceiro = useMemo(() => {
-    if (usuarios.length === 0) return true;
-    const admins = usuarios.filter((u) =>
-      Array.isArray(u.roles) ? u.roles.includes('admin') : u.role === 'admin'
-    );
-    const algumAdminConfigurado = admins.some((a) => a.acessoFinanceiro === true);
-    if (!algumAdminConfigurado) return true;
+  const temAcessoFinanceiro = useMemo(() => {
+    if (userData?.role === 'admin' || userData?.acessoFinanceiro === true) {
+      return true;
+    }
     const meuPerfil = usuarios.find((u) => u.id === user?.uid) || userData || {};
     return meuPerfil.acessoFinanceiro === true;
   }, [usuarios, user?.uid, userData]);
@@ -113,22 +127,11 @@ export default function PainelAdmin() {
     [financeiro]
   );
 
-  const handleResponderMensagemCoord = async (msgId) => {
-    const texto = (respostaCoord[msgId] || '').trim();
-    if (!texto) return;
-    try {
-      await updateDoc(doc(db, 'mensagens', msgId), {
-        resposta: texto,
-        respondidoPor: userData?.nome || 'Coordenação Geral',
-        dataResposta: new Date().toISOString(),
-        lida: true,
-      });
-      setRespostaCoord((prev) => ({ ...prev, [msgId]: '' }));
-      carregarTudo();
-    } catch (err) {
-      alert('Erro ao responder mensagem: ' + err.message);
-    }
-  };
+  const solicitacoesPendentesCount = useMemo(
+    () =>
+      (solicitacoesBolsa || []).filter((s) => s.status === 'pendente').length,
+    [solicitacoesBolsa]
+  );
 
   const handleAbrirCursoDoCalendario = (cursoId) => {
     setCursoInicialId(cursoId);
@@ -139,232 +142,393 @@ export default function PainelAdmin() {
     (m) => !m.lida && !m.resposta
   ).length;
 
-  const abas = [
-    { id: 'usuarios', label: 'Alunos, Bolsistas & Profs', icon: Users },
-    { id: 'cursos', label: 'Cursos & Turmas', icon: BookOpen },
-    { id: 'bolsistas_admin', label: 'Bolsistas & Pareceres', icon: Award },
-    { id: 'solicitacoes_bolsa', label: 'Solicitações de Bolsa', icon: FileCheck2 },
-    { id: 'eventos', label: 'Eventos', icon: Calendar },
-    { id: 'produtos', label: 'Loja & Produtos', icon: ShoppingBag },
-    { id: 'calendario', label: 'Calendário', icon: CalendarDays },
-    ...(podeVerFinanceiro
-      ? [
-          {
-            id: 'financeiro',
-            label: 'Financeiro & Lucros',
-            icon: DollarSign,
-            badgeCount: pixPendentesConferencia,
-          },
-        ]
-      : []),
-  ];
+  const metricas = useMemo(() => {
+    const alunosAtivos = usuarios.filter((u) => {
+      if (u.status === 'inativo') return false;
+      const papeis = Array.isArray(u.roles) ? u.roles : [u.role];
+      return papeis.includes('aluno') || papeis.includes('bolsista');
+    }).length;
 
-  const abaEfetiva =
-    abaAtiva === 'financeiro' && !podeVerFinanceiro ? 'usuarios' : abaAtiva;
+    const turmasAtivas = cursos.filter((c) => c.ativo !== false).length;
+    const eventosAtivos = eventos.filter((e) => e.ativo !== false).length;
+
+    const receitasPagas = financeiro
+      .filter((f) => f.tipo === 'receita' && f.status === 'pago')
+      .reduce((acc, f) => acc + Number(f.valor || 0), 0);
+
+    return {
+      alunosAtivos,
+      turmasAtivas,
+      eventosAtivos,
+      receitasPagas,
+    };
+  }, [usuarios, cursos, eventos, financeiro]);
 
   return (
-    <div className="min-h-screen bg-[#F4F4F6] text-zinc-900">
-      <header className="bg-white border-b border-zinc-200 sticky top-0 z-30">
-        <div className="h-1.5 bg-gradient-to-r from-[#4A041C] via-[#D81B60] to-[#4A041C]" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between">
+    <div className="min-h-screen bg-[#F4F4F6] text-zinc-900 pb-14">
+      {/* Cabeçalho Superior */}
+      <header className="bg-white border-b border-zinc-200 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
               src="/logo-studio.png"
               alt="No Compasso"
-              className="h-11 object-contain"
+              className="h-10 w-10 object-contain"
             />
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
-                Coordenação Geral
+              <span className="block text-[10px] font-bold uppercase tracking-widest text-[#D81B60]">
+                Coordenação & Administração • No Compasso
               </span>
-              <h1 className="text-lg font-bold uppercase font-condensed text-[#4A041C] leading-none">
-                No Compasso Studio de Dança
+              <h1 className="text-base sm:text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                Painel de Gestão do Studio
               </h1>
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setModalConvitesAberto((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold uppercase transition"
+              title="Gerar links de convite para cadastro"
+            >
+              <UserPlus size={15} className="text-[#D81B60]" />
+              <span className="hidden md:inline">Convites</span>
+            </button>
+
             <button
               type="button"
               onClick={() => setCaixaMensagensAberta((prev) => !prev)}
-              className="relative inline-flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-50 hover:bg-pink-50 px-3 py-2 text-xs font-bold uppercase text-[#4A041C] transition"
+              className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase transition shadow-xs ${
+                caixaMensagensAberta
+                  ? 'bg-[#D81B60] text-white'
+                  : 'bg-[#4A041C] text-white hover:bg-[#D81B60]'
+              }`}
             >
-              <MessageSquare size={15} className="text-[#D81B60]" />
-              <span className="hidden sm:inline">Mensagens</span>
+              <MessageSquare size={15} />
+              <span>Mensagens</span>
               {msgsNaoLidasCoord > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-[#D81B60] text-white text-[10px] font-extrabold">
+                <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold">
                   {msgsNaoLidasCoord}
                 </span>
               )}
             </button>
 
-            <span className="hidden md:inline text-xs font-semibold text-zinc-600">
-              Olá, <strong>{userData?.nome}</strong>
-            </span>
             <button
+              type="button"
               onClick={logout}
-              className="flex items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-50 hover:bg-red-50 hover:text-red-700 hover:border-red-200 px-3 py-2 text-xs font-bold uppercase transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-zinc-300 text-xs font-bold uppercase text-zinc-700 hover:bg-zinc-100"
             >
-              <LogOut size={15} />
-              Sair
+              <LogOut size={14} />
+              <span className="hidden sm:inline">Sair</span>
             </button>
           </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 flex gap-2 overflow-x-auto pb-3 pt-1">
-          {abas.map((tab) => {
-            const Icone = tab.icon;
-            const ativa = abaEfetiva === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setAbaAtiva(tab.id)}
-                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider whitespace-nowrap transition ${
-                  ativa
-                    ? 'bg-[#4A041C] text-white shadow-sm'
-                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                }`}
-              >
-                <Icone size={15} />
-                {tab.label}
-                {tab.badgeCount > 0 && (
-                  <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                      ativa
-                        ? 'bg-amber-300 text-zinc-950'
-                        : 'bg-amber-500 text-white'
-                    }`}
-                  >
-                    {tab.badgeCount} PIX
-                  </span>
-                )}
-              </button>
-            );
-          })}
         </div>
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+        {/* Central de Chats Individuais & Avisos Gerais (Expansível no topo) */}
         {!carregando && caixaMensagensAberta && (
-          <div className="bg-white rounded-2xl border border-zinc-200 p-5 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
-                <MessageSquare size={18} className="text-[#D81B60]" />
-                Mensagens dos Alunos para a Coordenação ({mensagensCoord.length})
-              </h3>
+          <div className="space-y-2">
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => setCaixaMensagensAberta(false)}
-                className="text-xs font-bold uppercase text-zinc-400 hover:text-zinc-700"
+                className="text-xs font-bold uppercase text-zinc-500 hover:text-zinc-800 px-3 py-1 rounded-lg bg-white border border-zinc-200"
               >
-                Fechar
+                Fechar Central de Chats & Avisos ✕
               </button>
             </div>
+            <CentralMensagensCoordenacao usuariosProp={usuarios} />
+          </div>
+        )}
 
-            {mensagensCoord.length === 0 ? (
-              <p className="text-xs text-zinc-400 py-4">
-                Nenhuma mensagem enviada pelos alunos para a coordenação até o
-                momento.
-              </p>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-96 overflow-y-auto">
-                {mensagensCoord.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2 text-xs"
-                  >
-                    <div className="flex items-center justify-between">
-                      <strong className="text-[#4A041C]">
-                        {msg.remetenteNome}
-                      </strong>
-                      <span className="text-[10px] text-zinc-400">
-                        {msg.dataEnvio
-                          ? new Date(msg.dataEnvio).toLocaleDateString('pt-BR')
-                          : ''}
-                      </span>
-                    </div>
-                    <p className="text-zinc-800 bg-white p-2.5 rounded-lg border border-zinc-200">
-                      {msg.texto}
-                    </p>
-
-                    {msg.resposta ? (
-                      <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950">
-                        <strong>Respondido:</strong> {msg.resposta}
-                      </div>
-                    ) : (
-                      <div className="flex gap-2 pt-1">
-                        <input
-                          type="text"
-                          placeholder="Escreva a resposta da coordenação..."
-                          value={respostaCoord[msg.id] || ''}
-                          onChange={(e) =>
-                            setRespostaCoord((prev) => ({
-                              ...prev,
-                              [msg.id]: e.target.value,
-                            }))
-                          }
-                          className="flex-1 rounded-xl border border-zinc-300 px-3 py-1.5 text-xs bg-white"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => handleResponderMensagemCoord(msg.id)}
-                          className="inline-flex items-center gap-1 rounded-xl bg-[#4A041C] px-3 py-1.5 text-xs font-bold uppercase text-white hover:bg-[#D81B60]"
-                        >
-                          <Send size={12} /> Responder
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
+        {/* Gerador de Convites Rápidos (Expansível no topo) */}
+        {!carregando && modalConvitesAberto && (
+          <div className="space-y-2">
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setModalConvitesAberto(false)}
+                className="text-xs font-bold uppercase text-zinc-500 hover:text-zinc-800 px-3 py-1 rounded-lg bg-white border border-zinc-200"
+              >
+                Fechar Links de Convite ✕
+              </button>
+            </div>
+            <GeradorConvitesCadastro />
           </div>
         )}
 
         {carregando ? (
-          <div className="text-center py-20 text-zinc-500 font-semibold">
-            Carregando dados do Studio...
+          <div className="bg-white rounded-2xl border border-zinc-200 p-12 text-center text-sm text-zinc-500">
+            Carregando dados da coordenação...
           </div>
-        ) : abaEfetiva === 'financeiro' && podeVerFinanceiro ? (
-          <AdminFinanceiro
-            financeiro={financeiro}
-            cursos={cursos}
-            usuarios={usuarios}
-            matriculas={matriculas}
-            recarregar={carregarTudo}
-          />
-        ) : abaEfetiva === 'solicitacoes_bolsa' ? (
-          <AdminSolicitacoesBolsa recarregarGeral={carregarTudo} />
-        ) : abaEfetiva === 'calendario' ? (
-          <AdminCalendario
-            cursos={cursos}
-            eventos={eventos}
-            usuarios={usuarios}
-            atividadesCalendario={atividadesCalendario}
-            recarregar={carregarTudo}
-            onAbrirCurso={handleAbrirCursoDoCalendario}
-          />
-        ) : abaEfetiva === 'produtos' ? (
-          <AdminProdutos
-            produtos={produtos}
-            recarregar={carregarTudo}
-            colecaoFirestore="produtos"
-          />
         ) : (
-          <AdminGestao
-            aba={abaEfetiva}
-            usuarios={usuarios}
-            cursos={cursos}
-            eventos={eventos}
-            produtos={produtos}
-            financeiro={financeiro}
-            matriculas={matriculas}
-            avaliacoesBolsistas={avaliacoesBolsistas}
-            presencasBolsistas={presencasBolsistas}
-            cursoInicialId={cursoInicialId}
-            limparCursoInicial={() => setCursoInicialId(null)}
-            recarregar={carregarTudo}
-          />
+          <>
+            {/* Resumo Executivo */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Alunos & Bolsistas
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.alunosAtivos}
+                  </strong>
+                </div>
+                <Users size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Turmas & Cursos
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.turmasAtivas}
+                  </strong>
+                </div>
+                <BookOpen size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Eventos & Espetáculos
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.eventosAtivos}
+                  </strong>
+                </div>
+                <Sparkles size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    PIX Aguardando Conf.
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-amber-600">
+                    {pixPendentesConferencia}
+                  </strong>
+                </div>
+                <Clock size={24} className="text-amber-500 opacity-80" />
+              </div>
+            </div>
+
+            {/* Navegação Principal por Abas */}
+            <div className="bg-white p-2 rounded-2xl border border-zinc-200 shadow-xs flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('cursos')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'cursos'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <BookOpen size={15} /> Turmas & Cursos
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('usuarios')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'usuarios'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Users size={15} /> Usuários
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('eventos')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'eventos'
+                    ? 'bg-[#D81B60] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Sparkles size={15} /> Eventos & Ingressos
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('calendario')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'calendario'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Calendar size={15} /> Calendário & Salas
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('bolsistas')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'bolsistas'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <Award size={15} /> Bolsistas
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('solicitacoes_bolsa')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'solicitacoes_bolsa'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <FileText size={15} />
+                Editais / Bolsas
+                {solicitacoesPendentesCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold">
+                    {solicitacoesPendentesCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('produtos')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'produtos'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <ShoppingBag size={15} /> Produtos
+              </button>
+
+              {temAcessoFinanceiro && (
+                <button
+                  type="button"
+                  onClick={() => setAbaAtiva('financeiro')}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                    abaAtiva === 'financeiro'
+                      ? 'bg-emerald-700 text-white shadow'
+                      : 'text-zinc-600 hover:bg-zinc-100'
+                  }`}
+                >
+                  <DollarSign size={15} />
+                  Financeiro
+                  {pixPendentesConferencia > 0 && (
+                    <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold">
+                      {pixPendentesConferencia}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => setAbaAtiva('relatorios')}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
+                  abaAtiva === 'relatorios'
+                    ? 'bg-[#4A041C] text-white shadow'
+                    : 'text-zinc-600 hover:bg-zinc-100'
+                }`}
+              >
+                <BarChart3 size={15} /> Relatórios
+              </button>
+            </div>
+
+            {/* Conteúdo da Aba Selecionada */}
+            <div>
+              {abaAtiva === 'cursos' && (
+                <AdminCursos
+                  cursos={cursos}
+                  usuarios={usuarios}
+                  matriculas={matriculas}
+                  cursoInicialId={cursoInicialId}
+                  onLimparCursoInicial={() => setCursoInicialId('')}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'usuarios' && (
+                <AdminUsuarios
+                  usuarios={usuarios}
+                  cursos={cursos}
+                  matriculas={matriculas}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'eventos' && (
+                <AdminEventos
+                  eventos={eventos}
+                  usuarios={usuarios}
+                  financeiro={financeiro}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'calendario' && (
+                <AdminCalendario
+                  cursos={cursos}
+                  eventos={eventos}
+                  atividadesCalendario={atividadesCalendario}
+                  onAbrirCurso={handleAbrirCursoDoCalendario}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'bolsistas' && (
+                <AdminBolsistas
+                  usuarios={usuarios}
+                  cursos={cursos}
+                  matriculas={matriculas}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'solicitacoes_bolsa' && (
+                <AdminSolicitacoesBolsa
+                  solicitacoes={solicitacoesBolsa}
+                  usuarios={usuarios}
+                  cursos={cursos}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'produtos' && (
+                <AdminProdutos
+                  produtos={produtos}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'financeiro' && temAcessoFinanceiro && (
+                <AdminFinanceiro
+                  financeiro={financeiro}
+                  usuarios={usuarios}
+                  cursos={cursos}
+                  eventos={eventos}
+                  matriculas={matriculas}
+                  onAtualizar={carregarTudo}
+                />
+              )}
+
+              {abaAtiva === 'relatorios' && (
+                <AdminRelatorios
+                  usuarios={usuarios}
+                  cursos={cursos}
+                  eventos={eventos}
+                  matriculas={matriculas}
+                  financeiro={financeiro}
+                />
+              )}
+            </div>
+          </>
         )}
       </main>
     </div>
