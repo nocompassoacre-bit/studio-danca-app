@@ -216,6 +216,7 @@ export default function PainelAluno() {
   const [todosProdutos, setTodosProdutos] = useState([]);
   const [meuFinanceiro, setMeuFinanceiro] = useState([]);
   const [minhasMensagens, setMinhasMensagens] = useState([]);
+  const [avisosGerais, setAvisosGerais] = useState([]);
 
   const [agora, setAgora] = useState(new Date());
   const [permissaoNotif, setPermissaoNotif] = useState(
@@ -295,30 +296,7 @@ export default function PainelAluno() {
                   dataMatricula: hoje,
                   diasRestantes: 30,
                   status: 'ativa',
-                });
-              }
-
-              const cursoSnap = await getDoc(doc(db, 'cursos', finData.cursoId));
-              const cursoInfo = cursoSnap.exists()
-                ? { id: cursoSnap.id, ...cursoSnap.data() }
-                : { titulo: finData.tituloItem, dataInfo: finData.dataSessao };
-
-              enviarEmailConfirmacaoMatricula({
-                nomeAluno: finData.alunoNomeAvulso,
-                emailAluno: finData.compradorEmail || userData?.email || user.email,
-                curso: cursoInfo,
-                protocolo: finData.codigoComprovante,
-                parceiroNome: finData.parceiroNome || '',
-              });
-            }
-            alert('✅ Pagamento aprovado! Sua matrícula já está ativa em Minhas Turmas.');
-          }
-          setSearchParams({});
-          setAbaAtiva('turmas');
-        }
-      }
-
-      const [matSnap, cursosSnap, eventosSnap, produtosSnap, finSnap, msgsSnap] =
+      const [matSnap, cursosSnap, eventosSnap, produtosSnap, finSnap, msgsEnvSnap, msgsRecSnap, avisosSnap] =
         await Promise.all([
           getDocs(query(collection(db, 'matriculas'), where('alunoId', '==', user.uid))),
           getDocs(collection(db, 'cursos')),
@@ -326,6 +304,8 @@ export default function PainelAluno() {
           getDocs(collection(db, 'produtos')).catch(() => ({ docs: [] })),
           getDocs(query(collection(db, 'financeiro'), where('alunoId', '==', user.uid))),
           getDocs(query(collection(db, 'mensagens'), where('remetenteId', '==', user.uid))),
+          getDocs(query(collection(db, 'mensagens'), where('destinatarioId', '==', user.uid))).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'avisos_gerais')).catch(() => ({ docs: [] })),
         ]);
 
       const mats = matSnap.docs
@@ -336,9 +316,29 @@ export default function PainelAluno() {
       const eventosLista = eventosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const produtosLista = produtosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const finLista = finSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      const msgsLista = msgsSnap.docs
+
+      const mapaMsgs = new Map();
+      [...msgsEnvSnap.docs, ...msgsRecSnap.docs].forEach((d) => {
+        mapaMsgs.set(d.id, { id: d.id, ...d.data() });
+      });
+      const msgsLista = Array.from(mapaMsgs.values()).sort((a, b) =>
+        (b.dataEnvio || '').localeCompare(a.dataEnvio || '')
+      );
+
+      const papeisUsuario =
+        Array.isArray(userData?.roles) && userData.roles.length > 0
+          ? userData.roles
+          : [userData?.role || 'aluno'];
+
+      const avisosFiltrados = avisosSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .sort((a, b) => (b.dataEnvio || '').localeCompare(a.dataEnvio || ''));
+        .filter((av) => {
+          if (av.ativo === false) return false;
+          const pub = av.publicoAlvo || 'todos';
+          if (pub === 'todos') return true;
+          return papeisUsuario.includes(pub);
+        })
+        .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
 
       setMinhasMatriculas(mats);
       setTodosCursos(cursosLista);
@@ -346,6 +346,7 @@ export default function PainelAluno() {
       setTodosProdutos(produtosLista);
       setMeuFinanceiro(finLista);
       setMinhasMensagens(msgsLista);
+      setAvisosGerais(avisosFiltrados);
 
       if (mats.length > 0 && !cursoMensagemId) {
         setCursoMensagemId(mats[0].cursoId);
@@ -1067,6 +1068,35 @@ export default function PainelAluno() {
               </div>
             )}
 
+            {avisosGerais.length > 0 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-white border-l-4 border-l-[#D81B60] border border-zinc-200 shadow-sm space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#4A041C]">
+                    <BellRing size={16} className="text-[#D81B60]" />
+                    Mural de Avisos da Coordenação ({avisosGerais.length})
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {avisosGerais.slice(0, 4).map((av) => (
+                    <div
+                      key={av.id}
+                      className="p-3 rounded-xl bg-pink-50/50 border border-pink-200/80 text-xs space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <strong className="text-[#4A041C] text-sm">{av.titulo}</strong>
+                        <span className="text-[10px] text-zinc-500 shrink-0">
+                          {av.criadoEm ? new Date(av.criadoEm).toLocaleDateString('pt-BR') : ''}
+                        </span>
+                      </div>
+                      <p className="text-zinc-700 leading-relaxed whitespace-pre-line">
+                        {av.mensagem}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {alertasAulaComecando.length > 0 && (
               <div className="space-y-2">
                 {alertasAulaComecando.map((alertaTurma) => (
@@ -1648,46 +1678,57 @@ export default function PainelAluno() {
 
                 <div className="lg:col-span-6 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
                   <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-                    Mensagens Enviadas ({minhasMensagens.length})
+                    Histórico de Conversas ({minhasMensagens.length})
                   </h3>
 
                   {minhasMensagens.length === 0 ? (
                     <p className="text-xs text-zinc-400 py-8 text-center">
-                      Você ainda não enviou nenhuma mensagem.
+                      Nenhuma conversa registrada ainda.
                     </p>
                   ) : (
                     <div className="space-y-3 max-h-[460px] overflow-y-auto">
-                      {minhasMensagens.map((msg) => (
-                        <div
-                          key={msg.id}
-                          className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-2 text-xs"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#4A041C]">
-                              {msg.cursoTitulo || 'Atendimento'}
-                            </span>
-                            <span className="text-[10px] text-zinc-400">
-                              {msg.dataEnvio
-                                ? new Date(msg.dataEnvio).toLocaleDateString('pt-BR')
-                                : ''}
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-semibold text-[#D81B60]">
-                            Para: {msg.destinatarioNome}
-                          </p>
-                          <p className="text-zinc-800 bg-white p-2.5 rounded-lg border border-zinc-200">
-                            {msg.texto}
-                          </p>
-                          {msg.resposta && (
-                            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950">
-                              <strong className="block text-[10px] uppercase text-emerald-800">
-                                Resposta de {msg.respondidoPor || msg.destinatarioNome}:
-                              </strong>
-                              {msg.resposta}
+                      {minhasMensagens.map((msg) => {
+                        const iniciadaPelaCoord = msg.iniciadoPorCoordenacao || msg.remetenteTipo === 'coordenacao';
+                        return (
+                          <div
+                            key={msg.id}
+                            className={`p-4 rounded-xl border space-y-2 text-xs ${
+                              iniciadaPelaCoord
+                                ? 'border-[#D81B60]/40 bg-pink-50/40'
+                                : 'border-zinc-200 bg-zinc-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#4A041C]">
+                                {iniciadaPelaCoord
+                                  ? `Mensagem de ${msg.remetenteNome || 'Coordenação Geral'}`
+                                  : msg.cursoTitulo || 'Atendimento'}
+                              </span>
+                              <span className="text-[10px] text-zinc-400">
+                                {msg.dataEnvio
+                                  ? new Date(msg.dataEnvio).toLocaleDateString('pt-BR')
+                                  : ''}
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      ))}
+                            <p className="text-[11px] font-semibold text-[#D81B60]">
+                              {iniciadaPelaCoord
+                                ? 'Enviada diretamente para você'
+                                : `Para: ${msg.destinatarioNome}`}
+                            </p>
+                            <p className="text-zinc-800 bg-white p-2.5 rounded-lg border border-zinc-200 whitespace-pre-line">
+                              {msg.texto}
+                            </p>
+                            {msg.resposta && (
+                              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-950">
+                                <strong className="block text-[10px] uppercase text-emerald-800">
+                                  Resposta de {msg.respondidoPor || msg.destinatarioNome}:
+                                </strong>
+                                {msg.resposta}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   )}
                 </div>
