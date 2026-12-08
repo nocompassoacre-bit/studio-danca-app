@@ -191,11 +191,20 @@ function formatarDiasEspecificos(datasAulas) {
   return `${formatadas.join(', ')} e ${ultima}`;
 }
 
+function obterClassePosicaoImagem(cardPosicao) {
+  if (cardPosicao === 'contain') return 'object-contain';
+  if (cardPosicao === 'top') return 'object-cover object-top';
+  if (cardPosicao === 'bottom') return 'object-cover object-bottom';
+  return 'object-cover object-center';
+}
+
 export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
   const navigate = useNavigate();
   const tema = obterTemaEstilo(curso);
   const IconeModalidade = obterIconeModalidade(curso);
   const diasEspecificosTexto = formatarDiasEspecificos(curso.datasAulas);
+  const imagemCurso = curso.cardUrl || curso.bannerUrl;
+  const classeImagem = obterClassePosicaoImagem(curso.cardPosicao);
 
   const handleAbrirInscricao = () => {
     const callback = onInscrever || onSelect || onClick;
@@ -208,7 +217,7 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
 
   return (
     <div
-      className={`group relative flex flex-col justify-between rounded-2xl bg-[#18181F] border border-zinc-800/90 ${tema.borderHover} transition-all duration-300 overflow-hidden shadow-lg hover:shadow-2xl`}
+      className={`group relative flex flex-col justify-between rounded-2xl bg-[#18181F] border border-zinc-800/90 ${tema.borderHover} transition-all duration-300 overflow-hidden shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)] hover:shadow-[0_22px_44px_-12px_rgba(0,0,0,0.9)]`}
     >
       {/* Topo colorido dinâmico por estilo */}
       <div className={`bg-gradient-to-r ${tema.headerBg} px-5 py-3 flex items-center justify-between gap-2`}>
@@ -223,6 +232,17 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
           {curso.frente || 'Dança de Salão'}
         </span>
       </div>
+
+      {/* Imagem do curso com sombreado suave e sem moldura rígida */}
+      {imagemCurso && (
+        <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.8)]">
+          <img
+            src={imagemCurso}
+            alt={curso.titulo}
+            className={`w-full h-full ${classeImagem} group-hover:scale-105 transition-transform duration-500`}
+          />
+        </div>
+      )}
 
       {/* Corpo do Card */}
       <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
@@ -258,7 +278,7 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
 
           {/* Caixas de Duração */}
           <div className="grid grid-cols-2 gap-3 mt-5">
-            <div className="rounded-xl bg-[#121217] border border-zinc-800 p-3 flex items-center gap-2.5">
+            <div className="rounded-xl bg-[#121217] border border-zinc-800 p-3 flex items-center gap-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.7)]">
               <Clock size={16} className={`${tema.iconText} shrink-0`} />
               <div>
                 <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-500">
@@ -270,7 +290,7 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
               </div>
             </div>
 
-            <div className="rounded-xl bg-[#121217] border border-zinc-800 p-3 flex items-center gap-2.5">
+            <div className="rounded-xl bg-[#121217] border border-zinc-800 p-3 flex items-center gap-2.5 shadow-[0_6px_16px_-6px_rgba(0,0,0,0.7)]">
               <Hourglass size={16} className={`${tema.iconText} shrink-0`} />
               <div>
                 <span className="block text-[9px] font-bold uppercase tracking-wider text-zinc-500">
@@ -284,24 +304,39 @@ export default function CourseCard({ curso, onInscrever, onSelect, onClick }) {
           </div>
         </div>
 
-        {/* Rodapé com Investimento e Botão */}
-        <div className="pt-4 border-t border-zinc-800/80 flex items-end justify-between gap-3">
-          <div>
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-              Investimento
-            </span>
-            <span className="text-2xl font-bold font-condensed text-white">
-              R$ {Number(curso.valor || 0).toFixed(2).replace('.', ',')}
-            </span>
-          </div>
+        {/* Parte inferior com mini prévia discreta no topo, investimento e botão */}
+        <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+          {imagemCurso && (
+            <div className="flex items-center gap-2 rounded-xl bg-[#121217]/90 px-2.5 py-1.5 shadow-[0_8px_18px_-8px_rgba(0,0,0,0.75)]">
+              <img
+                src={imagemCurso}
+                alt={`Prévia ${curso.titulo}`}
+                className={`w-10 h-7 rounded-md ${classeImagem} shrink-0 shadow-[0_4px_12px_rgba(0,0,0,0.75)]`}
+              />
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 truncate">
+                {curso.frente || 'Turma'} • {curso.tipoLabel || curso.tipo || 'Regular'}
+              </span>
+            </div>
+          )}
 
-          <button
-            type="button"
-            onClick={handleAbrirInscricao}
-            className={`inline-flex items-center gap-1.5 rounded-xl ${tema.btnBg} px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer`}
-          >
-            Inscrever-se <ArrowUpRight size={15} />
-          </button>
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                Investimento
+              </span>
+              <span className="text-2xl font-bold font-condensed text-white">
+                R$ {Number(curso.valor || 0).toFixed(2).replace('.', ',')}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAbrirInscricao}
+              className={`inline-flex items-center gap-1.5 rounded-xl ${tema.btnBg} px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer`}
+            >
+              Inscrever-se <ArrowUpRight size={15} />
+            </button>
+          </div>
         </div>
       </div>
     </div>
