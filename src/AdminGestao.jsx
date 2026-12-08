@@ -490,6 +490,8 @@ export default function AdminGestao({
   const isAlunoOuBolsista = rolesSelecionados.includes('aluno') || rolesSelecionados.includes('bolsista');
   const isBolsistaSelecionado = rolesSelecionados.includes('bolsista');
   const isProfSelecionado = rolesSelecionados.includes('prof');
+  // Sempre mostra os campos pessoais completos (data de nascimento, endereço, modalidade, contato emergência) durante a edição
+  const exibirCamposPessoaisCompletos = isAlunoOuBolsista || Boolean(usuarioEditandoId);
 
   const previaVigenciaCadastro = isBolsistaSelecionado
     ? calcularVigenciaBolsa(dataEntradaBolsa, vigenciaBolsaMeses, dataFimBolsaCustom)
@@ -1251,16 +1253,16 @@ export default function AdminGestao({
       emailExibicao: emailFormatadoExibicao,
       telefone: telefoneFormatado,
       telefoneRaw: telefone,
-      dataNascimento: isAlunoOuBolsista ? dataNascimento : '',
-      isMenorDe15: isAlunoOuBolsista ? isMenorDe15 : false,
+      dataNascimento: exibirCamposPessoaisCompletos ? dataNascimento : '',
+      isMenorDe15: exibirCamposPessoaisCompletos ? isMenorDe15 : false,
       tipoResponsavel: isMenorDe15 ? tipoResponsavel : '',
       nomeResponsavel: isMenorDe15 ? nomeResponsavel : '',
       telefoneSecundarioAluno: isMenorDe15 ? telefoneSecundarioAluno : '',
       emailSecundarioAluno: isMenorDe15 ? emailSecundarioAluno : '',
       cpf,
-      endereco: isAlunoOuBolsista ? endereco : '',
-      contatoEmergencia: isAlunoOuBolsista ? contatoEmergencia : '',
-      frentes: isAlunoOuBolsista ? frentesAluno : [],
+      endereco: exibirCamposPessoaisCompletos ? endereco : '',
+      contatoEmergencia: exibirCamposPessoaisCompletos ? contatoEmergencia : '',
+      frentes: exibirCamposPessoaisCompletos ? frentesAluno : [],
       role: rolePrincipal,
       roles: rolesSelecionados,
       podeAvaliarBolsistas: isProfSelecionado ? podeAvaliarBolsistas : false,
@@ -1794,7 +1796,7 @@ export default function AdminGestao({
                 </label>
               )}
 
-              {isAlunoOuBolsista && (
+              {exibirCamposPessoaisCompletos && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
                     Modalidade de Interesse
@@ -1850,12 +1852,12 @@ export default function AdminGestao({
                 />
               </div>
 
-              {isAlunoOuBolsista && (
+              {exibirCamposPessoaisCompletos && (
                 <div>
                   <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data de Nascimento</label>
                   <input
                     type="date"
-                    required
+                    required={isAlunoOuBolsista}
                     value={dataNascimento}
                     onChange={(e) => setDataNascimento(e.target.value)}
                     className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
@@ -2004,13 +2006,13 @@ export default function AdminGestao({
                 </>
               )}
 
-              {isAlunoOuBolsista && (
+              {exibirCamposPessoaisCompletos && (
                 <>
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Endereço Completo</label>
                     <input
                       type="text"
-                      required
+                      required={isAlunoOuBolsista}
                       value={endereco}
                       onChange={(e) => setEndereco(e.target.value)}
                       placeholder="Rua, Número, Bairro - Rio Branco/AC"
