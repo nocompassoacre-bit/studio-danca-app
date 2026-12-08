@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Calendar,
   Clock,
@@ -40,9 +41,9 @@ function obterStatusCronogramaCurso(curso, encerradoProp = false) {
 function obterTemaModalidade(curso) {
   const tipo = String(curso?.tipo || '').toLowerCase();
   const frente = String(curso?.frente || '').toLowerCase();
-  const nome = String(curso?.nome || '').toLowerCase();
+  const titulo = String(curso?.titulo || curso?.nome || '').toLowerCase();
 
-  if (tipo === 'intensivo' || nome.includes('intensivo')) {
+  if (tipo === 'intensivo' || titulo.includes('intensivo')) {
     return {
       headerBg: 'from-[#8E1B42] via-[#7A1538] to-[#5E0E2A]',
       badgeBg: 'bg-white/15 text-white border-white/25',
@@ -56,8 +57,8 @@ function obterTemaModalidade(curso) {
     frente.includes('ballet') ||
     frente.includes('infantil') ||
     frente.includes('jazz') ||
-    nome.includes('ballet') ||
-    nome.includes('infantil')
+    titulo.includes('ballet') ||
+    titulo.includes('infantil')
   ) {
     return {
       headerBg: 'from-[#2A1B2E] via-[#3B2240] to-[#221426]',
@@ -85,22 +86,35 @@ function formatarDataSimples(iso) {
 }
 
 function formatarCronogramaResumo(curso) {
+  const diasTexto = curso?.dataInfo || curso?.diasSemana;
+
   if (Array.isArray(curso?.datasAulas) && curso.datasAulas.length > 0) {
     const ordenadas = [...curso.datasAulas].filter(Boolean).sort();
     const primeira = formatarDataSimples(ordenadas[0]);
     const ultima = formatarDataSimples(ordenadas[ordenadas.length - 1]);
 
-    if (ordenadas.length === 1) {
-      return `Aula única: ${primeira}`;
-    }
-    return `${primeira} a ${ultima} (${ordenadas.length} aulas)`;
+    const periodo =
+      ordenadas.length === 1
+        ? `Aula única: ${primeira}`
+        : `${primeira} a ${ultima} (${ordenadas.length} aulas)`;
+
+    return diasTexto ? `${diasTexto} • ${periodo}` : periodo;
   }
 
-  if (curso?.diasSemana) {
-    return curso.diasSemana;
+  if (diasTexto) {
+    return diasTexto;
   }
 
   return 'A definir';
+}
+
+function formatarHorarioCurso(curso) {
+  if (curso?.horario) return curso.horario;
+  if (curso?.horaInicio && curso?.horarioFim) {
+    return `${curso.horaInicio} às ${curso.horarioFim}`;
+  }
+  if (curso?.horaInicio) return `A partir das ${curso.horaInicio}`;
+  return '';
 }
 
 function formatarValorCurso(curso) {
@@ -114,7 +128,9 @@ function formatarValorCurso(curso) {
       style: 'currency',
       currency: 'BRL',
     });
-    return curso?.cobrancaTipo === 'mensal' ? `${formatado}/mês` : formatado;
+    return curso?.tipo === 'fixo' || curso?.cobrancaTipo === 'mensal'
+      ? `${formatado}/mês`
+      : formatado;
   }
 
   return 'Consultar';
@@ -127,6 +143,7 @@ export default function CourseCard({
   onSelect,
   onClick,
 }) {
+  const navigate = useNavigate();
   const statusCronograma = obterStatusCronogramaCurso(curso, encerrado);
   const isEncerrado = statusCronograma === 'encerrado';
   const isEmAndamento = statusCronograma === 'em_andamento';
@@ -134,12 +151,27 @@ export default function CourseCard({
   const tema = obterTemaModalidade(curso);
   const IconeModalidade = tema.IconeModalidade;
 
+  const tituloExibicao = curso?.titulo || curso?.nome || 'Curso sem título';
+  const descricaoExibicao = curso?.ementa || curso?.descricao || '';
+  const horarioExibicao = formatarHorarioCurso(curso);
+
   const vagasDisponiveis =
     typeof curso?.vagasDisponiveis === 'number'
       ? curso.vagasDisponiveis
       : typeof curso?.vagas === 'number'
       ? curso.vagas
       : null;
+
+  const estiloImagemCard =
+    curso?.cardPosicao === 'contain'
+      ? 'w-full h-48 object-contain bg-zinc-950'
+      : `w-full h-48 object-cover ${
+          curso?.cardPosicao === 'top'
+            ? 'object-top'
+            : curso?.cardPosicao === 'bottom'
+            ? 'object-bottom'
+            : 'object-center'
+        }`;
 
   const handleAbrirInscricao = (e) => {
     e?.stopPropagation?.();
@@ -155,6 +187,10 @@ export default function CourseCard({
     }
     if (typeof onClick === 'function') {
       onClick(curso);
+      return;
+    }
+    if (curso?.id) {
+      navigate(`/inscricao/curso/${curso.id}`);
     }
   };
 
@@ -202,6 +238,19 @@ export default function CourseCard({
           </div>
         </div>
 
+        {/* Arte / Banner do Curso */}
+        {curso?.cardUrl && (
+          <div className="w-full overflow-hidden bg-zinc-950 border-b border-zinc-800/80">
+            <img
+              src={curso.cardUrl}
+              alt={tituloExibicao}
+              className={`${estiloImagemCard} ${
+                isEncerrado ? 'grayscale opacity-75' : 'group-hover:scale-105 transition-transform duration-300'
+              }`}
+            />
+          </div>
+        )}
+
         {/* Corpo do Card */}
         <div className="p-5 space-y-4">
           <div>
@@ -212,12 +261,18 @@ export default function CourseCard({
                   : 'text-white group-hover:text-[#F48FB1]'
               }`}
             >
-              {curso?.nome || 'Curso sem título'}
+              {tituloExibicao}
             </h3>
 
-            {curso?.descricao && (
+            {curso?.estilo && (
+              <span className="inline-block mt-1 text-[11px] font-bold uppercase tracking-wider text-[#E5C17B]">
+                {curso.estilo}
+              </span>
+            )}
+
+            {descricaoExibicao && (
               <p className="mt-1.5 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                {curso.descricao}
+                {descricaoExibicao}
               </p>
             )}
           </div>
@@ -232,13 +287,13 @@ export default function CourseCard({
               <span className="truncate">{formatarCronogramaResumo(curso)}</span>
             </div>
 
-            {curso?.horario && (
+            {horarioExibicao && (
               <div className="flex items-center gap-2">
                 <Clock
                   size={14}
                   className={isEncerrado ? 'text-zinc-500 shrink-0' : `${tema.iconColor} shrink-0`}
                 />
-                <span>{curso.horario}</span>
+                <span>{horarioExibicao}</span>
               </div>
             )}
 
