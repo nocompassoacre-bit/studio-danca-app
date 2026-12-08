@@ -915,8 +915,10 @@ export default function PainelAluno() {
       setEnviandoMsg(true);
       try {
         await addDoc(collection(db, 'mensagens'), {
+          chatUserId: user.uid,
           remetenteId: user.uid,
           remetenteNome: userData?.nome || user.email,
+          remetenteTipo: 'aluno',
           remetenteTelefone: userData?.telefone || '',
           destinoTipo: 'professor',
           destinatarioId: turmaAlvo.profId || '',
@@ -947,6 +949,7 @@ export default function PainelAluno() {
         chatUserId: user.uid,
         remetenteId: user.uid,
         remetenteNome: userData?.nome || user.email,
+        remetenteTipo: 'aluno',
         remetenteTelefone: userData?.telefone || '',
         destinoTipo: 'coordenacao',
         destinatarioId: 'coordenacao',
