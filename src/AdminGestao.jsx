@@ -429,7 +429,10 @@ export default function AdminGestao({
   const [apenasEquipeBolsistas, setApenasEquipeBolsistas] = useState(false);
   const [bolsistasEventoIds, setBolsistasEventoIds] = useState([]);
   const [valorInteiraEvento, setValorInteiraEvento] = useState('');
+  const [habilitarMeiaEvento, setHabilitarMeiaEvento] = useState(true);
   const [valorMeiaEvento, setValorMeiaEvento] = useState('');
+  const [permiteCasalEvento, setPermiteCasalEvento] = useState(false);
+  const [valorCasalEvento, setValorCasalEvento] = useState('');
   const [descEvento, setDescEvento] = useState('');
   const [cardEventoUrl, setCardEventoUrl] = useState('');
   const [eventoChamadaAbertoId, setEventoChamadaAbertoId] = useState(null);
@@ -542,7 +545,10 @@ export default function AdminGestao({
         capacidadeMesas: s.capacidadeMesas ?? 0,
       })),
       valorInteira: ev.valorInteira ?? ev.valorIngresso ?? '',
+      habilitarMeia: ev.habilitarMeia !== undefined ? Boolean(ev.habilitarMeia) : Number(ev.valorMeia ?? 0) > 0,
       valorMeia: ev.valorMeia ?? '',
+      permiteCasal: Boolean(ev.permiteCasal),
+      valorCasal: ev.valorCasal ?? '',
       valorMesa: ev.valorMesa ?? '',
       lugaresPorMesa: ev.lugaresPorMesa ?? 4,
       fotosMapaMesas: Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [],
@@ -611,7 +617,10 @@ export default function AdminGestao({
         apenasEquipeBolsistas: interno,
         bolsistasIds: formEditEvento.bolsistasIds || [],
         valorInteira: vendeIndiv ? Number(formEditEvento.valorInteira || 0) : 0,
-        valorMeia: vendeIndiv ? Number(formEditEvento.valorMeia || 0) : 0,
+        habilitarMeia: vendeIndiv && Boolean(formEditEvento.habilitarMeia),
+        valorMeia: vendeIndiv && formEditEvento.habilitarMeia ? Number(formEditEvento.valorMeia || 0) : 0,
+        permiteCasal: vendeIndiv && Boolean(formEditEvento.permiteCasal),
+        valorCasal: vendeIndiv && formEditEvento.permiteCasal ? Number(formEditEvento.valorCasal || 0) : 0,
         valorIngresso: vendeIndiv ? Number(formEditEvento.valorInteira || 0) : 0,
         descricao: (formEditEvento.descricao || '').trim(),
         cardUrl: (formEditEvento.cardUrl || '').trim(),
@@ -1350,7 +1359,10 @@ export default function AdminGestao({
         apenasEquipeBolsistas,
         bolsistasIds: bolsistasEventoIds,
         valorInteira: vendeIndividuais ? Number(valorInteiraEvento || 0) : 0,
-        valorMeia: vendeIndividuais ? Number(valorMeiaEvento || 0) : 0,
+        habilitarMeia: vendeIndividuais && Boolean(habilitarMeiaEvento),
+        valorMeia: vendeIndividuais && habilitarMeiaEvento ? Number(valorMeiaEvento || 0) : 0,
+        permiteCasal: vendeIndividuais && Boolean(permiteCasalEvento),
+        valorCasal: vendeIndividuais && permiteCasalEvento ? Number(valorCasalEvento || 0) : 0,
         valorIngresso: vendeIndividuais ? Number(valorInteiraEvento || 0) : 0,
         descricao: descEvento,
         cardUrl: cardEventoUrl,
@@ -1377,7 +1389,10 @@ export default function AdminGestao({
       setApenasEquipeBolsistas(false);
       setBolsistasEventoIds([]);
       setValorInteiraEvento('');
+      setHabilitarMeiaEvento(true);
       setValorMeiaEvento('');
+      setPermiteCasalEvento(false);
+      setValorCasalEvento('');
       setDescEvento('');
       setCardEventoUrl('');
       alert('Evento / Bilheteria publicado com sucesso!');
@@ -3979,7 +3994,7 @@ export default function AdminGestao({
 
             {!apenasEquipeBolsistas &&
               (modalidadeVendaEvento === 'individuais' || modalidadeVendaEvento === 'misto') && (
-                <div className="grid grid-cols-2 gap-2">
+                <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-3">
                   <div>
                     <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
                       Valor Inteira (R$)
@@ -3993,24 +4008,89 @@ export default function AdminGestao({
                       onChange={(e) => {
                         const val = e.target.value;
                         setValorInteiraEvento(val);
-                        if (val) setValorMeiaEvento((Number(val) / 2).toFixed(2));
+                        if (val && habilitarMeiaEvento) {
+                          setValorMeiaEvento((Number(val) / 2).toFixed(2));
+                        }
                       }}
-                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
                     />
                   </div>
-                  <div>
-                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                      Valor Meia (R$)
+
+                  <div className="p-2.5 rounded-xl bg-white border border-zinc-200 space-y-2">
+                    <label className="flex items-center justify-between gap-2 cursor-pointer">
+                      <span className="text-xs font-bold text-zinc-800">
+                        Habilitar Meia-Entrada
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={habilitarMeiaEvento}
+                        onChange={(e) => {
+                          const ativo = e.target.checked;
+                          setHabilitarMeiaEvento(ativo);
+                          if (ativo && !valorMeiaEvento && valorInteiraEvento) {
+                            setValorMeiaEvento((Number(valorInteiraEvento) / 2).toFixed(2));
+                          }
+                        }}
+                        className="accent-[#4A041C] w-4 h-4"
+                      />
                     </label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      required
-                      placeholder="20.00"
-                      value={valorMeiaEvento}
-                      onChange={(e) => setValorMeiaEvento(e.target.value)}
-                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                    />
+
+                    {habilitarMeiaEvento && (
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-zinc-500 mb-1">
+                          Valor Meia-Entrada (R$)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          required
+                          placeholder="20.00"
+                          value={valorMeiaEvento}
+                          onChange={(e) => setValorMeiaEvento(e.target.value)}
+                          className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                    <label className="flex items-start justify-between gap-2 cursor-pointer">
+                      <span className="text-xs text-[#4A041C] leading-snug">
+                        <strong>Desconto Especial para Compras em Casal</strong>
+                        <span className="block text-[11px] text-zinc-600">
+                          Libera combo promocional para 2 pessoas no checkout.
+                        </span>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={permiteCasalEvento}
+                        onChange={(e) => {
+                          const ativo = e.target.checked;
+                          setPermiteCasalEvento(ativo);
+                          if (ativo && !valorCasalEvento && valorInteiraEvento) {
+                            setValorCasalEvento((Number(valorInteiraEvento) * 2).toFixed(2));
+                          }
+                        }}
+                        className="mt-0.5 accent-[#D81B60] w-4 h-4"
+                      />
+                    </label>
+
+                    {permiteCasalEvento && (
+                      <div>
+                        <label className="block text-[11px] font-bold uppercase text-[#4A041C] mb-1">
+                          Valor Promocional Casal — Combo 2 Pessoas (R$)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          required
+                          placeholder="70.00"
+                          value={valorCasalEvento}
+                          onChange={(e) => setValorCasalEvento(e.target.value)}
+                          className="w-full rounded-lg border border-[#D81B60]/40 bg-white p-2 text-sm font-bold text-zinc-900"
+                        />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
@@ -4314,8 +4394,14 @@ export default function AdminGestao({
                         <p className="text-xs text-zinc-600 mt-1">
                           📍 <strong>{ev.local}</strong>
                           {temIndivEv &&
-                            ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso} | Meia: R$ ${
-                              ev.valorMeia ?? (Number(ev.valorIngresso || 0) / 2).toFixed(2)
+                            ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso}${
+                              ev.habilitarMeia !== false && Number(ev.valorMeia ?? 0) > 0
+                                ? ` | Meia: R$ ${ev.valorMeia}`
+                                : ' | Sem Meia'
+                            }${
+                              ev.permiteCasal && Number(ev.valorCasal || 0) > 0
+                                ? ` | Casal: R$ ${Number(ev.valorCasal).toFixed(2)}`
+                                : ''
                             }`}
                           {temMesasEv &&
                             ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
@@ -4859,7 +4945,7 @@ export default function AdminGestao({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
                   Valor Inteira (R$)
@@ -4869,18 +4955,6 @@ export default function AdminGestao({
                   step="0.01"
                   value={formEditEvento.valorInteira}
                   onChange={(e) => setFormEditEvento({ ...formEditEvento, valorInteira: e.target.value })}
-                  className="w-full rounded-xl border border-zinc-300 p-2"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                  Valor Meia (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={formEditEvento.valorMeia}
-                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorMeia: e.target.value })}
                   className="w-full rounded-xl border border-zinc-300 p-2"
                 />
               </div>
@@ -4897,6 +4971,88 @@ export default function AdminGestao({
                 />
               </div>
             </div>
+
+            {!formEditEvento.apenasEquipeBolsistas && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                  <label className="flex items-center justify-between gap-2 font-bold text-zinc-800 cursor-pointer">
+                    <span>Habilitar Meia-Entrada</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formEditEvento.habilitarMeia)}
+                      onChange={(e) => {
+                        const ativo = e.target.checked;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          habilitarMeia: ativo,
+                          valorMeia:
+                            ativo && !prev.valorMeia && prev.valorInteira
+                              ? (Number(prev.valorInteira) / 2).toFixed(2)
+                              : prev.valorMeia,
+                        }));
+                      }}
+                      className="accent-[#4A041C] w-4 h-4"
+                    />
+                  </label>
+                  {formEditEvento.habilitarMeia && (
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                        Valor Meia (R$)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        value={formEditEvento.valorMeia}
+                        onChange={(e) =>
+                          setFormEditEvento({ ...formEditEvento, valorMeia: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                <div className="p-3 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                  <label className="flex items-center justify-between gap-2 font-bold text-[#4A041C] cursor-pointer">
+                    <span>Desconto Especial Casal</span>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(formEditEvento.permiteCasal)}
+                      onChange={(e) => {
+                        const ativo = e.target.checked;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          permiteCasal: ativo,
+                          valorCasal:
+                            ativo && !prev.valorCasal && prev.valorInteira
+                              ? (Number(prev.valorInteira) * 2).toFixed(2)
+                              : prev.valorCasal,
+                        }));
+                      }}
+                      className="accent-[#D81B60] w-4 h-4"
+                    />
+                  </label>
+                  {formEditEvento.permiteCasal && (
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-[#4A041C] mb-1">
+                        Valor Combo Casal (R$)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        value={formEditEvento.valorCasal}
+                        onChange={(e) =>
+                          setFormEditEvento({ ...formEditEvento, valorCasal: e.target.value })
+                        }
+                        className="w-full rounded-lg border border-[#D81B60]/40 bg-white p-2 font-bold"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
