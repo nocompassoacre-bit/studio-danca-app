@@ -35,6 +35,8 @@ import {
   Check,
   QrCode,
   CalendarPlus,
+  ShoppingBag,
+  Layers,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -77,6 +79,23 @@ function montarUrlWhatsappComprovante({
     observacao?.trim() ? `• *Obs./ID:* ${observacao.trim()}` : null,
     `Estou enviando o comprovante logo abaixo!`,
   ].filter(Boolean);
+
+  return `https://wa.me/${DADOS_PIX_STUDIO.whatsappStudio}?text=${encodeURIComponent(
+    linhas.join('\n')
+  )}`;
+}
+
+function montarUrlWhatsappProduto({ nome, produto }) {
+  const valorBr = Number(produto?.valor || produto?.preco || 0)
+    .toFixed(2)
+    .replace('.', ',');
+  const linhas = [
+    `Olá! Tenho interesse em adquirir um item do *Catálogo de Produtos* do No Compasso Studio de Dança:`,
+    `• *Aluno(a):* ${nome || 'Não informado'}`,
+    `• *Produto:* ${produto?.titulo || produto?.nome || 'Produto'}`,
+    `• *Valor:* R$ ${valorBr}`,
+    `Poderia me informar sobre disponibilidade / tamanhos e formas de pagamento?`,
+  ];
 
   return `https://wa.me/${DADOS_PIX_STUDIO.whatsappStudio}?text=${encodeURIComponent(
     linhas.join('\n')
@@ -188,11 +207,13 @@ export default function PainelAluno() {
   const { user, userData, logout } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const [abaAtiva, setAbaAtiva] = useState('turmas');
+  const [filtroAtividade, setFiltroAtividade] = useState('todos'); // 'todos' | 'turmas' | 'eventos' | 'produtos'
   const [carregando, setCarregando] = useState(true);
 
   const [minhasMatriculas, setMinhasMatriculas] = useState([]);
   const [todosCursos, setTodosCursos] = useState([]);
   const [todosEventos, setTodosEventos] = useState([]);
+  const [todosProdutos, setTodosProdutos] = useState([]);
   const [meuFinanceiro, setMeuFinanceiro] = useState([]);
   const [minhasMensagens, setMinhasMensagens] = useState([]);
 
@@ -297,13 +318,15 @@ export default function PainelAluno() {
         }
       }
 
-      const [matSnap, cursosSnap, eventosSnap, finSnap, msgsSnap] = await Promise.all([
-        getDocs(query(collection(db, 'matriculas'), where('alunoId', '==', user.uid))),
-        getDocs(collection(db, 'cursos')),
-        getDocs(collection(db, 'eventos')),
-        getDocs(query(collection(db, 'financeiro'), where('alunoId', '==', user.uid))),
-        getDocs(query(collection(db, 'mensagens'), where('remetenteId', '==', user.uid))),
-      ]);
+      const [matSnap, cursosSnap, eventosSnap, produtosSnap, finSnap, msgsSnap] =
+        await Promise.all([
+          getDocs(query(collection(db, 'matriculas'), where('alunoId', '==', user.uid))),
+          getDocs(collection(db, 'cursos')),
+          getDocs(collection(db, 'eventos')),
+          getDocs(collection(db, 'produtos')).catch(() => ({ docs: [] })),
+          getDocs(query(collection(db, 'financeiro'), where('alunoId', '==', user.uid))),
+          getDocs(query(collection(db, 'mensagens'), where('remetenteId', '==', user.uid))),
+        ]);
 
       const mats = matSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
@@ -311,6 +334,7 @@ export default function PainelAluno() {
 
       const cursosLista = cursosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const eventosLista = eventosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      const produtosLista = produtosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const finLista = finSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const msgsLista = msgsSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
@@ -319,6 +343,7 @@ export default function PainelAluno() {
       setMinhasMatriculas(mats);
       setTodosCursos(cursosLista);
       setTodosEventos(eventosLista);
+      setTodosProdutos(produtosLista);
       setMeuFinanceiro(finLista);
       setMinhasMensagens(msgsLista);
 
@@ -765,7 +790,7 @@ export default function PainelAluno() {
     );
   }, [turmasMatriculadas]);
 
-  const novasAtividades = useMemo(() => {
+  const { novasAtividades, contagemPorCategoria } = useMemo(() => {
     const idsMatriculados = new Set(minhasMatriculas.map((m) => m.cursoId));
 
     const cursosAbertos = todosCursos
@@ -801,8 +826,47 @@ export default function PainelAluno() {
         };
       });
 
-    return [...eventosAbertos, ...cursosAbertos];
-  }, [todosCursos, todosEventos, minhasMatriculas]);
+    const produtosDisponiveis = todosProdutos
+      .filter((prod) => prod.ativo !== false && prod.disponivel !== false)
+      .map((prod) => ({
+        ...prod,
+        titulo: prod.titulo || prod.nome || 'Produto do Studio',
+        cardUrl: prod.cardUrl || prod.imagemUrl || prod.fotoUrl || '',
+        categoriaItem: 'produto',
+        badge: prod.categoria || 'Catálogo / Produto',
+        subtituloData: prod.tamanhos
+          ? `Tamanhos: ${prod.tamanhos}`
+          : prod.estoque !== undefined
+          ? `Disponível em estoque`
+          : 'Produto Oficial No Compasso',
+        valorExibicao: Number(prod.valor ?? prod.preco ?? 0),
+      }));
+
+    const listaCompleta = [...eventosAbertos, ...cursosAbertos, ...produtosDisponiveis];
+
+    return {
+      novasAtividades: listaCompleta,
+      contagemPorCategoria: {
+        todos: listaCompleta.length,
+        turmas: cursosAbertos.length,
+        eventos: eventosAbertos.length,
+        produtos: produtosDisponiveis.length,
+      },
+    };
+  }, [todosCursos, todosEventos, todosProdutos, minhasMatriculas]);
+
+  const atividadesFiltradas = useMemo(() => {
+    if (filtroAtividade === 'turmas') {
+      return novasAtividades.filter((item) => item.categoriaItem === 'curso');
+    }
+    if (filtroAtividade === 'eventos') {
+      return novasAtividades.filter((item) => item.categoriaItem === 'evento');
+    }
+    if (filtroAtividade === 'produtos') {
+      return novasAtividades.filter((item) => item.categoriaItem === 'produto');
+    }
+    return novasAtividades;
+  }, [novasAtividades, filtroAtividade]);
 
   const ativarNotificacoesNavegador = async () => {
     if (typeof Notification === 'undefined') {
@@ -1231,22 +1295,96 @@ export default function PainelAluno() {
 
             {abaAtiva === 'novidades' && (
               <div className="space-y-4">
-                <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm">
-                  <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
-                    Novos Cursos, Workshops & Bailes do Studio
-                  </h3>
-                  <p className="text-xs text-zinc-500">
-                    Para cursos e turmas, seus dados já são preenchidos automaticamente em 1 clique!
-                  </p>
+                <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                  <div>
+                    <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                      Novos Cursos, Workshops, Bailes & Produtos do Studio
+                    </h3>
+                    <p className="text-xs text-zinc-500">
+                      Filtre abaixo para explorar turmas abertas, eventos especiais ou itens do catálogo!
+                    </p>
+                  </div>
+
+                  {/* Botões de Seleção / Filtro de Atividades */}
+                  <div className="flex flex-wrap gap-2 pt-1 border-t border-zinc-100">
+                    <button
+                      type="button"
+                      onClick={() => setFiltroAtividade('todos')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase border transition ${
+                        filtroAtividade === 'todos'
+                          ? 'bg-[#4A041C] text-white border-[#4A041C] shadow-xs'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <Layers size={14} />
+                      Todos ({contagemPorCategoria.todos})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFiltroAtividade('turmas')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase border transition ${
+                        filtroAtividade === 'turmas'
+                          ? 'bg-[#4A041C] text-white border-[#4A041C] shadow-xs'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <BookOpen size={14} />
+                      Turmas ({contagemPorCategoria.turmas})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFiltroAtividade('eventos')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase border transition ${
+                        filtroAtividade === 'eventos'
+                          ? 'bg-[#D81B60] text-white border-[#D81B60] shadow-xs'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <Ticket size={14} />
+                      Eventos ({contagemPorCategoria.eventos})
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setFiltroAtividade('produtos')}
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold uppercase border transition ${
+                        filtroAtividade === 'produtos'
+                          ? 'bg-[#4A041C] text-white border-[#4A041C] shadow-xs'
+                          : 'bg-zinc-50 text-zinc-700 border-zinc-200 hover:bg-zinc-100'
+                      }`}
+                    >
+                      <ShoppingBag size={14} />
+                      Catálogo de Produtos ({contagemPorCategoria.produtos})
+                    </button>
+                  </div>
                 </div>
 
-                {novasAtividades.length === 0 ? (
-                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center text-sm text-zinc-500">
-                    Nenhuma nova atividade extra anunciada no momento. Fique de olho por aqui!
+                {atividadesFiltradas.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-zinc-200 p-8 text-center space-y-2">
+                    <p className="text-sm font-semibold text-zinc-600">
+                      {filtroAtividade === 'turmas'
+                        ? 'Nenhuma nova turma aberta disponível no momento.'
+                        : filtroAtividade === 'eventos'
+                        ? 'Nenhum evento ou espetáculo aberto no momento.'
+                        : filtroAtividade === 'produtos'
+                        ? 'Nenhum produto disponível no catálogo no momento.'
+                        : 'Nenhuma nova atividade extra anunciada no momento. Fique de olho por aqui!'}
+                    </p>
+                    {filtroAtividade !== 'todos' && (
+                      <button
+                        type="button"
+                        onClick={() => setFiltroAtividade('todos')}
+                        className="text-xs font-bold uppercase text-[#D81B60] hover:underline"
+                      >
+                        Ver todas as opções
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                    {novasAtividades.map((ativ) => (
+                    {atividadesFiltradas.map((ativ) => (
                       <div
                         key={ativ.id}
                         className="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden flex flex-col justify-between"
@@ -1273,7 +1411,11 @@ export default function PainelAluno() {
                             <div className="flex flex-wrap items-center gap-1.5">
                               <span
                                 className={`inline-block px-2.5 py-0.5 rounded text-[10px] font-bold uppercase text-white ${
-                                  ativ.categoriaItem === 'evento' ? 'bg-[#D81B60]' : 'bg-[#4A041C]'
+                                  ativ.categoriaItem === 'evento'
+                                    ? 'bg-[#D81B60]'
+                                    : ativ.categoriaItem === 'produto'
+                                    ? 'bg-zinc-800'
+                                    : 'bg-[#4A041C]'
                                 }`}
                               >
                                 {ativ.badge}
@@ -1292,6 +1434,8 @@ export default function PainelAluno() {
                             <p className="text-xs text-zinc-600 flex items-center gap-1.5">
                               {ativ.categoriaItem === 'evento' ? (
                                 <MapPin size={14} className="text-[#D81B60]" />
+                              ) : ativ.categoriaItem === 'produto' ? (
+                                <ShoppingBag size={14} className="text-[#D81B60]" />
                               ) : (
                                 <Calendar size={14} className="text-[#D81B60]" />
                               )}
@@ -1309,7 +1453,7 @@ export default function PainelAluno() {
                         <div className="p-5 pt-0 flex items-center justify-between gap-3">
                           <div>
                             <span className="block text-[10px] uppercase font-bold text-zinc-400">
-                              Investimento
+                              {ativ.categoriaItem === 'produto' ? 'Valor' : 'Investimento'}
                             </span>
                             <strong className="text-base font-bold text-[#4A041C]">
                               {ativ.valorExibicao === 0
@@ -1325,6 +1469,18 @@ export default function PainelAluno() {
                             >
                               <Ticket size={15} /> Comprar Ingresso
                             </Link>
+                          ) : ativ.categoriaItem === 'produto' ? (
+                            <a
+                              href={montarUrlWhatsappProduto({
+                                nome: userData?.nome || user.email,
+                                produto: ativ,
+                              })}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2.5 text-xs font-bold uppercase text-white shadow-sm transition"
+                            >
+                              <ShoppingBag size={15} /> Encomendar
+                            </a>
                           ) : (
                             <button
                               type="button"
