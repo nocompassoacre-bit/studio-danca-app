@@ -1,3 +1,12 @@
+import { useState, useEffect } from 'react';
+import {
+  collection,
+  getDocs,
+  addDoc,
+  updateDoc,
+  deleteDoc,
+  doc,
+} from 'firebase/firestore';
 import {
   Link2,
   Copy,
@@ -18,7 +27,198 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
-// ... existing code ...
+
+export function GeradorConvitesCadastro() {
+  const { user, userData } = useAuth();
+  const [convites, setConvites] = useState([]);
+  const [roleDestino, setRoleDestino] = useState('prof');
+  const [descricaoConvite, setDescricaoConvite] = useState('');
+  const [gerando, setGerando] = useState(false);
+  const [copiadoId, setCopiadoId] = useState('');
+
+  const carregarConvites = async () => {
+    try {
+      const snap = await getDocs(collection(db, 'convites_cadastro'));
+      const lista = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
+      setConvites(lista);
+    } catch (err) {
+      console.error('Erro ao carregar convites:', err);
+    }
+  };
+
+  useEffect(() => {
+    carregarConvites();
+  }, []);
+
+  const handleGerarConvite = async (e) => {
+    e.preventDefault();
+    setGerando(true);
+    try {
+      const token = `${roleDestino.toUpperCase()}-${Date.now()
+        .toString(36)
+        .toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
+
+      await addDoc(collection(db, 'convites_cadastro'), {
+        token,
+        roleDestino,
+        descricao: descricaoConvite.trim() || `Convite ${roleDestino}`,
+        usado: false,
+        ativo: true,
+        criadoPor: userData?.nome || user?.email || 'Coordenação',
+        criadoEm: new Date().toISOString(),
+      });
+
+      setDescricaoConvite('');
+      await carregarConvites();
+    } catch (err) {
+      alert('Erro ao gerar convite: ' + err.message);
+    } finally {
+      setGerando(false);
+    }
+  };
+
+  const handleExcluirConvite = async (id) => {
+    if (!window.confirm('Deseja revogar e excluir este link de convite?')) return;
+    try {
+      await deleteDoc(doc(db, 'convites_cadastro', id));
+      setConvites((prev) => prev.filter((c) => c.id !== id));
+    } catch (err) {
+      alert('Erro ao excluir convite: ' + err.message);
+    }
+  };
+
+  const copiarLink = (convite) => {
+    const url = `${window.location.origin}/convite/${convite.token}`;
+    navigator.clipboard.writeText(url);
+    setCopiadoId(convite.id);
+    setTimeout(() => setCopiadoId(''), 2500);
+  };
+
+  return (
+    <div className="bg-white rounded-2xl border border-zinc-200 shadow-sm p-6 space-y-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60]">
+            Acesso Exclusivo
+          </span>
+          <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2">
+            <UserPlus size={18} className="text-[#D81B60]" />
+            Gerador de Links de Convite para Cadastro
+          </h3>
+        </div>
+      </div>
+
+      <form
+        onSubmit={handleGerarConvite}
+        className="grid grid-cols-1 md:grid-cols-12 gap-3 p-4 rounded-xl bg-zinc-50 border border-zinc-200"
+      >
+        <div className="md:col-span-4">
+          <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+            Perfil do Convidado
+          </label>
+          <select
+            value={roleDestino}
+            onChange={(e) => setRoleDestino(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs font-bold text-zinc-900"
+          >
+            <option value="prof">Professor(a)</option>
+            <option value="bolsista">Bolsista</option>
+            <option value="aluno">Aluno(a)</option>
+            <option value="admin">Coordenação / Admin</option>
+          </select>
+        </div>
+
+        <div className="md:col-span-5">
+          <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+            Identificação / Observação (Opcional)
+          </label>
+          <input
+            type="text"
+            placeholder="Ex: Prof. Zouk - Turma Noturna"
+            value={descricaoConvite}
+            onChange={(e) => setDescricaoConvite(e.target.value)}
+            className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
+          />
+        </div>
+
+        <div className="md:col-span-3 flex items-end">
+          <button
+            type="submit"
+            disabled={gerando}
+            className="w-full rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-2.5 px-4 text-xs font-bold uppercase text-white transition"
+          >
+            {gerando ? 'Gerando...' : '+ Gerar Link'}
+          </button>
+        </div>
+      </form>
+
+      {convites.length === 0 ? (
+        <p className="text-xs text-zinc-400 text-center py-4">
+          Nenhum link de convite gerado ainda.
+        </p>
+      ) : (
+        <div className="space-y-2 max-h-64 overflow-y-auto">
+          {convites.map((c) => (
+            <div
+              key={c.id}
+              className="p-3 rounded-xl border border-zinc-200 bg-zinc-50 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
+                    {c.roleDestino}
+                  </span>
+                  <strong className="text-zinc-900">{c.descricao}</strong>
+                  {c.usado ? (
+                    <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-bold">
+                      Utilizado
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-800 text-[10px] font-bold">
+                      Disponível
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] font-mono text-zinc-500 block mt-0.5">
+                  {window.location.origin}/convite/{c.token}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => copiarLink(c)}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-zinc-300 hover:bg-zinc-100 text-xs font-bold text-zinc-800"
+                >
+                  {copiadoId === c.id ? (
+                    <>
+                      <Check size={13} className="text-emerald-600" /> Copiado
+                    </>
+                  ) : (
+                    <>
+                      <Copy size={13} /> Copiar Link
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleExcluirConvite(c.id)}
+                  className="p-1.5 text-zinc-400 hover:text-red-600 rounded-lg"
+                  title="Excluir convite"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
   const { user, userData } = useAuth();
   const [abaCentral, setAbaCentral] = useState('chats'); // 'chats' | 'avisos'
@@ -84,14 +284,13 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
     carregarDadosCentral();
   }, []);
 
-  // Lista de contatos (Professores, Alunos e Bolsistas) com indicadores de chat
+  // Lista de contatos (Professores, Alunos e Bolsistas) com indicadores de chat separado
   const contatosOrdenados = usuarios
     .filter((u) => {
       if (u.status === 'inativo') return false;
       const papeis =
         Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
 
-      // Exclui contas exclusivamente admin se não tiverem outro papel
       const temPapelNaoAdmin = papeis.some((r) => ['prof', 'aluno', 'bolsista'].includes(r));
       if (!temPapelNaoAdmin) return false;
 
@@ -137,7 +336,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
     usuarios.find((u) => u.id === contatoSelecionadoId) ||
     null;
 
-  // Histórico cronológico do chat selecionado (incluindo respostas antigas no formato legado)
+  // Histórico cronológico individualizado do contato selecionado
   const historicoChatAtivo = contatoAtivo
     ? mensagens
         .filter(
@@ -183,7 +382,6 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
 
   const handleSelecionarChat = async (contato) => {
     setContatoSelecionadoId(contato.id);
-    // Marca mensagens recebidas deste contato como lidas
     const pendentes = mensagens.filter(
       (m) => m.remetenteId === contato.id && !m.lida
     );
@@ -279,7 +477,11 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
   };
 
   const totalNaoLidasGeral = mensagens.filter(
-    (m) => m.remetenteTipo !== 'coordenacao' && !m.iniciadoPorCoordenacao && !m.lida && !m.resposta
+    (m) =>
+      m.remetenteTipo !== 'coordenacao' &&
+      !m.iniciadoPorCoordenacao &&
+      !m.lida &&
+      !m.resposta
   ).length;
 
   return (
@@ -448,7 +650,6 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
               </div>
             ) : (
               <>
-                {/* Topo da Conversa */}
                 <div className="px-5 py-3.5 border-b border-zinc-200 bg-zinc-50 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-full bg-[#4A041C] text-white flex items-center justify-center font-bold text-xs">
@@ -466,7 +667,6 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
                   </div>
                 </div>
 
-                {/* Balões de Mensagem */}
                 <div className="flex-1 p-5 space-y-3 overflow-y-auto max-h-[360px] bg-[#F9F9FB]">
                   {historicoChatAtivo.length === 0 ? (
                     <div className="text-center py-12 text-xs text-zinc-400">
@@ -508,7 +708,6 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
                   )}
                 </div>
 
-                {/* Caixa de Envio */}
                 <form
                   onSubmit={handleEnviarMensagemChat}
                   className="p-3.5 border-t border-zinc-200 bg-white flex items-center gap-2"
