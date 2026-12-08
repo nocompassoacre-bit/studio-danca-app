@@ -307,9 +307,10 @@ export default function AdminGestao({
   const [dataInicioEditCurso, setDataInicioEditCurso] = useState('');
   const [resumoAutoEditCurso, setResumoAutoEditCurso] = useState('');
   const [novaDataEditCurso, setNovaDataEditCurso] = useState('');
-  const [statusNovaDataEdit, setStatusNovaDataEdit] = useState('agendada'); // agendada | reposicao | cancelada
+  const [statusNovaDataEdit, setStatusNovaDataEdit] = useState('agendada');
   const [obsNovaDataEdit, setObsNovaDataEdit] = useState('');
   const [salvandoEditCurso, setSalvandoEditCurso] = useState(false);
+
   // Estados de Edição Completa de Evento
   const [eventoEditando, setEventoEditando] = useState(null);
   const [formEditEvento, setFormEditEvento] = useState(null);
@@ -324,11 +325,11 @@ export default function AdminGestao({
 
   // Modal de Envio de E-mail (Geral, por Categoria ou Individual)
   const [modalEmailUsuariosAberto, setModalEmailUsuariosAberto] = useState(false);
-  const [escopoEmail, setEscopoEmail] = useState('todos'); // todos | categoria | pessoa
-  const [categoriaEmail, setCategoriaEmail] = useState('aluno'); // aluno | bolsista | prof | admin
+  const [escopoEmail, setEscopoEmail] = useState('todos');
+  const [categoriaEmail, setCategoriaEmail] = useState('aluno');
   const [pessoaEmailId, setPessoaEmailId] = useState('');
   const [buscaPessoaEmail, setBuscaPessoaEmail] = useState('');
-  const [temaEmailUsuarios, setTemaEmailUsuarios] = useState('salao'); // salao | ballet
+  const [temaEmailUsuarios, setTemaEmailUsuarios] = useState('salao');
   const [fotoEmailUsuariosBase64, setFotoEmailUsuariosBase64] = useState('');
   const [fotoEmailUsuariosLegenda, setFotoEmailUsuariosLegenda] = useState('');
   const [assuntoEmailUsuarios, setAssuntoEmailUsuarios] = useState('');
@@ -419,7 +420,7 @@ export default function AdminGestao({
       capacidadeMesas: 0,
     },
   ]);
-  const [modalidadeVendaEvento, setModalidadeVendaEvento] = useState('individuais'); // 'individuais' | 'mesas' | 'misto'
+  const [modalidadeVendaEvento, setModalidadeVendaEvento] = useState('individuais');
   const [valorMesaEvento, setValorMesaEvento] = useState('');
   const [lugaresPorMesaEvento, setLugaresPorMesaEvento] = useState('4');
   const [fotosMapaMesasEvento, setFotosMapaMesasEvento] = useState([]);
@@ -453,7 +454,6 @@ export default function AdminGestao({
     Array.isArray(u.roles) ? u.roles.includes('bolsista') : u.role === 'bolsista'
   );
 
-  // Funções de edição completa de curso / turma já existente
   const abrirModalEditarCurso = (curso) => {
     const modObj = MODALIDADES_CURSO.find((m) => m.id === curso.tipo);
     const datasDetalhadas = Array.isArray(curso.datasAulasDetalhadas) && curso.datasAulasDetalhadas.length > 0
@@ -771,7 +771,6 @@ export default function AdminGestao({
     }
   };
 
-  // Abrir WhatsApp direto de qualquer aluno, bolsista ou professor
   const abrirWhatsAppUsuario = (u) => {
     const foneLimpo = (u.telefoneRaw || u.telefone || '').replace(/\D/g, '');
     if (foneLimpo.length < 10) {
@@ -783,7 +782,6 @@ export default function AdminGestao({
     window.open(`https://wa.me/${numeroComDdi}?text=${encodeURIComponent(saudacao)}`, '_blank');
   };
 
-  // Abrir modal de e-mail já focado em uma pessoa específica
   const abrirEmailIndividualUsuario = (u) => {
     if (!u.email) {
       alert(`${u.nome} não possui e-mail cadastrado.`);
@@ -797,7 +795,6 @@ export default function AdminGestao({
     setModalEmailUsuariosAberto(true);
   };
 
-  // Lista calculada de destinatários para o envio de e-mail
   const destinatariosEmailUsuarios = usuarios.filter((u) => {
     if (!u.email || !u.email.includes('@')) return false;
     const papeis = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
@@ -1453,635 +1450,634 @@ export default function AdminGestao({
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className={`p-6 rounded-2xl border shadow-sm h-fit transition ${
-          usuarioEditandoId
-            ? 'bg-amber-50/60 border-amber-400'
-            : 'bg-white border-zinc-200'
-        }`}>
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-2 text-[#4A041C]">
-              {usuarioEditandoId ? <Edit3 size={20} className="text-amber-700" /> : <UserPlus size={20} />}
-              <h3 className="text-lg font-bold uppercase font-condensed">
-                {usuarioEditandoId ? 'Editar Cadastro / Matrícula' : 'Cadastrar Pessoa'}
-              </h3>
+            usuarioEditandoId
+              ? 'bg-amber-50/60 border-amber-400'
+              : 'bg-white border-zinc-200'
+          }`}>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center gap-2 text-[#4A041C]">
+                {usuarioEditandoId ? <Edit3 size={20} className="text-amber-700" /> : <UserPlus size={20} />}
+                <h3 className="text-lg font-bold uppercase font-condensed">
+                  {usuarioEditandoId ? 'Editar Cadastro / Matrícula' : 'Cadastrar Pessoa'}
+                </h3>
+              </div>
+
+              {usuarioEditandoId && (
+                <button
+                  type="button"
+                  onClick={limparFormularioUsuario}
+                  className="flex items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-300"
+                >
+                  <X size={13} /> Cancelar Edição
+                </button>
+              )}
             </div>
 
-            {usuarioEditandoId && (
-              <button
-                type="button"
-                onClick={limparFormularioUsuario}
-                className="flex items-center gap-1 rounded-lg bg-zinc-200 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-300"
-              >
-                <X size={13} /> Cancelar Edição
-              </button>
-            )}
-          </div>
+            <form onSubmit={handleSalvarUsuario} autoComplete="off" className="space-y-3">
+              <input type="text" name="fake_user" style={{ display: 'none' }} tabIndex={-1} />
+              <input type="password" name="fake_pass" style={{ display: 'none' }} tabIndex={-1} />
 
-          <form onSubmit={handleSalvarUsuario} autoComplete="off" className="space-y-3">
-            <input type="text" name="fake_user" style={{ display: 'none' }} tabIndex={-1} />
-            <input type="password" name="fake_pass" style={{ display: 'none' }} tabIndex={-1} />
-
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
-                Classificações / Rótulos (Pode marcar mais de um)
-              </label>
-              <div className="grid grid-cols-2 gap-1.5">
-                {PAPEIS_DISPONIVEIS.map((p) => {
-                  const marcado = rolesSelecionados.includes(p.id);
-                  return (
-                    <button
-                      type="button"
-                      key={p.id}
-                      onClick={() => toggleRole(p.id)}
-                      className={`py-2 px-2.5 rounded-xl text-xs font-bold border text-left flex items-center justify-between transition ${
-                        marcado
-                          ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                          : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-50'
-                      }`}
-                    >
-                      <span>{p.label}</span>
-                      {marcado && <Check size={14} />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {isBolsistaSelecionado && (
-              <div className="p-3.5 rounded-xl bg-cyan-50/80 border border-cyan-300 space-y-2.5">
-                <p className="text-xs font-bold uppercase text-cyan-900 flex items-center gap-1.5">
-                  <Clock size={15} /> Vigência & Prazo da Bolsa
-                </p>
-
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                      Data de Entrada
-                    </label>
-                    <input
-                      type="date"
-                      required
-                      value={dataEntradaBolsa}
-                      onChange={(e) => {
-                        setDataEntradaBolsa(e.target.value);
-                        setDataFimBolsaCustom('');
-                      }}
-                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                      Duração (Meses)
-                    </label>
-                    <select
-                      value={vigenciaBolsaMeses}
-                      onChange={(e) => {
-                        setVigenciaBolsaMeses(e.target.value);
-                        setDataFimBolsaCustom('');
-                      }}
-                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
-                    >
-                      <option value="3">3 meses</option>
-                      <option value="6">6 meses</option>
-                      <option value="12">12 meses (1 ano)</option>
-                      <option value="18">18 meses</option>
-                      <option value="24">24 meses (2 anos)</option>
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                    Data Final da Bolsa (Automática ou Personalizada)
-                  </label>
-                  <input
-                    type="date"
-                    value={dataFimBolsaCustom || previaVigenciaCadastro?.dataFimIso || ''}
-                    onChange={(e) => setDataFimBolsaCustom(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
-                  />
-                </div>
-
-                {previaVigenciaCadastro && (
-                  <div className="p-2 rounded-lg bg-white border border-cyan-200 text-[11px] font-bold text-cyan-900">
-                    ⏳ {previaVigenciaCadastro.textoTempo} (Término: {previaVigenciaCadastro.dataFimBr})
-                  </div>
-                )}
-              </div>
-            )}
-
-            {isProfSelecionado && (
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-pink-50 border border-[#D81B60]/30 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={podeAvaliarBolsistas}
-                  onChange={(e) => setPodeAvaliarBolsistas(e.target.checked)}
-                  className="mt-0.5 accent-[#D81B60]"
-                />
-                <span className="text-xs text-[#4A041C] leading-snug">
-                  <strong>Autorizar Avaliação de Bolsistas</strong>
-                  <span className="block text-[11px] text-zinc-600">
-                    Libera no painel deste professor a aba para lançar frequências, avaliar notas e registrar pareceres sigilosos.
-                  </span>
-                </span>
-              </label>
-            )}
-
-            {isAlunoOuBolsista && (
               <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                  Modalidade de Interesse
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1.5">
+                  Classificações / Rótulos (Pode marcar mais de um)
                 </label>
-                <div className="grid grid-cols-2 gap-2">
-                  {['Dança de Salão', 'Ballet'].map((mod) => {
-                    const ativo = frentesAluno.includes(mod);
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PAPEIS_DISPONIVEIS.map((p) => {
+                    const marcado = rolesSelecionados.includes(p.id);
                     return (
                       <button
                         type="button"
-                        key={mod}
-                        onClick={() => toggleFrenteAluno(mod)}
-                        className={`py-2 px-3 rounded-xl text-xs font-bold uppercase border transition ${
-                          ativo
-                            ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                            : 'bg-white text-zinc-600 border-zinc-300'
+                        key={p.id}
+                        onClick={() => toggleRole(p.id)}
+                        className={`py-2 px-2.5 rounded-xl text-xs font-bold border text-left flex items-center justify-between transition ${
+                          marcado
+                            ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                            : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-50'
                         }`}
                       >
-                        {mod}
+                        <span>{p.label}</span>
+                        {marcado && <Check size={14} />}
                       </button>
                     );
                   })}
                 </div>
               </div>
-            )}
 
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">CPF (Busca automática)</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={14}
-                name="cadastro_cpf_novo"
-                autoComplete="off"
-                value={cpf}
-                onChange={(e) => handleCpfChange(e.target.value)}
-                placeholder="000.000.000-00"
-                className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-              />
-            </div>
+              {isBolsistaSelecionado && (
+                <div className="p-3.5 rounded-xl bg-cyan-50/80 border border-cyan-300 space-y-2.5">
+                  <p className="text-xs font-bold uppercase text-cyan-900 flex items-center gap-1.5">
+                    <Clock size={15} /> Vigência & Prazo da Bolsa
+                  </p>
 
-            <div>
-              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Nome Completo</label>
-              <input
-                type="text"
-                name="cadastro_nome_novo"
-                autoComplete="off"
-                required
-                placeholder="Digite o nome completo..."
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-              />
-            </div>
-
-            {isAlunoOuBolsista && (
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data de Nascimento</label>
-                <input
-                  type="date"
-                  required
-                  value={dataNascimento}
-                  onChange={(e) => setDataNascimento(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-                />
-                {idadeCalculada !== null && (
-                  <span className={`inline-block mt-1 text-[11px] font-bold ${
-                    isMenorDe15 ? 'text-amber-700' : 'text-zinc-500'
-                  }`}>
-                    Idade: {idadeCalculada} anos {isMenorDe15 ? '— Requer Responsável Legal' : ''}
-                  </span>
-                )}
-              </div>
-            )}
-
-            {isMenorDe15 && (
-              <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
-                <p className="text-xs font-bold uppercase text-amber-900 flex items-center gap-1.5">
-                  <ShieldAlert size={15} /> Dados do Responsável (Menor de 15 anos)
-                </p>
-
-                <div className="grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Vínculo</label>
-                    <select
-                      value={tipoResponsavel}
-                      onChange={(e) => setTipoResponsavel(e.target.value)}
-                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
-                    >
-                      <option value="Mãe">Mãe</option>
-                      <option value="Pai">Pai</option>
-                      <option value="Outro">Outro</option>
-                    </select>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Data de Entrada
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={dataEntradaBolsa}
+                        onChange={(e) => {
+                          setDataEntradaBolsa(e.target.value);
+                          setDataFimBolsaCustom('');
+                        }}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Duração (Meses)
+                      </label>
+                      <select
+                        value={vigenciaBolsaMeses}
+                        onChange={(e) => {
+                          setVigenciaBolsaMeses(e.target.value);
+                          setDataFimBolsaCustom('');
+                        }}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
+                      >
+                        <option value="3">3 meses</option>
+                        <option value="6">6 meses</option>
+                        <option value="12">12 meses (1 ano)</option>
+                        <option value="18">18 meses</option>
+                        <option value="24">24 meses (2 anos)</option>
+                      </select>
+                    </div>
                   </div>
-                  <div className="col-span-2">
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Nome do Responsável</label>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Data Final da Bolsa (Automática ou Personalizada)
+                    </label>
                     <input
-                      type="text"
-                      required
-                      value={nomeResponsavel}
-                      onChange={(e) => setNomeResponsavel(e.target.value)}
-                      placeholder="Nome do pai/mãe"
-                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                      type="date"
+                      value={dataFimBolsaCustom || previaVigenciaCadastro?.dataFimIso || ''}
+                      onChange={(e) => setDataFimBolsaCustom(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
                     />
                   </div>
-                </div>
 
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                    WhatsApp do Responsável (Principal)
-                  </label>
+                  {previaVigenciaCadastro && (
+                    <div className="p-2 rounded-lg bg-white border border-cyan-200 text-[11px] font-bold text-cyan-900">
+                      ⏳ {previaVigenciaCadastro.textoTempo} (Término: {previaVigenciaCadastro.dataFimBr})
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {isProfSelecionado && (
+                <label className="flex items-start gap-2.5 p-3 rounded-xl bg-pink-50 border border-[#D81B60]/30 cursor-pointer">
                   <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={15}
-                    required
-                    value={telefone}
-                    onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
-                    placeholder="(68) 99999-9999"
-                    className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                    type="checkbox"
+                    checked={podeAvaliarBolsistas}
+                    onChange={(e) => setPodeAvaliarBolsistas(e.target.checked)}
+                    className="mt-0.5 accent-[#D81B60]"
                   />
-                </div>
+                  <span className="text-xs text-[#4A041C] leading-snug">
+                    <strong>Autorizar Avaliação de Bolsistas</strong>
+                    <span className="block text-[11px] text-zinc-600">
+                      Libera no painel deste professor a aba para lançar frequências, avaliar notas e registrar pareceres sigilosos.
+                    </span>
+                  </span>
+                </label>
+              )}
 
+              {isAlunoOuBolsista && (
                 <div>
-                  <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                    E-mail do Responsável (Login Principal)
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Modalidade de Interesse
                   </label>
-                  <input
-                    type="email"
-                    name="resp_email_novo"
-                    autoComplete="new-password"
-                    readOnly={!usuarioEditandoId}
-                    onFocus={(e) => e.target.removeAttribute('readOnly')}
-                    required
-                    placeholder="responsavel@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
-                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    {['Dança de Salão', 'Ballet'].map((mod) => {
+                      const ativo = frentesAluno.includes(mod);
+                      return (
+                        <button
+                          type="button"
+                          key={mod}
+                          onClick={() => toggleFrenteAluno(mod)}
+                          className={`py-2 px-3 rounded-xl text-xs font-bold uppercase border transition ${
+                            ativo
+                              ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                              : 'bg-white text-zinc-600 border-zinc-300'
+                          }`}
+                        >
+                          {mod}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
+              )}
 
-                <div className="pt-1 border-t border-amber-200/80 grid grid-cols-2 gap-2">
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">CPF (Busca automática)</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={14}
+                  name="cadastro_cpf_novo"
+                  autoComplete="off"
+                  value={cpf}
+                  onChange={(e) => handleCpfChange(e.target.value)}
+                  placeholder="000.000.000-00"
+                  className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Nome Completo</label>
+                <input
+                  type="text"
+                  name="cadastro_nome_novo"
+                  autoComplete="off"
+                  required
+                  placeholder="Digite o nome completo..."
+                  value={nome}
+                  onChange={(e) => setNome(e.target.value)}
+                  className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                />
+              </div>
+
+              {isAlunoOuBolsista && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Data de Nascimento</label>
+                  <input
+                    type="date"
+                    required
+                    value={dataNascimento}
+                    onChange={(e) => setDataNascimento(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                  />
+                  {idadeCalculada !== null && (
+                    <span className={`inline-block mt-1 text-[11px] font-bold ${
+                      isMenorDe15 ? 'text-amber-700' : 'text-zinc-500'
+                    }`}>
+                      Idade: {idadeCalculada} anos {isMenorDe15 ? '— Requer Responsável Legal' : ''}
+                    </span>
+                  )}
+                </div>
+              )}
+
+              {isMenorDe15 && (
+                <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-300 space-y-2.5">
+                  <p className="text-xs font-bold uppercase text-amber-900 flex items-center gap-1.5">
+                    <ShieldAlert size={15} /> Dados do Responsável (Menor de 15 anos)
+                  </p>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Vínculo</label>
+                      <select
+                        value={tipoResponsavel}
+                        onChange={(e) => setTipoResponsavel(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs font-semibold"
+                      >
+                        <option value="Mãe">Mãe</option>
+                        <option value="Pai">Pai</option>
+                        <option value="Outro">Outro</option>
+                      </select>
+                    </div>
+                    <div className="col-span-2">
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">Nome do Responsável</label>
+                      <input
+                        type="text"
+                        required
+                        value={nomeResponsavel}
+                        onChange={(e) => setNomeResponsavel(e.target.value)}
+                        placeholder="Nome do pai/mãe"
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                      />
+                    </div>
+                  </div>
+
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                      WhatsApp do Aluno (Opcional)
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      WhatsApp do Responsável (Principal)
                     </label>
                     <input
                       type="tel"
                       inputMode="numeric"
                       maxLength={15}
-                      value={telefoneSecundarioAluno}
-                      onChange={(e) => setTelefoneSecundarioAluno(formatarWhatsapp(e.target.value))}
-                      placeholder="Será salvo (Aluno)"
+                      required
+                      value={telefone}
+                      onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
+                      placeholder="(68) 99999-9999"
                       className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                     />
                   </div>
+
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                      E-mail do Aluno (Opcional)
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      E-mail do Responsável (Login Principal)
                     </label>
                     <input
                       type="email"
-                      value={emailSecundarioAluno}
-                      onChange={(e) => setEmailSecundarioAluno(e.target.value)}
-                      placeholder="Será salvo (Aluno)"
+                      name="resp_email_novo"
+                      autoComplete="new-password"
+                      readOnly={!usuarioEditandoId}
+                      onFocus={(e) => e.target.removeAttribute('readOnly')}
+                      required
+                      placeholder="responsavel@email.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
                       className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                     />
                   </div>
-                </div>
-              </div>
-            )}
 
-            {!isMenorDe15 && (
-              <>
+                  <div className="pt-1 border-t border-amber-200/80 grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                        WhatsApp do Aluno (Opcional)
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        maxLength={15}
+                        value={telefoneSecundarioAluno}
+                        onChange={(e) => setTelefoneSecundarioAluno(formatarWhatsapp(e.target.value))}
+                        placeholder="Será salvo (Aluno)"
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                        E-mail do Aluno (Opcional)
+                      </label>
+                      <input
+                        type="email"
+                        value={emailSecundarioAluno}
+                        onChange={(e) => setEmailSecundarioAluno(e.target.value)}
+                        placeholder="Será salvo (Aluno)"
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!isMenorDe15 && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">WhatsApp</label>
+                    <input
+                      type="tel"
+                      inputMode="numeric"
+                      maxLength={15}
+                      name="cadastro_whats_novo"
+                      autoComplete="off"
+                      required
+                      value={telefone}
+                      onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
+                      placeholder="(68) 99999-9999"
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">E-mail de Login</label>
+                    <input
+                      type="email"
+                      name="cadastro_email_novo"
+                      autoComplete="new-password"
+                      readOnly={!usuarioEditandoId}
+                      onFocus={(e) => e.target.removeAttribute('readOnly')}
+                      required
+                      disabled={Boolean(usuarioEditandoId)}
+                      placeholder="exemplo@email.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900 disabled:bg-zinc-100"
+                    />
+                  </div>
+                </>
+              )}
+
+              {isAlunoOuBolsista && (
+                <>
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Endereço Completo</label>
+                    <input
+                      type="text"
+                      required
+                      value={endereco}
+                      onChange={(e) => setEndereco(e.target.value)}
+                      placeholder="Rua, Número, Bairro - Rio Branco/AC"
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Contato de Emergência</label>
+                    <input
+                      type="text"
+                      value={contatoEmergencia}
+                      onChange={(e) => setContatoEmergencia(e.target.value)}
+                      placeholder="Nome e Telefone"
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
+                    />
+                  </div>
+                </>
+              )}
+
+              {!usuarioEditandoId ? (
                 <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">WhatsApp</label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={15}
-                    name="cadastro_whats_novo"
-                    autoComplete="off"
-                    required
-                    value={telefone}
-                    onChange={(e) => setTelefone(formatarWhatsapp(e.target.value))}
-                    placeholder="(68) 99999-9999"
-                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-                  />
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Senha Inicial (mín. 6 dígitos)
+                  </label>
+                  <div className="relative">
+                    <input
+                      type={mostrarSenha ? 'text' : 'password'}
+                      name="cadastro_senha_novo"
+                      autoComplete="new-password"
+                      readOnly
+                      onFocus={(e) => e.target.removeAttribute('readOnly')}
+                      required
+                      minLength={6}
+                      placeholder="Mínimo 6 caracteres..."
+                      value={senha}
+                      onChange={(e) => setSenha(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 pr-10 text-sm text-zinc-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSenha((prev) => !prev)}
+                      className="absolute right-3 top-2.5 text-zinc-500 hover:text-[#4A041C]"
+                      title={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
+                    >
+                      {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
                 </div>
+              ) : (
+                <div className="p-3.5 rounded-xl bg-zinc-100 border border-zinc-300 space-y-2.5">
+                  <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
+                    <KeyRound size={15} className="text-[#D81B60]" /> Redefinir / Atualizar Senha (Admin)
+                  </p>
 
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">E-mail de Login</label>
-                  <input
-                    type="email"
-                    name="cadastro_email_novo"
-                    autoComplete="new-password"
-                    readOnly={!usuarioEditandoId}
-                    onFocus={(e) => e.target.removeAttribute('readOnly')}
-                    required
-                    disabled={Boolean(usuarioEditandoId)}
-                    placeholder="exemplo@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900 disabled:bg-zinc-100"
-                  />
+                  <div className="relative">
+                    <input
+                      type={mostrarSenha ? 'text' : 'password'}
+                      autoComplete="new-password"
+                      placeholder="Nova senha provisória (mín. 6 díg.)"
+                      value={novaSenhaAdmin}
+                      onChange={(e) => setNovaSenhaAdmin(e.target.value)}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-2 pr-9 text-xs text-zinc-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setMostrarSenha((prev) => !prev)}
+                      className="absolute right-2.5 top-2 text-zinc-500 hover:text-[#4A041C]"
+                    >
+                      {mostrarSenha ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      disabled={enviandoReset}
+                      onClick={handleAtualizarSenhaAdminDireto}
+                      className="rounded-lg bg-[#4A041C] px-2.5 py-2 text-[10px] font-bold uppercase text-white hover:bg-[#2D0210]"
+                    >
+                      Salvar Nova Senha
+                    </button>
+                    <button
+                      type="button"
+                      disabled={enviandoReset}
+                      onClick={() => handleEnviarResetSenhaAdmin(email)}
+                      className="flex items-center justify-center gap-1 rounded-lg border border-[#D81B60] bg-pink-50 px-2.5 py-2 text-[10px] font-bold uppercase text-[#D81B60] hover:bg-pink-100"
+                    >
+                      <Mail size={12} /> Enviar Link E-mail
+                    </button>
+                  </div>
                 </div>
-              </>
-            )}
+              )}
 
-            {isAlunoOuBolsista && (
-              <>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Endereço Completo</label>
-                  <input
-                    type="text"
-                    required
-                    value={endereco}
-                    onChange={(e) => setEndereco(e.target.value)}
-                    placeholder="Rua, Número, Bairro - Rio Branco/AC"
-                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Contato de Emergência</label>
-                  <input
-                    type="text"
-                    value={contatoEmergencia}
-                    onChange={(e) => setContatoEmergencia(e.target.value)}
-                    placeholder="Nome e Telefone"
-                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm text-zinc-900"
-                  />
-                </div>
-              </>
-            )}
-
-            {!usuarioEditandoId ? (
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                  Senha Inicial (mín. 6 dígitos)
-                </label>
-                <div className="relative">
-                  <input
-                    type={mostrarSenha ? 'text' : 'password'}
-                    name="cadastro_senha_novo"
-                    autoComplete="new-password"
-                    readOnly
-                    onFocus={(e) => e.target.removeAttribute('readOnly')}
-                    required
-                    minLength={6}
-                    placeholder="Mínimo 6 caracteres..."
-                    value={senha}
-                    onChange={(e) => setSenha(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 pr-10 text-sm text-zinc-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMostrarSenha((prev) => !prev)}
-                    className="absolute right-3 top-2.5 text-zinc-500 hover:text-[#4A041C]"
-                    title={mostrarSenha ? 'Ocultar senha' : 'Mostrar senha'}
-                  >
-                    {mostrarSenha ? <EyeOff size={18} /> : <Eye size={18} />}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="p-3.5 rounded-xl bg-zinc-100 border border-zinc-300 space-y-2.5">
-                <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
-                  <KeyRound size={15} className="text-[#D81B60]" /> Redefinir / Atualizar Senha (Admin)
-                </p>
-
-                <div className="relative">
-                  <input
-                    type={mostrarSenha ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="Nova senha provisória (mín. 6 díg.)"
-                    value={novaSenhaAdmin}
-                    onChange={(e) => setNovaSenhaAdmin(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 bg-white p-2 pr-9 text-xs text-zinc-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMostrarSenha((prev) => !prev)}
-                    className="absolute right-2.5 top-2 text-zinc-500 hover:text-[#4A041C]"
-                  >
-                    {mostrarSenha ? <EyeOff size={15} /> : <Eye size={15} />}
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    disabled={enviandoReset}
-                    onClick={handleAtualizarSenhaAdminDireto}
-                    className="rounded-lg bg-[#4A041C] px-2.5 py-2 text-[10px] font-bold uppercase text-white hover:bg-[#2D0210]"
-                  >
-                    Salvar Nova Senha
-                  </button>
-                  <button
-                    type="button"
-                    disabled={enviandoReset}
-                    onClick={() => handleEnviarResetSenhaAdmin(email)}
-                    className="flex items-center justify-center gap-1 rounded-lg border border-[#D81B60] bg-pink-50 px-2.5 py-2 text-[10px] font-bold uppercase text-[#D81B60] hover:bg-pink-100"
-                  >
-                    <Mail size={12} /> Enviar Link E-mail
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={salvandoUser}
-              className={`w-full rounded-xl py-3 text-xs font-bold uppercase tracking-wider text-white transition ${
-                usuarioEditandoId
-                  ? 'bg-amber-600 hover:bg-amber-700'
-                  : 'bg-[#D81B60] hover:bg-[#AD1457]'
-              }`}
-            >
-              {salvandoUser
-                ? 'Salvando...'
-                : usuarioEditandoId
-                ? 'Salvar Alterações no Cadastro'
-                : 'Criar Acesso com Senha'}
-            </button>
-          </form>
-        </div>
-
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-            <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-              Base de Usuários ({usuariosFiltrados.length})
-            </h3>
-
-            <div className="flex flex-wrap items-center gap-2">
               <button
-                type="button"
-                onClick={() => {
-                  setEscopoEmail('todos');
-                  setModalEmailUsuariosAberto(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-bold uppercase text-white shadow-sm transition"
+                type="submit"
+                disabled={salvandoUser}
+                className={`w-full rounded-xl py-3 text-xs font-bold uppercase tracking-wider text-white transition ${
+                  usuarioEditandoId
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-[#D81B60] hover:bg-[#AD1457]'
+                }`}
               >
-                <Send size={14} /> Enviar E-mail / Comunicado
+                {salvandoUser
+                  ? 'Salvando...'
+                  : usuarioEditandoId
+                  ? 'Salvar Alterações no Cadastro'
+                  : 'Criar Acesso com Senha'}
               </button>
+            </form>
+          </div>
 
-              <div className="relative w-full sm:w-56">
-                <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
-                <input
-                  type="text"
-                  value={buscaUsuario}
-                  onChange={(e) => setBuscaUsuario(e.target.value)}
-                  placeholder="Buscar nome, CPF ou e-mail..."
-                  className="w-full rounded-xl border border-zinc-300 pl-9 pr-3 py-2 text-xs text-zinc-900"
-                />
+          <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+              <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
+                Base de Usuários ({usuariosFiltrados.length})
+              </h3>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEscopoEmail('todos');
+                    setModalEmailUsuariosAberto(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 px-3.5 py-2 text-xs font-bold uppercase text-white shadow-sm transition"
+                >
+                  <Send size={14} /> Enviar E-mail / Comunicado
+                </button>
+
+                <div className="relative w-full sm:w-56">
+                  <Search size={15} className="absolute left-3 top-3 text-zinc-400" />
+                  <input
+                    type="text"
+                    value={buscaUsuario}
+                    onChange={(e) => setBuscaUsuario(e.target.value)}
+                    placeholder="Buscar nome, CPF ou e-mail..."
+                    className="w-full rounded-xl border border-zinc-300 pl-9 pr-3 py-2 text-xs text-zinc-900"
+                  />
+                </div>
               </div>
             </div>
-          </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
-                  <th className="py-3 px-2">Nome / Modalidade</th>
-                  <th className="py-3 px-2">Rótulos & Vigência</th>
-                  <th className="py-3 px-2">Contato / Nasc.</th>
-                  <th className="py-3 px-2 text-right">Ações</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {usuariosFiltrados.map((u) => {
-                  const listaPapeis = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
-                  const ehProf = listaPapeis.includes('prof');
-                  const ehBolsista = listaPapeis.includes('bolsista');
-                  const vig = ehBolsista
-                    ? calcularVigenciaBolsa(u.dataEntradaBolsa, u.vigenciaBolsaMeses, u.dataFimBolsa)
-                    : null;
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead>
+                  <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
+                    <th className="py-3 px-2">Nome / Modalidade</th>
+                    <th className="py-3 px-2">Rótulos & Vigência</th>
+                    <th className="py-3 px-2">Contato / Nasc.</th>
+                    <th className="py-3 px-2 text-right">Ações</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {usuariosFiltrados.map((u) => {
+                    const listaPapeis = Array.isArray(u.roles) && u.roles.length > 0 ? u.roles : [u.role || 'aluno'];
+                    const ehProf = listaPapeis.includes('prof');
+                    const ehBolsista = listaPapeis.includes('bolsista');
+                    const vig = ehBolsista
+                      ? calcularVigenciaBolsa(u.dataEntradaBolsa, u.vigenciaBolsaMeses, u.dataFimBolsa)
+                      : null;
 
-                  return (
-                    <tr key={u.id} className="hover:bg-zinc-50">
-                      <td className="py-3 px-2">
-                        <p className="font-semibold text-zinc-900">{u.nome}</p>
-                        <p className="text-xs text-zinc-500">{u.emailExibicao || u.email}</p>
-                        {Array.isArray(u.frentes) && u.frentes.length > 0 && (
-                          <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
-                            {u.frentes.join(' • ')}
-                          </p>
-                        )}
-                      </td>
+                    return (
+                      <tr key={u.id} className="hover:bg-zinc-50">
+                        <td className="py-3 px-2">
+                          <p className="font-semibold text-zinc-900">{u.nome}</p>
+                          <p className="text-xs text-zinc-500">{u.emailExibicao || u.email}</p>
+                          {Array.isArray(u.frentes) && u.frentes.length > 0 && (
+                            <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
+                              {u.frentes.join(' • ')}
+                            </p>
+                          )}
+                        </td>
 
-                      <td className="py-3 px-2">
-                        <div className="flex flex-wrap gap-1">
-                          {listaPapeis.map((r) => {
-                            const info = PAPEIS_DISPONIVEIS.find((p) => p.id === r);
-                            return (
-                              <span
-                                key={r}
-                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
-                                  info ? info.cor : 'bg-zinc-100 text-zinc-800'
-                                }`}
-                              >
-                                {info ? info.label : r}
-                              </span>
-                            );
-                          })}
-                        </div>
+                        <td className="py-3 px-2">
+                          <div className="flex flex-wrap gap-1">
+                            {listaPapeis.map((r) => {
+                              const info = PAPEIS_DISPONIVEIS.find((p) => p.id === r);
+                              return (
+                                <span
+                                  key={r}
+                                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${
+                                    info ? info.cor : 'bg-zinc-100 text-zinc-800'
+                                  }`}
+                                >
+                                  {info ? info.label : r}
+                                </span>
+                              );
+                            })}
+                          </div>
 
-                        {vig && (
-                          <span
-                            className={`mt-1.5 inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
-                              vig.expirada
-                                ? 'bg-red-100 text-red-700'
-                                : vig.alertaProximo
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-cyan-50 text-cyan-800'
-                            }`}
-                          >
-                            ⏳ {vig.textoTempo}
-                          </span>
-                        )}
+                          {vig && (
+                            <span
+                              className={`mt-1.5 inline-block px-2 py-0.5 rounded text-[10px] font-bold ${
+                                vig.expirada
+                                  ? 'bg-red-100 text-red-700'
+                                  : vig.alertaProximo
+                                  ? 'bg-amber-100 text-amber-800'
+                                  : 'bg-cyan-50 text-cyan-800'
+                              }`}
+                            >
+                              ⏳ {vig.textoTempo}
+                            </span>
+                          )}
 
-                        {ehProf && (
+                          {ehProf && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleAutorizacaoBolsista(u)}
+                              className={`mt-1.5 block inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border transition ${
+                                u.podeAvaliarBolsistas
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
+                                  : 'bg-zinc-100 text-zinc-500 border-zinc-300 hover:bg-pink-50 hover:text-[#D81B60]'
+                              }`}
+                            >
+                              <Award size={11} />
+                              {u.podeAvaliarBolsistas ? 'Avalia Bolsistas ✓' : 'Autorizar Aval. Bolsistas'}
+                            </button>
+                          )}
+                        </td>
+
+                        <td className="py-3 px-2 text-xs text-zinc-600">
+                          <p>{u.telefone || '—'}</p>
+                          {u.dataNascimento && <p className="text-zinc-400">Nasc: {u.dataNascimento}</p>}
+                          {u.cpf && <p className="text-zinc-400 font-mono text-[11px]">CPF: {u.cpf}</p>}
+                        </td>
+
+                        <td className="py-3 px-2 text-right whitespace-nowrap space-x-1">
                           <button
                             type="button"
-                            onClick={() => handleToggleAutorizacaoBolsista(u)}
-                            className={`mt-1.5 block inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold uppercase border transition ${
-                              u.podeAvaliarBolsistas
-                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300 hover:bg-emerald-200'
-                                : 'bg-zinc-100 text-zinc-500 border-zinc-300 hover:bg-pink-50 hover:text-[#D81B60]'
-                            }`}
+                            onClick={() => abrirWhatsAppUsuario(u)}
+                            className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1.5"
+                            title={`Enviar WhatsApp para ${u.nome}`}
                           >
-                            <Award size={11} />
-                            {u.podeAvaliarBolsistas ? 'Avalia Bolsistas ✓' : 'Autorizar Aval. Bolsistas'}
+                            <MessageCircle size={16} />
                           </button>
-                        )}
-                      </td>
-
-                      <td className="py-3 px-2 text-xs text-zinc-600">
-                        <p>{u.telefone || '—'}</p>
-                        {u.dataNascimento && <p className="text-zinc-400">Nasc: {u.dataNascimento}</p>}
-                        {u.cpf && <p className="text-zinc-400 font-mono text-[11px]">CPF: {u.cpf}</p>}
-                      </td>
-
-                      <td className="py-3 px-2 text-right whitespace-nowrap space-x-1">
-                        <button
-                          type="button"
-                          onClick={() => abrirWhatsAppUsuario(u)}
-                          className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 rounded-lg p-1.5"
-                          title={`Enviar WhatsApp para ${u.nome}`}
-                        >
-                          <MessageCircle size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => abrirEmailIndividualUsuario(u)}
-                          className="text-sky-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg p-1.5"
-                          title={`Enviar E-mail para ${u.nome}`}
-                        >
-                          <Send size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleEnviarResetSenhaAdmin(u.email)}
-                          className="text-zinc-500 hover:text-[#D81B60] p-1.5"
-                          title="Enviar link de redefinição de senha por e-mail"
-                        >
-                          <KeyRound size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => carregarUsuarioParaEdicao(u)}
-                          className="text-zinc-500 hover:text-amber-600 p-1.5"
-                          title="Editar cadastro e senha"
-                        >
-                          <Edit3 size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleExcluirUsuario(u)}
-                          className="text-zinc-400 hover:text-red-600 p-1.5"
-                          title="Excluir usuário"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                          <button
+                            type="button"
+                            onClick={() => abrirEmailIndividualUsuario(u)}
+                            className="text-sky-600 hover:text-sky-700 hover:bg-sky-50 rounded-lg p-1.5"
+                            title={`Enviar E-mail para ${u.nome}`}
+                          >
+                            <Send size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEnviarResetSenhaAdmin(u.email)}
+                            className="text-zinc-500 hover:text-[#D81B60] p-1.5"
+                            title="Enviar link de redefinição de senha por e-mail"
+                          >
+                            <KeyRound size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => carregarUsuarioParaEdicao(u)}
+                            className="text-zinc-500 hover:text-amber-600 p-1.5"
+                            title="Editar cadastro e senha"
+                          >
+                            <Edit3 size={16} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleExcluirUsuario(u)}
+                            className="text-zinc-400 hover:text-red-600 p-1.5"
+                            title="Excluir usuário"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-        </div>
 
-        {/* MODAL DE ENVIO DE E-MAIL (GERAL, POR CATEGORIA OU PESSOA ESPECÍFICA) */}
         {modalEmailUsuariosAberto && (
           <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 overflow-y-auto">
             <form
@@ -2802,7 +2798,7 @@ export default function AdminGestao({
             <img
               src={c.cardUrl}
               alt={c.titulo}
-              className={`w-16 h-16 rounded-xl object-cover border border-zinc-300 shrink-0 ${
+              className={`w-16 h-16 rounded-xl object-cover shadow-md shrink-0 ${
                 encerrado ? 'grayscale' : ''
               }`}
             />
@@ -2972,7 +2968,7 @@ export default function AdminGestao({
 
                 {cardCursoUrl && (
                   <div className="mt-2 space-y-2">
-                    <div className="relative rounded-xl overflow-hidden border border-zinc-300">
+                    <div className="relative rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)]">
                       <img src={cardCursoUrl} alt="Prévia do Card" className={estiloPreviewCard} />
                       <button
                         type="button"
@@ -3316,7 +3312,6 @@ export default function AdminGestao({
           </div>
         </div>
 
-        {/* MODAL DE EDIÇÃO COMPLETA DO CURSO / TURMA */}
         {cursoEditando && formEditCurso && (
           <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 overflow-y-auto">
             <form
@@ -3425,7 +3420,6 @@ export default function AdminGestao({
                 </div>
               </div>
 
-              {/* FOTO / CAPA DO CURSO */}
               <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
                 <label className="block text-[10px] font-bold uppercase text-zinc-600">
                   Foto / Arte do Card (Adicionar ou Trocar)
@@ -3449,7 +3443,7 @@ export default function AdminGestao({
 
                 {formEditCurso.cardUrl && (
                   <div className="space-y-2 pt-1">
-                    <div className="relative rounded-xl overflow-hidden border border-zinc-300">
+                    <div className="relative rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)]">
                       <img
                         src={formEditCurso.cardUrl}
                         alt="Prévia do Card"
@@ -3489,7 +3483,6 @@ export default function AdminGestao({
                 )}
               </div>
 
-              {/* PROFESSOR E BOLSISTAS */}
               <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
                 <p className="font-bold uppercase text-[#4A041C]">
                   Professor & Equipe de Bolsistas
@@ -3562,7 +3555,6 @@ export default function AdminGestao({
                 )}
               </div>
 
-              {/* DIAS, HORÁRIOS E DATAS (ADICIONAR, CANCELAR, REPOSIÇÃO OU CALCULAR POR HORAS) */}
               <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-3">
                 <p className="font-bold uppercase text-[#4A041C]">
                   Dias, Horários e Datas das Aulas
@@ -3803,874 +3795,879 @@ export default function AdminGestao({
   const coordsDetectadas = extrairCoordsGoogleMaps(linkMapsEvento);
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-      <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm h-fit">
-        <div className="flex items-center gap-2 mb-4 text-[#D81B60]">
-          <Sparkles size={20} />
-          <h3 className="text-lg font-bold uppercase font-condensed">Novo Evento / Espetáculo</h3>
-        </div>
-
-        <form onSubmit={handleCriarEvento} className="space-y-3">
-          <div>
-            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-              Nome do Baile / Mostra / Espetáculo
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ex: Espetáculo de Fim de Ano"
-              value={tituloEvento}
-              onChange={(e) => setTituloEvento(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-            />
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm h-fit">
+          <div className="flex items-center gap-2 mb-4 text-[#D81B60]">
+            <Sparkles size={20} />
+            <h3 className="text-lg font-bold uppercase font-condensed">Novo Evento / Espetáculo</h3>
           </div>
 
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={apenasEquipeBolsistas}
-              onChange={(e) => setApenasEquipeBolsistas(e.target.checked)}
-              className="mt-0.5 accent-[#4A041C]"
-            />
-            <span className="text-xs text-amber-950 leading-snug">
-              <strong>Evento Interno / Sem venda de ingressos</strong>
-              <span className="block text-[11px] text-amber-800">
-                Cria o evento apenas para escala GPS e chamada da equipe de bolsistas.
+          <form onSubmit={handleCriarEvento} className="space-y-3">
+            <div>
+              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                Nome do Baile / Mostra / Espetáculo
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex: Espetáculo de Fim de Ano"
+                value={tituloEvento}
+                onChange={(e) => setTituloEvento(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+              />
+            </div>
+
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={apenasEquipeBolsistas}
+                onChange={(e) => setApenasEquipeBolsistas(e.target.checked)}
+                className="mt-0.5 accent-[#4A041C]"
+              />
+              <span className="text-xs text-amber-950 leading-snug">
+                <strong>Evento Interno / Sem venda de ingressos</strong>
+                <span className="block text-[11px] text-amber-800">
+                  Cria o evento apenas para escala GPS e chamada da equipe de bolsistas.
+                </span>
               </span>
-            </span>
-          </label>
+            </label>
 
-          {!apenasEquipeBolsistas && (
-            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
-              <label className="block text-xs font-bold uppercase text-zinc-700">
-                Formato de Venda / Bilheteria
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {[
-                  { id: 'individuais', label: 'Só Individuais' },
-                  { id: 'mesas', label: 'Só Mesas' },
-                  { id: 'misto', label: 'Mesas + Indiv.' },
-                ].map((op) => (
-                  <button
-                    key={op.id}
-                    type="button"
-                    onClick={() => setModalidadeVendaEvento(op.id)}
-                    className={`py-2 px-2 rounded-lg text-[11px] font-bold uppercase border transition ${
-                      modalidadeVendaEvento === op.id
-                        ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                        : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-100'
-                    }`}
-                  >
-                    {op.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-bold uppercase text-[#4A041C]">
-                Dias / Sessões & Lotação ({sessoesEvento.length})
-              </label>
-              <button
-                type="button"
-                onClick={adicionarSessaoEvento}
-                className="text-[11px] font-bold text-[#D81B60] hover:underline"
-              >
-                + Adicionar Outro Dia
-              </button>
-            </div>
-
-            {sessoesEvento.map((sessao, idx) => {
-              const mostraIndiv =
-                apenasEquipeBolsistas ||
-                modalidadeVendaEvento === 'individuais' ||
-                modalidadeVendaEvento === 'misto';
-              const mostraMesas =
-                !apenasEquipeBolsistas &&
-                (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto');
-
-              return (
-                <div key={sessao.id} className="p-2.5 rounded-lg bg-white border border-zinc-200 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold uppercase text-zinc-500">
-                      Dia / Sessão {idx + 1}
-                    </span>
-                    {sessoesEvento.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removerSessaoEvento(idx)}
-                        className="text-red-500 hover:text-red-700 text-[10px] font-bold"
-                      >
-                        Remover
-                      </button>
-                    )}
-                  </div>
-
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Data</label>
-                    <input
-                      type="date"
-                      required
-                      value={sessao.data}
-                      onChange={(e) => atualizarSessaoEvento(idx, 'data', e.target.value)}
-                      className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
-                    />
-                  </div>
-
-                  <div className={`grid ${mostraIndiv && mostraMesas ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
-                    {mostraIndiv && (
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-zinc-500">
-                          {apenasEquipeBolsistas ? 'Qtd. Vagas' : 'Ingressos Individuais'}
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={sessao.capacidadeTotal}
-                          onChange={(e) =>
-                            atualizarSessaoEvento(idx, 'capacidadeTotal', e.target.value)
-                          }
-                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs font-bold"
-                        />
-                      </div>
-                    )}
-
-                    {mostraMesas && (
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-amber-800">
-                          Qtd. de Mesas
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          required
-                          value={sessao.capacidadeMesas}
-                          onChange={(e) =>
-                            atualizarSessaoEvento(idx, 'capacidadeMesas', e.target.value)
-                          }
-                          className="w-full rounded-lg border border-amber-300 bg-amber-50/40 p-1.5 text-xs font-bold"
-                        />
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-2">
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Início</label>
-                      <input
-                        type="time"
-                        required
-                        value={sessao.horaInicio}
-                        onChange={(e) => atualizarSessaoEvento(idx, 'horaInicio', e.target.value)}
-                        className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Término</label>
-                      <input
-                        type="time"
-                        required
-                        value={sessao.horaFim}
-                        onChange={(e) => atualizarSessaoEvento(idx, 'horaFim', e.target.value)}
-                        className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {!apenasEquipeBolsistas &&
-            (modalidadeVendaEvento === 'individuais' || modalidadeVendaEvento === 'misto') && (
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    Valor Inteira (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="40.00"
-                    value={valorInteiraEvento}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setValorInteiraEvento(val);
-                      if (val) setValorMeiaEvento((Number(val) / 2).toFixed(2));
-                    }}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                    Valor Meia (R$)
-                  </label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    required
-                    placeholder="20.00"
-                    value={valorMeiaEvento}
-                    onChange={(e) => setValorMeiaEvento(e.target.value)}
-                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                  />
+            {!apenasEquipeBolsistas && (
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <label className="block text-xs font-bold uppercase text-zinc-700">
+                  Formato de Venda / Bilheteria
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'individuais', label: 'Só Individuais' },
+                    { id: 'mesas', label: 'Só Mesas' },
+                    { id: 'misto', label: 'Mesas + Indiv.' },
+                  ].map((op) => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => setModalidadeVendaEvento(op.id)}
+                      className={`py-2 px-2 rounded-lg text-[11px] font-bold uppercase border transition ${
+                        modalidadeVendaEvento === op.id
+                          ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                          : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {op.label}
+                    </button>
+                  ))}
                 </div>
               </div>
             )}
 
-          {!apenasEquipeBolsistas &&
-            (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto') && (
-              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 space-y-2.5">
-                <p className="text-xs font-bold uppercase text-amber-950">
-                  Configuração de Mesas
-                </p>
+            <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-bold uppercase text-[#4A041C]">
+                  Dias / Sessões & Lotação ({sessoesEvento.length})
+                </label>
+                <button
+                  type="button"
+                  onClick={adicionarSessaoEvento}
+                  className="text-[11px] font-bold text-[#D81B60] hover:underline"
+                >
+                  + Adicionar Outro Dia
+                </button>
+              </div>
+
+              {sessoesEvento.map((sessao, idx) => {
+                const mostraIndiv =
+                  apenasEquipeBolsistas ||
+                  modalidadeVendaEvento === 'individuais' ||
+                  modalidadeVendaEvento === 'misto';
+                const mostraMesas =
+                  !apenasEquipeBolsistas &&
+                  (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto');
+
+                return (
+                  <div key={sessao.id} className="p-2.5 rounded-lg bg-white border border-zinc-200 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase text-zinc-500">
+                        Dia / Sessão {idx + 1}
+                      </span>
+                      {sessoesEvento.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removerSessaoEvento(idx)}
+                          className="text-red-500 hover:text-red-700 text-[10px] font-bold"
+                        >
+                          Remover
+                        </button>
+                      )}
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Data</label>
+                      <input
+                        type="date"
+                        required
+                        value={sessao.data}
+                        onChange={(e) => atualizarSessaoEvento(idx, 'data', e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                      />
+                    </div>
+
+                    <div className={`grid ${mostraIndiv && mostraMesas ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                      {mostraIndiv && (
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                            {apenasEquipeBolsistas ? 'Qtd. Vagas' : 'Ingressos Individuais'}
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={sessao.capacidadeTotal}
+                            onChange={(e) =>
+                              atualizarSessaoEvento(idx, 'capacidadeTotal', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs font-bold"
+                          />
+                        </div>
+                      )}
+
+                      {mostraMesas && (
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-amber-800">
+                            Qtd. de Mesas
+                          </label>
+                          <input
+                            type="number"
+                            min="1"
+                            required
+                            value={sessao.capacidadeMesas}
+                            onChange={(e) =>
+                              atualizarSessaoEvento(idx, 'capacidadeMesas', e.target.value)
+                            }
+                            className="w-full rounded-lg border border-amber-300 bg-amber-50/40 p-1.5 text-xs font-bold"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500">Início</label>
+                        <input
+                          type="time"
+                          required
+                          value={sessao.horaInicio}
+                          onChange={(e) => atualizarSessaoEvento(idx, 'horaInicio', e.target.value)}
+                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500">Término</label>
+                        <input
+                          type="time"
+                          required
+                          value={sessao.horaFim}
+                          onChange={(e) => atualizarSessaoEvento(idx, 'horaFim', e.target.value)}
+                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {!apenasEquipeBolsistas &&
+              (modalidadeVendaEvento === 'individuais' || modalidadeVendaEvento === 'misto') && (
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-                      Valor por Mesa (R$)
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Valor Inteira (R$)
                     </label>
                     <input
                       type="number"
                       step="0.01"
                       required
-                      placeholder="200.00"
-                      value={valorMesaEvento}
-                      onChange={(e) => setValorMesaEvento(e.target.value)}
-                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                      placeholder="40.00"
+                      value={valorInteiraEvento}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setValorInteiraEvento(val);
+                        if (val) setValorMeiaEvento((Number(val) / 2).toFixed(2));
+                      }}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-                      Lugares por Mesa
+                    <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                      Valor Meia (R$)
                     </label>
                     <input
                       type="number"
-                      min="1"
+                      step="0.01"
                       required
-                      value={lugaresPorMesaEvento}
-                      onChange={(e) => setLugaresPorMesaEvento(e.target.value)}
-                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                      placeholder="20.00"
+                      value={valorMeiaEvento}
+                      onChange={(e) => setValorMeiaEvento(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                     />
                   </div>
                 </div>
+              )}
 
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-                    Fotos do Mapa de Mesas (Opcional — pode adicionar depois)
-                  </label>
-                  <label className="flex items-center justify-center gap-2 w-full p-2.5 border border-dashed border-amber-400 rounded-xl cursor-pointer bg-white hover:bg-amber-50 text-xs font-bold text-amber-900 transition">
-                    <ImageIcon size={15} />
-                    <span>+ Adicionar Foto do Mapa</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="hidden"
-                      onChange={(e) => handleAdicionarFotoMapaEvento(e.target.files[0])}
-                    />
-                  </label>
-                  {fotosMapaMesasEvento.length > 0 && (
-                    <div className="grid grid-cols-3 gap-2 mt-2">
-                      {fotosMapaMesasEvento.map((url, idx) => (
-                        <div
-                          key={idx}
-                          className="relative rounded-lg overflow-hidden shadow-md bg-zinc-950"
-                        >
-                          <img
-                            src={url}
-                            alt={`Mapa ${idx + 1}`}
-                            className="w-full h-16 object-cover"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setFotosMapaMesasEvento((prev) =>
-                                prev.filter((_, i) => i !== idx)
-                              )
-                            }
-                            className="absolute top-1 right-1 bg-black/75 text-white p-0.5 rounded-full"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-              Card Oficial do Evento (Opcional)
-            </label>
-            <label className="flex flex-col items-center justify-center w-full p-3 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-zinc-50 hover:bg-pink-50/40 hover:border-[#D81B60] transition">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#4A041C]">
-                <ImageIcon size={16} className="text-[#D81B60]" />
-                <span>{cardEventoUrl ? 'Trocar Cartaz' : 'Selecionar Arte (JPG/PNG)'}</span>
-              </div>
-              <input
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={(e) => processarImagemCard(e.target.files[0], setCardEventoUrl)}
-              />
-            </label>
-            {cardEventoUrl && (
-              <div className="relative mt-2 aspect-[16/10] w-full rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] bg-zinc-950">
-                <img src={cardEventoUrl} alt="Prévia" className="w-full h-full object-cover object-center" />
-                <button
-                  type="button"
-                  onClick={() => setCardEventoUrl('')}
-                  className="absolute top-2 right-2 bg-black/70 text-white p-1 rounded-full"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-              Local / Teatro / Espaço
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ex: Cine Teatro Recreio / Studio No Compasso"
-              value={localEvento}
-              onChange={(e) => setLocalEvento(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-            />
-          </div>
-
-          <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
-            <label className="block text-[11px] font-bold uppercase text-zinc-700 flex items-center gap-1">
-              <MapPin size={13} className="text-[#D81B60]" /> Link Google Maps do Local (GPS)
-            </label>
-            <input
-              type="url"
-              placeholder="Cole a URL do Google Maps (ou vazio para Studio)"
-              value={linkMapsEvento}
-              onChange={(e) => setLinkMapsEvento(e.target.value)}
-              className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
-            />
-            <p className="text-[10px] font-semibold text-zinc-500">
-              {linkMapsEvento
-                ? coordsDetectadas
-                  ? `✅ Coordenadas detectadas: ${coordsDetectadas.lat}, ${coordsDetectadas.lng}`
-                  : '⚠️ Link sem coordenadas exatas — será usado o GPS padrão do Studio.'
-                : '📍 Usando GPS padrão do Studio No Compasso (Estr. das Placas, 1909).'}
-            </p>
-          </div>
-
-          {listaBolsistasSistema.length > 0 && (
-            <div className="p-3 rounded-xl bg-cyan-50/70 border border-cyan-300 space-y-2">
-              <label className="block text-xs font-bold uppercase text-cyan-950 flex items-center gap-1.5">
-                <Users size={14} /> Escalar Bolsistas ({bolsistasEventoIds.length})
-              </label>
-              <div className="max-h-32 overflow-y-auto space-y-1">
-                {listaBolsistasSistema.map((b) => (
-                  <label
-                    key={b.id}
-                    className="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-cyan-200 text-xs cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={bolsistasEventoIds.includes(b.id)}
-                      onChange={() => toggleBolsistaEvento(b.id)}
-                      className="accent-[#4A041C]"
-                    />
-                    <span className="font-semibold text-zinc-800">{b.nome}</span>
-                  </label>
-                ))}
-              </div>
-            </div>
-          )}
-
-          <div>
-            <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Descrição</label>
-            <textarea
-              rows="2"
-              value={descEvento}
-              onChange={(e) => setDescEvento(e.target.value)}
-              className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="w-full rounded-xl bg-[#D81B60] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#AD1457]"
-          >
-            Publicar Evento & Bilheteria
-          </button>
-        </form>
-      </div>
-
-      <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-        <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
-          Eventos, Bilheteria & Escalas ({eventos.length})
-        </h3>
-        <div className="space-y-4">
-          {eventos.map((ev) => {
-            const sessoes =
-              Array.isArray(ev.sessoes) && ev.sessoes.length > 0
-                ? ev.sessoes
-                : [
-                    {
-                      id: 'sessao_1',
-                      data: ev.data,
-                      horaInicio: ev.horaInicio,
-                      horaFim: ev.horaFim,
-                      capacidadeTotal: ev.capacidadeGeral || 100,
-                    },
-                  ];
-
-            const vendasEvento = (financeiro || []).filter(
-              (f) => f.eventoId === ev.id || f.referenciaId === ev.id
-            );
-
-            const modVendaEv = ev.modalidadeVenda || 'individuais';
-            const temIndivEv =
-              !ev.apenasEquipeBolsistas &&
-              (modVendaEv === 'individuais' || modVendaEv === 'misto');
-            const temMesasEv =
-              !ev.apenasEquipeBolsistas &&
-              (modVendaEv === 'mesas' || modVendaEv === 'misto');
-
-            const totalCap = sessoes.reduce(
-              (acc, s) => acc + Number(s.capacidadeTotal || 0),
-              0
-            );
-            const totalCapMesas = sessoes.reduce(
-              (acc, s) => acc + Number(s.capacidadeMesas || 0),
-              0
-            );
-            const vendasAtivasEv = vendasEvento.filter(
-              (v) => v.status !== 'cancelado' && v.status !== 'estornado'
-            );
-            const totalInteiras = vendasAtivasEv.reduce(
-              (acc, v) =>
-                acc +
-                Number(
-                  v.qtdInteira ??
-                    (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
-                      ? 0
-                      : v.tipoIngresso === 'meia'
-                      ? 0
-                      : 1)
-                ),
-              0
-            );
-            const totalMeias = vendasAtivasEv.reduce(
-              (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
-              0
-            );
-            const totalVendidos = totalInteiras + totalMeias;
-            const totalRestantes = Math.max(0, totalCap - totalVendidos);
-
-            const totalMesasVendidas = vendasAtivasEv.reduce(
-              (acc, v) =>
-                acc +
-                Number(
-                  v.qtdMesas ?? (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
-                ),
-              0
-            );
-            const totalMesasRestantes = Math.max(0, totalCapMesas - totalMesasVendidas);
-
-            const bilheteriaAberta = eventoBilheteriaAbertoId === ev.id;
-            const chamadaAberta = eventoChamadaAbertoId === ev.id;
-            const mapaAberto = eventoMapaAbertoId === ev.id;
-            const fotosMapaAtuais = Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [];
-
-            const bolsistasEscalados = listaBolsistasSistema.filter((b) =>
-              Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds.includes(b.id) : false
-            );
-
-            return (
-              <div key={ev.id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3.5">
-                    {ev.cardUrl && (
-                      <img
-                        src={ev.cardUrl}
-                        alt={ev.titulo}
-                        className="w-16 h-16 rounded-xl object-cover shadow-md shrink-0"
-                      />
-                    )}
+            {!apenasEquipeBolsistas &&
+              (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto') && (
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 space-y-2.5">
+                  <p className="text-xs font-bold uppercase text-amber-950">
+                    Configuração de Mesas
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="font-bold text-zinc-900 flex items-center gap-1.5">
-                          <Calendar size={16} className="text-[#D81B60]" /> {ev.titulo}
-                        </h4>
-                        {ev.apenasEquipeBolsistas ? (
-                          <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-bold uppercase">
-                            Equipe / Bolsistas
-                          </span>
-                        ) : (
-                          <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                            Bilheteria Ativa ({sessoes.length} dia(s))
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="text-xs text-zinc-600 mt-1">
-                        📍 <strong>{ev.local}</strong>
-                        {temIndivEv &&
-                          ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso} | Meia: R$ ${
-                            ev.valorMeia ?? (Number(ev.valorIngresso || 0) / 2).toFixed(2)
-                          }`}
-                        {temMesasEv &&
-                          ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
-                            ev.valorMesa || 0
-                          ).toFixed(2)}`}
-                      </p>
-
-                      {!ev.apenasEquipeBolsistas && (
-                        <div className="flex flex-wrap gap-2 mt-1.5 text-[11px] font-bold">
-                          {temIndivEv && (
-                            <>
-                              <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
-                                🎟️ Indiv.: {totalVendidos}/{totalCap} ({totalInteiras} Int. • {totalMeias} Meia)
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
-                                Disp. Indiv.: {totalRestantes}
-                              </span>
-                            </>
-                          )}
-                          {temMesasEv && (
-                            <>
-                              <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-950">
-                                🪑 Mesas: {totalMesasVendidas}/{totalCapMesas}
-                              </span>
-                              <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900">
-                                Disp. Mesas: {totalMesasRestantes}
-                              </span>
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => abrirModalEditarEvento(ev)}
-                      className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
-                    >
-                      <Edit3 size={14} />
-                      Editar
-                    </button>
-
-                    {!ev.apenasEquipeBolsistas && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setEventoBilheteriaAbertoId(bilheteriaAberta ? null : ev.id)
-                        }
-                        className="flex items-center gap-1.5 rounded-lg bg-[#D81B60] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#AD1457]"
-                      >
-                        {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
-                      </button>
-                    )}
-
-                    {temMesasEv && (
-                      <button
-                        type="button"
-                        onClick={() => setEventoMapaAbertoId(mapaAberto ? null : ev.id)}
-                        className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
-                      >
-                        <ImageIcon size={14} />
-                        {mapaAberto ? 'Fechar Mapa' : `Mapa Mesas (${fotosMapaAtuais.length})`}
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={() => setEventoChamadaAbertoId(chamadaAberta ? null : ev.id)}
-                      className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2D0210]"
-                    >
-                      <CheckSquare size={14} />
-                      {chamadaAberta ? 'Fechar Lista' : `Bolsistas (${bolsistasEscalados.length})`}
-                    </button>
-
-                    {!ev.apenasEquipeBolsistas && (
-                      <button
-                        onClick={() => copiarLinkInscricao('evento', ev.id)}
-                        className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-1.5 text-xs font-bold text-[#D81B60] hover:bg-pink-100"
-                      >
-                        {copiadoId === ev.id ? <Check size={14} /> : <Link2 size={14} />}
-                        {copiadoId === ev.id ? 'Copiado!' : 'Link Compra'}
-                      </button>
-                    )}
-
-                    <button
-                      onClick={async () => {
-                        await deleteDoc(doc(db, 'eventos', ev.id));
-                        recarregar();
-                      }}
-                      className="text-zinc-400 hover:text-red-600 p-2"
-                    >
-                      <Trash2 size={18} />
-                    </button>
-                  </div>
-                </div>
-
-                {bilheteriaAberta && (
-                  <div className="p-4 rounded-xl bg-white border border-zinc-200 space-y-3">
-                    <h5 className="text-xs font-bold uppercase text-[#4A041C]">
-                      Resumo de Ingressos por Dia / Sessão
-                    </h5>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      {sessoes.map((s, idx) => {
-                        const vendasDia = vendasAtivasEv.filter(
-                          (v) => v.sessaoId === s.id || v.dataSessao === s.data
-                        );
-                        const intDia = vendasDia.reduce(
-                          (acc, v) =>
-                            acc +
-                            Number(
-                              v.qtdInteira ??
-                                (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
-                                  ? 0
-                                  : v.tipoIngresso === 'meia'
-                                  ? 0
-                                  : 1)
-                            ),
-                          0
-                        );
-                        const meiaDia = vendasDia.reduce(
-                          (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
-                          0
-                        );
-                        const vendidosDia = intDia + meiaDia;
-                        const capDia = Number(s.capacidadeTotal || 0);
-                        const restDia = Math.max(0, capDia - vendidosDia);
-
-                        const mesasDia = vendasDia.reduce(
-                          (acc, v) =>
-                            acc +
-                            Number(
-                              v.qtdMesas ??
-                                (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
-                            ),
-                          0
-                        );
-                        const capMesasDia = Number(s.capacidadeMesas || 0);
-                        const restMesasDia = Math.max(0, capMesasDia - mesasDia);
-
-                        const receitaDia = vendasDia.reduce(
-                          (acc, v) => acc + Number(v.valor || 0),
-                          0
-                        );
-
-                        return (
-                          <div
-                            key={s.id || idx}
-                            className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-2"
-                          >
-                            <div className="flex justify-between font-bold text-[#4A041C]">
-                              <span>
-                                Dia {idx + 1}: {s.data?.split('-').reverse().join('/')} ({s.horaInicio} às {s.horaFim})
-                              </span>
-                              <span>R$ {receitaDia.toFixed(2)}</span>
-                            </div>
-                            {temIndivEv && (
-                              <div className="grid grid-cols-3 gap-1 text-center pt-1">
-                                <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                  <span className="block text-[10px] text-zinc-500">Inteiras</span>
-                                  <strong>{intDia}</strong>
-                                </div>
-                                <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                  <span className="block text-[10px] text-zinc-500">Meias</span>
-                                  <strong>{meiaDia}</strong>
-                                </div>
-                                <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                  <span className="block text-[10px]">Disp. Indiv.</span>
-                                  <strong>{restDia} / {capDia}</strong>
-                                </div>
-                              </div>
-                            )}
-                            {temMesasEv && (
-                              <div className="grid grid-cols-2 gap-1 text-center pt-1">
-                                <div className="p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-950">
-                                  <span className="block text-[10px]">Mesas Vendidas</span>
-                                  <strong>{mesasDia}</strong>
-                                </div>
-                                <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                  <span className="block text-[10px]">Mesas Disp.</span>
-                                  <strong>{restMesasDia} / {capMesasDia}</strong>
-                                </div>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-
-                    <div className="pt-2 border-t border-zinc-200">
-                      <p className="text-[11px] font-bold uppercase text-zinc-600 mb-2">
-                        Lista de Compradores ({vendasEvento.length})
-                      </p>
-                      {vendasEvento.length === 0 ? (
-                        <p className="text-xs text-zinc-400">Nenhum ingresso vendido ainda.</p>
-                      ) : (
-                        <div className="max-h-48 overflow-y-auto divide-y divide-zinc-100 text-xs">
-                          {vendasEvento.map((v) => (
-                            <div key={v.id} className="py-2 flex items-center justify-between">
-                              <div>
-                                <strong className="text-zinc-900">{v.alunoNomeAvulso || v.alunoNome || v.compradorNome}</strong>
-                                <span className="block text-[11px] text-zinc-500">
-                                  Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'}
-                                  {Number(v.qtdInteira || 0) > 0 || Number(v.qtdMeia || 0) > 0
-                                    ? ` • ${v.qtdInteira ?? 0} Inteira(s), ${v.qtdMeia ?? 0} Meia(s)`
-                                    : ''}
-                                  {Array.isArray(v.numerosMesas) && v.numerosMesas.length > 0
-                                    ? ` • Mesa(s) nº ${v.numerosMesas
-                                        .map((n) => String(n).padStart(2, '0'))
-                                        .join(', ')}`
-                                    : Number(v.qtdMesas || 0) > 0
-                                    ? ` • ${v.qtdMesas} Mesa(s)`
-                                    : ''}
-                                </span>
-                              </div>
-                              <div className="text-right">
-                                <strong className="text-zinc-900 block">
-                                  R$ {Number(v.valor || 0).toFixed(2)}
-                                </strong>
-                                <span
-                                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                    v.status === 'pago'
-                                      ? 'bg-emerald-100 text-emerald-800'
-                                      : 'bg-amber-100 text-amber-800'
-                                  }`}
-                                >
-                                  {v.status === 'pago' ? 'Pago' : 'Aguardando MP'}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {mapaAberto && temMesasEv && (
-                  <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                      <div>
-                        <h5 className="text-xs font-bold uppercase text-amber-950">
-                          Fotos do Mapa de Mesas ({fotosMapaAtuais.length})
-                        </h5>
-                        <p className="text-[11px] text-zinc-500">
-                          Adicione ou remova fotos do layout das mesas para os compradores visualizarem.
-                        </p>
-                      </div>
-                      <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white cursor-pointer transition shrink-0">
-                        <ImageIcon size={14} /> + Adicionar Foto do Mapa
-                        <input
-                          type="file"
-                          accept="image/*"
-                          className="hidden"
-                          onChange={(e) =>
-                            handleAdicionarFotoMapaEventoExistente(ev, e.target.files[0])
-                          }
-                        />
+                      <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                        Valor por Mesa (R$)
                       </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        required
+                        placeholder="200.00"
+                        value={valorMesaEvento}
+                        onChange={(e) => setValorMesaEvento(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                      />
                     </div>
+                    <div>
+                      <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                        Lugares por Mesa
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={lugaresPorMesaEvento}
+                        onChange={(e) => setLugaresPorMesaEvento(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                      />
+                    </div>
+                  </div>
 
-                    {fotosMapaAtuais.length === 0 ? (
-                      <p className="text-xs text-zinc-400">
-                        Nenhuma foto do mapa cadastrada ainda. Os clientes já podem escolher os números das mesas mesmo sem foto.
-                      </p>
-                    ) : (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                        {fotosMapaAtuais.map((url, idx) => (
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                      Fotos do Mapa de Mesas (Opcional — pode adicionar depois)
+                    </label>
+                    <label className="flex items-center justify-center gap-2 w-full p-2.5 border border-dashed border-amber-400 rounded-xl cursor-pointer bg-white hover:bg-amber-50 text-xs font-bold text-amber-900 transition">
+                      <ImageIcon size={15} />
+                      <span>+ Adicionar Foto do Mapa</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleAdicionarFotoMapaEvento(e.target.files[0])}
+                      />
+                    </label>
+                    {fotosMapaMesasEvento.length > 0 && (
+                      <div className="grid grid-cols-3 gap-2 mt-2">
+                        {fotosMapaMesasEvento.map((url, idx) => (
                           <div
                             key={idx}
-                            className="relative rounded-xl overflow-hidden shadow-md bg-zinc-950"
+                            className="relative rounded-lg overflow-hidden shadow-md bg-zinc-950"
                           >
                             <img
                               src={url}
-                              alt={`Mapa Mesa ${idx + 1}`}
-                              className="w-full h-28 object-cover"
+                              alt={`Mapa ${idx + 1}`}
+                              className="w-full h-16 object-cover"
                             />
                             <button
                               type="button"
-                              onClick={() => handleRemoverFotoMapaEventoExistente(ev, idx)}
-                              className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-red-600 text-white p-1 rounded-full transition"
-                              title="Remover foto"
+                              onClick={() =>
+                                setFotosMapaMesasEvento((prev) =>
+                                  prev.filter((_, i) => i !== idx)
+                                )
+                              }
+                              className="absolute top-1 right-1 bg-black/75 text-white p-0.5 rounded-full"
                             >
-                              <X size={13} />
+                              <X size={12} />
                             </button>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
-                )}
+                </div>
+              )}
 
-                {chamadaAberta && (
-                  <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-2">
-                    <p className="text-xs font-bold uppercase text-[#4A041C]">
-                      Chamada dos Bolsistas ({ev.local})
-                    </p>
-                    {bolsistasEscalados.length === 0 ? (
-                      <p className="text-xs text-zinc-500">Nenhum bolsista escalado.</p>
-                    ) : (
-                      <div className="divide-y divide-zinc-100">
-                        {bolsistasEscalados.map((b) => {
-                          const dataIsoEv = ev.data?.includes('/')
-                            ? ev.data.split('/').reverse().join('-')
-                            : ev.data || '';
-                          const chaveAtiv = `${dataIsoEv}_evento_${ev.id}`;
-                          const reg = presencasBolsistas.find(
-                            (p) => p.atividadeChave === chaveAtiv && p.bolsistaId === b.id
+            <div>
+              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                Card Oficial do Evento (Opcional)
+              </label>
+              <label className="flex flex-col items-center justify-center w-full p-3 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-zinc-50 hover:bg-pink-50/40 hover:border-[#D81B60] transition">
+                <div className="flex items-center gap-2 text-xs font-bold text-[#4A041C]">
+                  <ImageIcon size={16} className="text-[#D81B60]" />
+                  <span>{cardEventoUrl ? 'Trocar Cartaz' : 'Selecionar Arte (JPG/PNG)'}</span>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => processarImagemCard(e.target.files[0], setCardEventoUrl)}
+                />
+              </label>
+              {cardEventoUrl && (
+                <div className="relative mt-2 aspect-[16/10] w-full rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] bg-zinc-950">
+                  <img src={cardEventoUrl} alt="Prévia" className="w-full h-full object-cover object-center" />
+                  <button
+                    type="button"
+                    onClick={() => setCardEventoUrl('')}
+                    className="absolute top-2 right-2 bg-black/70 text-white p-1 rounded-full"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                Local / Teatro / Espaço
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="Ex: Cine Teatro Recreio / Studio No Compasso"
+                value={localEvento}
+                onChange={(e) => setLocalEvento(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+              />
+            </div>
+
+            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-1.5">
+              <label className="block text-[11px] font-bold uppercase text-zinc-700 flex items-center gap-1">
+                <MapPin size={13} className="text-[#D81B60]" /> Link Google Maps do Local (GPS)
+              </label>
+              <input
+                type="url"
+                placeholder="Cole a URL do Google Maps (ou vazio para Studio)"
+                value={linkMapsEvento}
+                onChange={(e) => setLinkMapsEvento(e.target.value)}
+                className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs text-zinc-900"
+              />
+              <p className="text-[10px] font-semibold text-zinc-500">
+                {linkMapsEvento
+                  ? coordsDetectadas
+                    ? `✅ Coordenadas detectadas: ${coordsDetectadas.lat}, ${coordsDetectadas.lng}`
+                    : '⚠️ Link sem coordenadas exatas — será usado o GPS padrão do Studio.'
+                  : '📍 Usando GPS padrão do Studio No Compasso (Estr. das Placas, 1909).'}
+              </p>
+            </div>
+
+            {listaBolsistasSistema.length > 0 && (
+              <div className="p-3 rounded-xl bg-cyan-50/70 border border-cyan-300 space-y-2">
+                <label className="block text-xs font-bold uppercase text-cyan-950 flex items-center gap-1.5">
+                  <Users size={14} /> Escalar Bolsistas ({bolsistasEventoIds.length})
+                </label>
+                <div className="max-h-32 overflow-y-auto space-y-1">
+                  {listaBolsistasSistema.map((b) => (
+                    <label
+                      key={b.id}
+                      className="flex items-center gap-2 p-1.5 rounded-lg bg-white border border-cyan-200 text-xs cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={bolsistasEventoIds.includes(b.id)}
+                        onChange={() => toggleBolsistaEvento(b.id)}
+                        className="accent-[#4A041C]"
+                      />
+                      <span className="font-semibold text-zinc-800">{b.nome}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Descrição</label>
+              <textarea
+                rows="2"
+                value={descEvento}
+                onChange={(e) => setDescEvento(e.target.value)}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-[#D81B60] py-3 text-xs font-bold uppercase tracking-wider text-white hover:bg-[#AD1457]"
+            >
+              Publicar Evento & Bilheteria
+            </button>
+          </form>
+        </div>
+
+        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
+          <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
+            Eventos, Bilheteria & Escalas ({eventos.length})
+          </h3>
+          <div className="space-y-4">
+            {eventos.map((ev) => {
+              const sessoes =
+                Array.isArray(ev.sessoes) && ev.sessoes.length > 0
+                  ? ev.sessoes
+                  : [
+                      {
+                        id: 'sessao_1',
+                        data: ev.data,
+                        horaInicio: ev.horaInicio,
+                        horaFim: ev.horaFim,
+                        capacidadeTotal: ev.capacidadeGeral || 100,
+                      },
+                    ];
+
+              const vendasEvento = (financeiro || []).filter(
+                (f) => f.eventoId === ev.id || f.referenciaId === ev.id
+              );
+
+              const modVendaEv = ev.modalidadeVenda || 'individuais';
+              const temIndivEv =
+                !ev.apenasEquipeBolsistas &&
+                (modVendaEv === 'individuais' || modVendaEv === 'misto');
+              const temMesasEv =
+                !ev.apenasEquipeBolsistas &&
+                (modVendaEv === 'mesas' || modVendaEv === 'misto');
+
+              const totalCap = sessoes.reduce(
+                (acc, s) => acc + Number(s.capacidadeTotal || 0),
+                0
+              );
+              const totalCapMesas = sessoes.reduce(
+                (acc, s) => acc + Number(s.capacidadeMesas || 0),
+                0
+              );
+              const vendasAtivasEv = vendasEvento.filter(
+                (v) => v.status !== 'cancelado' && v.status !== 'estornado'
+              );
+              const totalInteiras = vendasAtivasEv.reduce(
+                (acc, v) =>
+                  acc +
+                  Number(
+                    v.qtdInteira ??
+                      (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+                        ? 0
+                        : v.tipoIngresso === 'meia'
+                        ? 0
+                        : 1)
+                  ),
+                0
+              );
+              const totalMeias = vendasAtivasEv.reduce(
+                (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
+                0
+              );
+              const totalVendidos = totalInteiras + totalMeias;
+              const totalRestantes = Math.max(0, totalCap - totalVendidos);
+
+              const totalMesasVendidas = vendasAtivasEv.reduce(
+                (acc, v) =>
+                  acc +
+                  Number(
+                    v.qtdMesas ?? (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+                  ),
+                0
+              );
+              const totalMesasRestantes = Math.max(0, totalCapMesas - totalMesasVendidas);
+
+              const bilheteriaAberta = eventoBilheteriaAbertoId === ev.id;
+              const chamadaAberta = eventoChamadaAbertoId === ev.id;
+              const mapaAberto = eventoMapaAbertoId === ev.id;
+              const fotosMapaAtuais = Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [];
+
+              const bolsistasEscalados = listaBolsistasSistema.filter((b) =>
+                Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds.includes(b.id) : false
+              );
+
+              return (
+                <div key={ev.id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5">
+                      {ev.cardUrl && (
+                        <img
+                          src={ev.cardUrl}
+                          alt={ev.titulo}
+                          className="w-16 h-16 rounded-xl object-cover shadow-md shrink-0"
+                        />
+                      )}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h4 className="font-bold text-zinc-900 flex items-center gap-1.5">
+                            <Calendar size={16} className="text-[#D81B60]" /> {ev.titulo}
+                          </h4>
+                          {ev.apenasEquipeBolsistas ? (
+                            <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-bold uppercase">
+                              Equipe / Bolsistas
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                              Bilheteria Ativa ({sessoes.length} dia(s))
+                            </span>
+                          )}
+                        </div>
+
+                        <p className="text-xs text-zinc-600 mt-1">
+                          📍 <strong>{ev.local}</strong>
+                          {temIndivEv &&
+                            ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso} | Meia: R$ ${
+                              ev.valorMeia ?? (Number(ev.valorIngresso || 0) / 2).toFixed(2)
+                            }`}
+                          {temMesasEv &&
+                            ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
+                              ev.valorMesa || 0
+                            ).toFixed(2)}`}
+                        </p>
+
+                        {!ev.apenasEquipeBolsistas && (
+                          <div className="flex flex-wrap gap-2 mt-1.5 text-[11px] font-bold">
+                            {temIndivEv && (
+                              <>
+                                <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
+                                  🎟️ Indiv.: {totalVendidos}/{totalCap} ({totalInteiras} Int. • {totalMeias} Meia)
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
+                                  Disp. Indiv.: {totalRestantes}
+                                </span>
+                              </>
+                            )}
+                            {temMesasEv && (
+                              <>
+                                <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-950">
+                                  🪑 Mesas: {totalMesasVendidas}/{totalCapMesas}
+                                </span>
+                                <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900">
+                                  Disp. Mesas: {totalMesasRestantes}
+                                </span>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => abrirModalEditarEvento(ev)}
+                        className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                      >
+                        <Edit3 size={14} />
+                        Editar
+                      </button>
+
+                      {!ev.apenasEquipeBolsistas && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEventoBilheteriaAbertoId(bilheteriaAberta ? null : ev.id)
+                          }
+                          className="flex items-center gap-1.5 rounded-lg bg-[#D81B60] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#AD1457]"
+                        >
+                          {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
+                        </button>
+                      )}
+
+                      {temMesasEv && (
+                        <button
+                          type="button"
+                          onClick={() => setEventoMapaAbertoId(mapaAberto ? null : ev.id)}
+                          className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+                        >
+                          <ImageIcon size={14} />
+                          {mapaAberto ? 'Fechar Mapa' : `Mapa Mesas (${fotosMapaAtuais.length})`}
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => setEventoChamadaAbertoId(chamadaAberta ? null : ev.id)}
+                        className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2D0210]"
+                      >
+                        <CheckSquare size={14} />
+                        {chamadaAberta ? 'Fechar Lista' : `Bolsistas (${bolsistasEscalados.length})`}
+                      </button>
+
+                      {!ev.apenasEquipeBolsistas && (
+                        <button
+                          onClick={() => copiarLinkInscricao('evento', ev.id)}
+                          className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-1.5 text-xs font-bold text-[#D81B60] hover:bg-pink-100"
+                        >
+                          {copiadoId === ev.id ? <Check size={14} /> : <Link2 size={14} />}
+                          {copiadoId === ev.id ? 'Copiado!' : 'Link Compra'}
+                        </button>
+                      )}
+
+                      <button
+                        onClick={async () => {
+                          await deleteDoc(doc(db, 'eventos', ev.id));
+                          recarregar();
+                        }}
+                        className="text-zinc-400 hover:text-red-600 p-2"
+                      >
+                        <Trash2 size={18} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {bilheteriaAberta && (
+                    <div className="p-4 rounded-xl bg-white border border-zinc-200 space-y-3">
+                      <h5 className="text-xs font-bold uppercase text-[#4A041C]">
+                        Resumo de Ingressos por Dia / Sessão
+                      </h5>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        {sessoes.map((s, idx) => {
+                          const vendasDia = vendasAtivasEv.filter(
+                            (v) => v.sessaoId === s.id || v.dataSessao === s.data
                           );
+                          const intDia = vendasDia.reduce(
+                            (acc, v) =>
+                              acc +
+                              Number(
+                                v.qtdInteira ??
+                                  (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+                                    ? 0
+                                    : v.tipoIngresso === 'meia'
+                                    ? 0
+                                    : 1)
+                              ),
+                            0
+                          );
+                          const meiaDia = vendasDia.reduce(
+                            (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
+                            0
+                          );
+                          const vendidosDia = intDia + meiaDia;
+                          const capDia = Number(s.capacidadeTotal || 0);
+                          const restDia = Math.max(0, capDia - vendidosDia);
+
+                          const mesasDia = vendasDia.reduce(
+                            (acc, v) =>
+                              acc +
+                              Number(
+                                v.qtdMesas ??
+                                  (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+                              ),
+                            0
+                          );
+                          const capMesasDia = Number(s.capacidadeMesas || 0);
+                          const restMesasDia = Math.max(0, capMesasDia - mesasDia);
+
+                          const receitaDia = vendasDia.reduce(
+                            (acc, v) => acc + Number(v.valor || 0),
+                            0
+                          );
+
                           return (
                             <div
-                              key={b.id}
-                              className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                              key={s.id || idx}
+                              className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-2"
                             >
-                              <strong className="text-zinc-900">{b.nome}</strong>
-                              <div className="flex gap-1.5">
-                                {[
-                                  { id: 'presente', label: '✅ Presente', cor: 'bg-emerald-600 text-white' },
-                                  { id: 'falta', label: '❌ Falta', cor: 'bg-red-600 text-white' },
-                                  { id: 'justificada', label: '⚠️ Justificada', cor: 'bg-amber-500 text-white' },
-                                ].map((st) => (
-                                  <button
-                                    key={st.id}
-                                    type="button"
-                                    onClick={() => handleMarcarPresencaEventoAdmin(ev, b, st.id)}
-                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition ${
-                                      reg?.status === st.id
-                                        ? st.cor
-                                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                                    }`}
-                                  >
-                                    {st.label}
-                                  </button>
-                                ))}
+                              <div className="flex justify-between font-bold text-[#4A041C]">
+                                <span>
+                                  Dia {idx + 1}: {s.data?.split('-').reverse().join('/')} ({s.horaInicio} às {s.horaFim})
+                                </span>
+                                <span>R$ {receitaDia.toFixed(2)}</span>
                               </div>
+                              {temIndivEv && (
+                                <div className="grid grid-cols-3 gap-1 text-center pt-1">
+                                  <div className="p-1.5 rounded bg-white border border-zinc-200">
+                                    <span className="block text-[10px] text-zinc-500">Inteiras</span>
+                                    <strong>{intDia}</strong>
+                                  </div>
+                                  <div className="p-1.5 rounded bg-white border border-zinc-200">
+                                    <span className="block text-[10px] text-zinc-500">Meias</span>
+                                    <strong>{meiaDia}</strong>
+                                  </div>
+                                  <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                                    <span className="block text-[10px]">Disp. Indiv.</span>
+                                    <strong>{restDia} / {capDia}</strong>
+                                  </div>
+                                </div>
+                              )}
+                              {temMesasEv && (
+                                <div className="grid grid-cols-2 gap-1 text-center pt-1">
+                                  <div className="p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-950">
+                                    <span className="block text-[10px]">Mesas Vendidas</span>
+                                    <strong>{mesasDia}</strong>
+                                  </div>
+                                  <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                                    <span className="block text-[10px]">Mesas Disp.</span>
+                                    <strong>{restMesasDia} / {capMesasDia}</strong>
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           );
                         })}
                       </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-                {eventoEditando && formEditEvento && (
+
+                      <div className="pt-2 border-t border-zinc-200">
+                        <p className="text-[11px] font-bold uppercase text-zinc-600 mb-2">
+                          Lista de Compradores ({vendasEvento.length})
+                        </p>
+                        {vendasEvento.length === 0 ? (
+                          <p className="text-xs text-zinc-400">Nenhum ingresso vendido ainda.</p>
+                        ) : (
+                          <div className="max-h-48 overflow-y-auto divide-y divide-zinc-100 text-xs">
+                            {vendasEvento.map((v) => (
+                              <div key={v.id} className="py-2 flex items-center justify-between">
+                                <div>
+                                  <strong className="text-zinc-900">{v.alunoNomeAvulso || v.alunoNome || v.compradorNome}</strong>
+                                  <span className="block text-[11px] text-zinc-500">
+                                    Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'}
+                                    {Number(v.qtdInteira || 0) > 0 || Number(v.qtdMeia || 0) > 0
+                                      ? ` • ${v.qtdInteira ?? 0} Inteira(s), ${v.qtdMeia ?? 0} Meia(s)`
+                                      : ''}
+                                    {Array.isArray(v.numerosMesas) && v.numerosMesas.length > 0
+                                      ? ` • Mesa(s) nº ${v.numerosMesas
+                                          .map((n) => String(n).padStart(2, '0'))
+                                          .join(', ')}`
+                                      : Number(v.qtdMesas || 0) > 0
+                                      ? ` • ${v.qtdMesas} Mesa(s)`
+                                      : ''}
+                                  </span>
+                                </div>
+                                <div className="text-right">
+                                  <strong className="text-zinc-900 block">
+                                    R$ {Number(v.valor || 0).toFixed(2)}
+                                  </strong>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                                      v.status === 'pago'
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                    }`}
+                                  >
+                                    {v.status === 'pago' ? 'Pago' : 'Aguardando MP'}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {mapaAberto && temMesasEv && (
+                    <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                          <h5 className="text-xs font-bold uppercase text-amber-950">
+                            Fotos do Mapa de Mesas ({fotosMapaAtuais.length})
+                          </h5>
+                          <p className="text-[11px] text-zinc-500">
+                            Adicione ou remova fotos do layout das mesas para os compradores visualizarem.
+                          </p>
+                        </div>
+                        <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white cursor-pointer transition shrink-0">
+                          <ImageIcon size={14} /> + Adicionar Foto do Mapa
+                          <input
+                            type="file"
+                            accept="image/*"
+                            className="hidden"
+                            onChange={(e) =>
+                              handleAdicionarFotoMapaEventoExistente(ev, e.target.files[0])
+                            }
+                          />
+                        </label>
+                      </div>
+
+                      {fotosMapaAtuais.length === 0 ? (
+                        <p className="text-xs text-zinc-400">
+                          Nenhuma foto do mapa cadastrada ainda. Os clientes já podem escolher os números das mesas mesmo sem foto.
+                        </p>
+                      ) : (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                          {fotosMapaAtuais.map((url, idx) => (
+                            <div
+                              key={idx}
+                              className="relative rounded-xl overflow-hidden shadow-md bg-zinc-950"
+                            >
+                              <img
+                                src={url}
+                                alt={`Mapa Mesa ${idx + 1}`}
+                                className="w-full h-28 object-cover"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => handleRemoverFotoMapaEventoExistente(ev, idx)}
+                                className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-red-600 text-white p-1 rounded-full transition"
+                                title="Remover foto"
+                              >
+                                <X size={13} />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {chamadaAberta && (
+                    <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-2">
+                      <p className="text-xs font-bold uppercase text-[#4A041C]">
+                        Chamada dos Bolsistas ({ev.local})
+                      </p>
+                      {bolsistasEscalados.length === 0 ? (
+                        <p className="text-xs text-zinc-500">Nenhum bolsista escalado.</p>
+                      ) : (
+                        <div className="divide-y divide-zinc-100">
+                          {bolsistasEscalados.map((b) => {
+                            const dataIsoEv = ev.data?.includes('/')
+                              ? ev.data.split('/').reverse().join('-')
+                              : ev.data || '';
+                            const chaveAtiv = `${dataIsoEv}_evento_${ev.id}`;
+                            const reg = presencasBolsistas.find(
+                              (p) => p.atividadeChave === chaveAtiv && p.bolsistaId === b.id
+                            );
+                            return (
+                              <div
+                                key={b.id}
+                                className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                              >
+                                <strong className="text-zinc-900">{b.nome}</strong>
+                                <div className="flex gap-1.5">
+                                  {[
+                                    { id: 'presente', label: '✅ Presente', cor: 'bg-emerald-600 text-white' },
+                                    { id: 'falta', label: '❌ Falta', cor: 'bg-red-600 text-white' },
+                                    { id: 'justificada', label: '⚠️ Justificada', cor: 'bg-amber-500 text-white' },
+                                  ].map((st) => (
+                                    <button
+                                      key={st.id}
+                                      type="button"
+                                      onClick={() => handleMarcarPresencaEventoAdmin(ev, b, st.id)}
+                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition ${
+                                        reg?.status === st.id
+                                          ? st.cor
+                                          : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                                      }`}
+                                    >
+                                      {st.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {eventoEditando && formEditEvento && (
         <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 overflow-y-auto">
           <form
             onSubmit={handleSalvarEdicaoCompletaEvento}
@@ -4932,8 +4929,6 @@ export default function AdminGestao({
           </form>
         </div>
       )}
-        </div>
-      </div>
     </div>
   );
 }
