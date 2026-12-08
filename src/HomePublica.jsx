@@ -3,8 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import {
   collection,
   getDocs,
-  query,
-  where,
   doc,
   addDoc,
   runTransaction,
@@ -67,6 +65,27 @@ function obterPrecoUnitarioProduto(prod) {
   return temPromo ? precoPromo : precoBase;
 }
 
+function verificarCursoFinalizado(curso, hojeIso) {
+  if (curso?.ativo === false) return true;
+  const datas = Array.isArray(curso?.datasAulas)
+    ? [...curso.datasAulas].filter(Boolean).sort()
+    : [];
+  if (datas.length > 0) {
+    const ultimaData = datas[datas.length - 1];
+    return ultimaData < hojeIso;
+  }
+  return false;
+}
+
+function obterTimestampCriacao(item) {
+  if (item?.criadoEm) return String(item.criadoEm);
+  if (item?.dataInicioCurso) return String(item.dataInicioCurso);
+  if (Array.isArray(item?.datasAulas) && item.datasAulas.length > 0) {
+    return [...item.datasAulas].filter(Boolean).sort()[0] || '9999-12-31';
+  }
+  return '9999-12-31';
+}
+
 export default function HomePublica() {
   const navigate = useNavigate();
   const [perfilSelecionado, setPerfilSelecionado] = useState(null);
@@ -113,20 +132,30 @@ export default function HomePublica() {
     const carregarDadosPublicos = async () => {
       try {
         const [snapCursos, snapEventos, listaProdutos, snapEditais] = await Promise.all([
-          getDocs(query(collection(db, 'cursos'), where('ativo', '==', true))),
+          getDocs(collection(db, 'cursos')),
           getDocs(collection(db, 'eventos')),
           buscarProdutosAtivos(),
           getDocs(collection(db, 'editais_bolsas')).catch(() => ({ docs: [] })),
         ]);
 
-        const listaCursos = snapCursos.docs.map((d) => ({
-          id: d.id,
-          ...d.data(),
-        }));
+        const listaCursos = snapCursos.docs
+          .map((d) => ({
+            id: d.id,
+            ...d.data(),
+          }))
+          .filter((c) => c.visivelHome !== false)
+          .sort((a, b) =>
+            obterTimestampCriacao(a).localeCompare(obterTimestampCriacao(b))
+          );
 
         const listaEventos = snapEventos.docs
           .map((d) => ({ id: d.id, ...d.data() }))
-          .filter((ev) => ev.ativo !== false && !ev.apenasEquipeBolsistas)
+          .filter(
+            (ev) =>
+              ev.ativo !== false &&
+              !ev.apenasEquipeBolsistas &&
+              ev.visivelHome !== false
+          )
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
         const hojeIso = new Date().toISOString().split('T')[0];
@@ -161,11 +190,20 @@ export default function HomePublica() {
     }
   };
 
+  const hojeIso = new Date().toISOString().split('T')[0];
+
   const cursosFiltrados = cursos.filter((c) => {
     if (filtro === 'todos') return true;
     if (filtro === 'ferias') return c.tipo === 'ferias';
     return (c.frente || 'Dança de Salão') === filtro;
   });
+
+  const cursosAtivosHome = cursosFiltrados.filter(
+    (c) => !verificarCursoFinalizado(c, hojeIso)
+  );
+  const cursosArquivadosHome = cursosFiltrados.filter((c) =>
+    verificarCursoFinalizado(c, hojeIso)
+  );
 
   const categoriasProdutosDisponiveis = Array.from(
     new Set(produtos.map((p) => p.categoria).filter(Boolean))
@@ -763,7 +801,7 @@ export default function HomePublica() {
           </div>
         </div>
 
-        {cursosFiltrados.length === 0 ? (
+        {cursosAtivosHome.length === 0 && cursosArquivadosHome.length === 0 ? (
           <div className="rounded-2xl border border-zinc-800 bg-[#16161B] p-12 text-center text-zinc-400">
             <p className="text-lg font-semibold text-zinc-200">
               Novas turmas de Dança de Salão e Ballet sendo preparadas!
@@ -773,10 +811,33 @@ export default function HomePublica() {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {cursosFiltrados.map((curso) => (
-              <CourseCard key={curso.id} curso={curso} />
-            ))}
+          <div className="space-y-12">
+            {cursosAtivosHome.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {cursosAtivosHome.map((curso) => (
+                  <CourseCard key={curso.id} curso={curso} />
+                ))}
+              </div>
+            )}
+
+            {cursosArquivadosHome.length > 0 && (
+              <div className="pt-8 border-t border-zinc-800/80 space-y-5">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-500">
+                    Histórico de Turmas
+                  </span>
+                  <h3 className="text-xl font-bold uppercase font-condensed text-zinc-400 mt-0.5">
+                    Cursos & Turmas Finalizados ({cursosArquivadosHome.length})
+                  </h3>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 opacity-80">
+                  {cursosArquivadosHome.map((curso) => (
+                    <CourseCard key={curso.id} curso={curso} encerrado />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </section>
