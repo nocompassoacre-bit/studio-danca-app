@@ -75,6 +75,95 @@ function calcularQuintoDiaUtilPagamento(mesReferencia) {
   return { iso, br };
 }
 
+/**
+ * Extrai todos os IDs de professores escalados em um curso,
+ * priorizando `profsIds` (usado pelo AdminGestao) e fazendo fallback
+ * para `professoresIds`, `professoresEscalados`, `profId` e matrículas de prof.
+ */
+function extrairIdsProfessoresCurso(curso, matriculas = [], usuarios = []) {
+  if (!curso) return [];
+  const ids = new Set();
+
+  if (Array.isArray(curso.profsIds)) {
+    curso.profsIds.forEach((id) => id && ids.add(String(id)));
+  }
+  if (Array.isArray(curso.professoresIds)) {
+    curso.professoresIds.forEach((id) => id && ids.add(String(id)));
+  }
+  if (Array.isArray(curso.professoresEscalados)) {
+    curso.professoresEscalados.forEach((p) => {
+      const id = typeof p === 'string' ? p : p?.id;
+      if (id) ids.add(String(id));
+    });
+  }
+  if (curso.profId) {
+    ids.add(String(curso.profId));
+  }
+
+  matriculas.forEach((m) => {
+    if (m.cursoId !== curso.id || m.status === 'cancelada' || !m.alunoId) return;
+    const uObj = usuarios.find((u) => u.id === m.alunoId);
+    const isProfMat =
+      m.roleParticipante === 'prof' ||
+      (Array.isArray(uObj?.roles) ? uObj.roles.includes('prof') : uObj?.role === 'prof');
+    if (isProfMat) {
+      ids.add(String(m.alunoId));
+    }
+  });
+
+  return Array.from(ids);
+}
+
+/**
+ * Calcula a divisão de um valor pago de curso:
+ * - 50% para o Studio
+ * - 50% dividido igualmente pela quantidade de professores escalados no curso
+ */
+function calcularRateioCurso(valorReceita, qtdProfessores) {
+  const valor = Number(valorReceita || 0);
+  const nProfs = Math.max(0, Number(qtdProfessores || 0));
+
+  if (valor <= 0 || nProfs <= 0) {
+    return {
+      qtdProfs: nProfs,
+      pctStudio: 50,
+      pctDocenteTotal: nProfs > 0 ? 50 : 0,
+      pctPorProfessor: nProfs > 0 ? Number((50 / nProfs).toFixed(2)) : 0,
+      valorStudio: Number(valor.toFixed(2)),
+      cotaDocenteTotal: 0,
+      valorPorProfessor: 0,
+    };
+  }
+
+  const cotaDocenteTotal = Number((valor * 0.5).toFixed(2));
+  const valorPorProfessor = Number((cotaDocenteTotal / nProfs).toFixed(2));
+  const valorStudio = Number((valor - cotaDocenteTotal).toFixed(2));
+  const pctPorProfessor = Number((50 / nProfs).toFixed(2));
+
+  return {
+    qtdProfs: nProfs,
+    pctStudio: 50,
+    pctDocenteTotal: 50,
+    pctPorProfessor,
+    valorStudio,
+    cotaDocenteTotal,
+    valorPorProfessor,
+  };
+}
+
+function normalizarCompetencia(item) {
+  const raw = item.mesReferencia || item.dataPagamento || item.dataVencimento || item.criadoEm || '';
+  if (!raw) return '';
+  if (/^\d{4}-\d{2}/.test(raw)) {
+    return raw.slice(0, 7);
+  }
+  const matchBr = raw.match(/^(\d{2})\/(\d{2})\/(\d{4})/);
+  if (matchBr) {
+    return `${matchBr[3]}-${matchBr[2]}`;
+  }
+  return String(raw);
+}
+
 export default function AdminFinanceiro({
   financeiro = [],
   cursos = [],
@@ -163,6 +252,14 @@ export default function AdminFinanceiro({
 
   const minhaSenhaFinanceiraSalva = (meuPerfilAtual.senhaFinanceira || '').trim();
 
+  const mapaProfsPorCurso = useMemo(() => {
+    const mapa = {};
+    cursos.forEach((c) => {
+      mapa[c.id] = extrairIdsProfessoresCurso(c, matriculas, usuarios);
+    });
+    return mapa;
+  }, [cursos, matriculas, usuarios]);
+
   const radarMensalidades = useMemo(() => {
     const hoje = new Date();
     hoje.setHours(0, 0, 0, 0);
@@ -191,9 +288,9 @@ export default function AdminFinanceiro({
           id: f.id,
           alunoId: f.alunoId,
           alunoNome: alunoObj?.nome || f.alunoNomeAvulso || f.alunoNome || 'Aluno(a)',
-          email: (alunoObj?.email || f.email || '').trim(),
+          email: (alunoObj?.email || f.alunoEmail || f.email || '').trim(),
           telefone: foneBruto.replace(/\D/g, ''),
-          cursoTitulo: cursoObj?.titulo || f.tituloItem || 'Turma / Mensalidade',
+          cursoTitulo: cursoObj?.titulo || f.tituloItem || f.itemTitulo || 'Turma / Mensalidade',
           valor: Number(f.valor || 0),
           diffDias,
           vencimentoBr: f.dataVencimento.split('-').reverse().join('/'),
@@ -228,7 +325,7 @@ export default function AdminFinanceiro({
           f.alunoId === mat.alunoId &&
           f.cursoId === mat.cursoId &&
           f.status === 'pago' &&
-          (f.dataPagamento || f.dataVencimento || '').startsWith(mesAtualPrefix)
+          normalizarCompetencia(f).startsWith(mesAtualPrefix)
       );
       if (jaPagouMes) return;
 
@@ -364,28 +461,12 @@ export default function AdminFinanceiro({
     [usuarios]
   );
 
-  const mapaProfsPorCurso = useMemo(() => {
-    const mapa = {};
-    cursos.forEach((c) => {
-      const ids = new Set();
-      if (c.profId) ids.add(c.profId);
-      if (Array.isArray(c.professoresIds)) {
-        c.professoresIds.forEach((id) => id && ids.add(id));
-      }
-      matriculas.forEach((m) => {
-        if (m.cursoId !== c.id || m.status === 'cancelada') return;
-        const uObj = usuarios.find((u) => u.id === m.alunoId);
-        const isProfMat =
-          m.roleParticipante === 'prof' ||
-          (Array.isArray(uObj?.roles) ? uObj.roles.includes('prof') : uObj?.role === 'prof');
-        if (isProfMat && m.alunoId) {
-          ids.add(m.alunoId);
-        }
-      });
-      mapa[c.id] = Array.from(ids);
-    });
-    return mapa;
-  }, [cursos, matriculas, usuarios]);
+  const getNomesProfessoresCurso = (cursoId) => {
+    const ids = mapaProfsPorCurso[cursoId] || [];
+    return ids
+      .map((id) => usuarios.find((u) => u.id === id)?.nome)
+      .filter(Boolean);
+  };
 
   const calcularRepasseProfessorMes = (pId, mesRef) => {
     const prazoQuintoDiaUtil = calcularQuintoDiaUtilPagamento(mesRef);
@@ -405,13 +486,12 @@ export default function AdminFinanceiro({
 
     cursos.forEach((c) => {
       const profsDaTurma = mapaProfsPorCurso[c.id] || [];
-      if (!profsDaTurma.includes(pId)) return;
+      if (!profsDaTurma.includes(String(pId))) return;
 
       const pagamentosTurmaMes = financeiro.filter((f) => {
         if (f.tipo !== 'receita' || f.status !== 'pago') return false;
         if (f.cursoId !== c.id) return false;
-        const dataRef = f.dataPagamento || f.dataVencimento || '';
-        return dataRef.startsWith(mesRef);
+        return normalizarCompetencia(f).startsWith(mesRef);
       });
 
       const arrecadadoLiquido = pagamentosTurmaMes.reduce(
@@ -419,10 +499,13 @@ export default function AdminFinanceiro({
         0
       );
 
-      const qtdProfs = Math.max(1, profsDaTurma.length);
-      const cotaDocenteTotal = arrecadadoLiquido * 0.5;
-      const valorEsteProf = cotaDocenteTotal / qtdProfs;
-      const percentualEsteProf = 50 / qtdProfs;
+      const rateio = calcularRateioCurso(arrecadadoLiquido, profsDaTurma.length);
+      const valorEsteProf = rateio.valorPorProfessor;
+      const percentualEsteProf = rateio.pctPorProfessor;
+
+      const nomesColegas = profsDaTurma
+        .map((id) => usuarios.find((u) => u.id === id)?.nome)
+        .filter(Boolean);
 
       totalAulas += valorEsteProf;
       detalhesTurmas.push({
@@ -430,7 +513,10 @@ export default function AdminFinanceiro({
         cursoTitulo: c.titulo,
         qtdPagamentos: pagamentosTurmaMes.length,
         arrecadadoLiquido,
-        qtdProfs,
+        valorStudio: rateio.valorStudio,
+        cotaDocenteTotal: rateio.cotaDocenteTotal,
+        qtdProfs: rateio.qtdProfs,
+        nomesProfs: nomesColegas,
         percentualEsteProf,
         valorEsteProf,
       });
@@ -441,8 +527,7 @@ export default function AdminFinanceiro({
         f.tipo === 'despesa_prof' &&
         f.status === 'pago' &&
         f.profId === pId &&
-        (f.mesReferencia === mesRef ||
-          (f.dataPagamento || f.dataVencimento || '').startsWith(mesRef))
+        (f.mesReferencia === mesRef || normalizarCompetencia(f).startsWith(mesRef))
     );
 
     return {
@@ -456,7 +541,7 @@ export default function AdminFinanceiro({
 
   const calculoProfModal = useMemo(
     () => calcularRepasseProfessorMes(profSelecionadoId, mesRepasse),
-    [profSelecionadoId, mesRepasse, cursos, financeiro, mapaProfsPorCurso]
+    [profSelecionadoId, mesRepasse, cursos, financeiro, mapaProfsPorCurso, usuarios]
   );
 
   const profModalObj = useMemo(
@@ -474,10 +559,7 @@ export default function AdminFinanceiro({
     const lista =
       periodo === 'todos'
         ? financeiro
-        : financeiro.filter((item) => {
-            const dataRef = item.mesReferencia || item.dataPagamento || item.dataVencimento || '';
-            return dataRef.startsWith(periodo);
-          });
+        : financeiro.filter((item) => normalizarCompetencia(item).startsWith(periodo));
     return [...lista].sort((a, b) =>
       (b.dataPagamento || b.dataVencimento || b.criadoEm || '').localeCompare(
         a.dataPagamento || a.dataVencimento || a.criadoEm || ''
@@ -492,6 +574,7 @@ export default function AdminFinanceiro({
     let vencidos = 0;
     let pagoProfs = 0;
     let cotaTotalProfsPrevista = 0;
+    let studioCotaPrevista = 0;
 
     lancamentosFiltrados.forEach((item) => {
       const val = Number(item.valor) || 0;
@@ -499,9 +582,9 @@ export default function AdminFinanceiro({
         if (item.status === 'pago') {
           recebidas += val;
           const profsTurma = item.cursoId ? mapaProfsPorCurso[item.cursoId] || [] : [];
-          if (profsTurma.length > 0) {
-            cotaTotalProfsPrevista += val * 0.5;
-          }
+          const rateio = calcularRateioCurso(val, profsTurma.length);
+          cotaTotalProfsPrevista += rateio.cotaDocenteTotal;
+          studioCotaPrevista += rateio.valorStudio;
         } else if (item.status === 'pendente' || item.status === 'aguardando_conferencia') {
           if (item.dataVencimento && item.dataVencimento < hoje) vencidos += val;
           else aReceberNoPrazo += val;
@@ -522,6 +605,8 @@ export default function AdminFinanceiro({
       aReceberTotal,
       pagoProfs,
       aPagarProfs,
+      cotaTotalProfsPrevista: Number(cotaTotalProfsPrevista.toFixed(2)),
+      studioCotaPrevista: Number(studioCotaPrevista.toFixed(2)),
       resultadoOperacional,
     };
   }, [lancamentosFiltrados, mapaProfsPorCurso]);
@@ -530,32 +615,39 @@ export default function AdminFinanceiro({
     const mapa = {};
     lancamentosFiltrados.forEach((item) => {
       if (!item.cursoId) return;
-      if (!mapa[item.cursoId]) mapa[item.cursoId] = { receita: 0, custoProf: 0, qtd: 0 };
+      if (!mapa[item.cursoId]) mapa[item.cursoId] = { receita: 0, custoProfPago: 0, qtd: 0 };
       const val = Number(item.valor) || 0;
       if (item.tipo === 'receita' && item.status === 'pago') {
         mapa[item.cursoId].receita += val;
         mapa[item.cursoId].qtd += 1;
       } else if (item.tipo === 'despesa_prof' && item.status === 'pago') {
-        mapa[item.cursoId].custoProf += val;
+        mapa[item.cursoId].custoProfPago += val;
       }
     });
 
     return cursos
       .map((c) => {
-        const dados = mapa[c.id] || { receita: 0, custoProf: 0, qtd: 0 };
-        const profsTurma = mapaProfsPorCurso[c.id] || [];
-        const repassePrevisto = profsTurma.length > 0 ? dados.receita * 0.5 : 0;
-        const custoRealOuPrevisto = dados.custoProf > 0 ? dados.custoProf : repassePrevisto;
+        const dados = mapa[c.id] || { receita: 0, custoProfPago: 0, qtd: 0 };
+        const profsIdsTurma = mapaProfsPorCurso[c.id] || [];
+        const nomesProfs = profsIdsTurma
+          .map((id) => usuarios.find((u) => u.id === id)?.nome)
+          .filter(Boolean);
+        const rateio = calcularRateioCurso(dados.receita, profsIdsTurma.length);
+
         return {
           ...c,
-          qtdProfs: profsTurma.length,
+          qtdProfs: rateio.qtdProfs,
+          nomesProfs,
+          pctPorProfessor: rateio.pctPorProfessor,
+          valorPorProfessor: rateio.valorPorProfessor,
           receita: dados.receita,
-          custoProf: custoRealOuPrevisto,
-          lucro: dados.receita - custoRealOuPrevisto,
+          cotaDocenteTotal: rateio.cotaDocenteTotal,
+          custoProfPago: dados.custoProfPago,
+          parteStudio: rateio.valorStudio,
         };
       })
-      .sort((a, b) => b.lucro - a.lucro);
-  }, [lancamentosFiltrados, cursos, mapaProfsPorCurso]);
+      .sort((a, b) => b.parteStudio - a.parteStudio);
+  }, [lancamentosFiltrados, cursos, mapaProfsPorCurso, usuarios]);
 
   const validarSenhaNaHoraDoPagamento = () => {
     if (!minhaSenhaFinanceiraSalva) {
@@ -576,12 +668,22 @@ export default function AdminFinanceiro({
     setSalvandoReceita(true);
     try {
       const alunoObj = usuarios.find((u) => u.id === alunoId);
+      const cursoObj = cursos.find((c) => c.id === cursoIdReceita);
+      const profsIdsCurso = cursoIdReceita ? mapaProfsPorCurso[cursoIdReceita] || [] : [];
+      const rateio = calcularRateioCurso(valorReceita, profsIdsCurso.length);
+
       await addDoc(collection(db, 'financeiro'), {
         tipo: 'receita',
         tipoItem: 'curso',
         alunoId,
         alunoNomeAvulso: alunoObj?.nome || '',
+        alunoEmail: alunoObj?.email || '',
         cursoId: cursoIdReceita,
+        itemTitulo: cursoObj?.titulo || '',
+        profsIdsSnapshot: profsIdsCurso,
+        valorStudioPrevisto: statusReceita === 'pago' ? rateio.valorStudio : 0,
+        cotaProfessoresPrevista: statusReceita === 'pago' ? rateio.cotaDocenteTotal : 0,
+        valorPorProfessorPrevisto: statusReceita === 'pago' ? rateio.valorPorProfessor : 0,
         valor: Number(valorReceita),
         dataVencimento,
         dataPagamento: statusReceita === 'pago' ? new Date().toISOString().split('T')[0] : '',
@@ -685,7 +787,12 @@ export default function AdminFinanceiro({
       const prazoLimite = calculoProfModal.prazoQuintoDiaUtil;
       const bonusNum = Number(bonificacao) || 0;
       const resumoTurmasTexto = calculoProfModal.detalhesTurmas
-        .map((t) => `${t.cursoTitulo}: R$ ${t.valorEsteProf.toFixed(2)}`)
+        .map(
+          (t) =>
+            `${t.cursoTitulo} (${t.qtdProfs} prof${t.qtdProfs > 1 ? 's' : ''} • ${
+              t.percentualEsteProf
+            }%): R$ ${t.valorEsteProf.toFixed(2)}`
+        )
         .join(' | ');
 
       await addDoc(collection(db, 'financeiro'), {
@@ -790,6 +897,7 @@ export default function AdminFinanceiro({
     const isPixDireto = item.status === 'aguardando_conferencia';
     const isCurso = isLancamentoDeCurso(item);
     const destinoItem = item.itemTitulo || item.tituloItem || 'Atividade No Compasso';
+    const emailDestinatario = (item.alunoEmail || item.email || '').trim();
 
     if (isPixDireto) {
       const acaoTexto = isCurso
@@ -809,10 +917,20 @@ export default function AdminFinanceiro({
       const hoje = new Date().toISOString().split('T')[0];
       const agoraIso = new Date().toISOString();
       const nomeAprovador = meuPerfilAtual.nome || user?.email || 'Admin';
+      const profsIdsCurso = item.cursoId ? mapaProfsPorCurso[item.cursoId] || [] : [];
+      const rateio = calcularRateioCurso(item.valor, profsIdsCurso.length);
 
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'pago',
         dataPagamento: hoje,
+        ...(isCurso && profsIdsCurso.length > 0
+          ? {
+              profsIdsSnapshot: profsIdsCurso,
+              valorStudioPrevisto: rateio.valorStudio,
+              cotaProfessoresPrevista: rateio.cotaDocenteTotal,
+              valorPorProfessorPrevisto: rateio.valorPorProfessor,
+            }
+          : {}),
         ...(isPixDireto
           ? {
               aprovadoEm: agoraIso,
@@ -824,7 +942,6 @@ export default function AdminFinanceiro({
             }),
       });
 
-      // REGRA: Apenas pagamentos de inscrição em TURMA/CURSO ativam matrícula e acesso de aluno na plataforma
       if (isCurso) {
         if (item.matriculaId) {
           await updateDoc(doc(db, 'matriculas', item.matriculaId), {
@@ -853,7 +970,6 @@ export default function AdminFinanceiro({
           }
         }
       } else if (item.matriculaId) {
-        // Caso exista registro auxiliar de ingresso vinculado, confirma apenas como ingresso/reserva sem role de aluno
         await updateDoc(doc(db, 'matriculas', item.matriculaId), {
           status: 'confirmado_evento',
           dataAtivacao: agoraIso,
@@ -861,13 +977,13 @@ export default function AdminFinanceiro({
         });
       }
 
-      if (isPixDireto && item.alunoEmail) {
+      if (isPixDireto && emailDestinatario) {
         try {
           await fetch('/api/enviar-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              to: item.alunoEmail,
+              to: emailDestinatario,
               subject: isCurso
                 ? `Pagamento Confirmado & Matrícula Ativa: ${destinoItem} — No Compasso`
                 : `Pagamento Confirmado: ${destinoItem} — No Compasso`,
@@ -1368,7 +1484,10 @@ export default function AdminFinanceiro({
                   R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
                 </p>
               </div>
-              <p className="text-xs text-zinc-500 mt-2">Total que já entrou no caixa</p>
+              <p className="text-xs text-zinc-500 mt-2">
+                Cota Studio (50% cursos):{' '}
+                <strong>R$ {resumo.studioCotaPrevista.toFixed(2).replace('.', ',')}</strong>
+              </p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
@@ -1411,11 +1530,11 @@ export default function AdminFinanceiro({
                   R$ {resumo.pagoProfs.toFixed(2).replace('.', ',')}
                 </p>
                 <span className="text-[11px] font-semibold text-zinc-500 block">
-                  Valor já pago no período
+                  Cota 50% acumulada: R$ {resumo.cotaTotalProfsPrevista.toFixed(2).replace('.', ',')}
                 </span>
               </div>
               <div className="mt-2 pt-2 border-t border-zinc-100 flex items-center justify-between text-xs">
-                <span className="font-semibold text-zinc-600">A pagar (50%):</span>
+                <span className="font-semibold text-zinc-600">Saldo a pagar (50%):</span>
                 <strong
                   className={
                     resumo.aPagarProfs > 0
@@ -1463,7 +1582,7 @@ export default function AdminFinanceiro({
               <div className="flex items-center gap-2">
                 <Award size={20} className="text-[#D81B60]" />
                 <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900">
-                  Resultado por Turma (50% Studio / 50% Professores sobre Valor Pago)
+                  Resultado por Turma (50% Studio / 50% Dividido Entre Profs Escalados)
                 </h3>
               </div>
             </div>
@@ -1473,25 +1592,37 @@ export default function AdminFinanceiro({
                 <thead>
                   <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
                     <th className="py-3 px-2">Curso / Turma</th>
-                    <th className="py-3 px-2">Profs</th>
-                    <th className="py-3 px-2">Receita Líquida Paga</th>
-                    <th className="py-3 px-2">Cota Prof(s) (50%)</th>
-                    <th className="py-3 px-2">Parte do Studio (50%)</th>
+                    <th className="py-3 px-2">Profs Escalados</th>
+                    <th className="py-3 px-2">Receita Paga</th>
+                    <th className="py-3 px-2">50% Dividido (Profs)</th>
+                    <th className="py-3 px-2">50% Studio</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
                   {rankingCursos.map((c) => (
                     <tr key={c.id} className="hover:bg-zinc-50">
                       <td className="py-3 px-2 font-semibold text-zinc-900">{c.titulo}</td>
-                      <td className="py-3 px-2 text-zinc-600">{c.qtdProfs} prof(s)</td>
+                      <td className="py-3 px-2 text-xs text-zinc-600">
+                        <strong className="text-zinc-900">{c.qtdProfs} prof(s)</strong>
+                        {c.nomesProfs.length > 0 && (
+                          <span className="block text-[11px] text-zinc-500">
+                            {c.nomesProfs.join(', ')}
+                          </span>
+                        )}
+                        {c.qtdProfs > 0 && (
+                          <span className="block text-[10px] font-bold text-[#D81B60]">
+                            {c.pctPorProfessor}% (R$ {c.valorPorProfessor.toFixed(2).replace('.', ',')}) cada
+                          </span>
+                        )}
+                      </td>
                       <td className="py-3 px-2 text-emerald-700 font-semibold">
                         R$ {c.receita.toFixed(2).replace('.', ',')}
                       </td>
-                      <td className="py-3 px-2 text-zinc-600">
-                        R$ {c.custoProf.toFixed(2).replace('.', ',')}
+                      <td className="py-3 px-2 text-zinc-700 font-semibold">
+                        R$ {c.cotaDocenteTotal.toFixed(2).replace('.', ',')}
                       </td>
                       <td className="py-3 px-2 font-bold text-[#4A041C]">
-                        R$ {c.lucro.toFixed(2).replace('.', ',')}
+                        R$ {c.parteStudio.toFixed(2).replace('.', ',')}
                       </td>
                     </tr>
                   ))}
@@ -1531,6 +1662,14 @@ export default function AdminFinanceiro({
                     const isCurso = isLancamentoDeCurso(item);
                     const isEvento = Boolean(item.eventoId || item.tipoItem === 'evento');
                     const isProduto = Boolean(item.produtoId || item.tipoItem === 'produto');
+                    const nomesProfsItem =
+                      isReceita && isCurso && item.cursoId
+                        ? getNomesProfessoresCurso(item.cursoId)
+                        : [];
+                    const rateioItem =
+                      isReceita && isCurso && item.status === 'pago' && nomesProfsItem.length > 0
+                        ? calcularRateioCurso(item.valor, nomesProfsItem.length)
+                        : null;
 
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50">
@@ -1566,6 +1705,13 @@ export default function AdminFinanceiro({
                               <span>
                                 {getNomeCurso(item.cursoId, item.itemTitulo || item.tituloItem)}
                               </span>
+                              {rateioItem && (
+                                <span className="block text-[10px] font-semibold text-[#4A041C]">
+                                  Studio 50%: R$ {rateioItem.valorStudio.toFixed(2).replace('.', ',')} •{' '}
+                                  {rateioItem.qtdProfs} prof(s): R${' '}
+                                  {rateioItem.valorPorProfessor.toFixed(2).replace('.', ',')} c/u
+                                </span>
+                              )}
                               {Array.isArray(item.numerosMesas) &&
                                 item.numerosMesas.length > 0 && (
                                   <span className="block text-[10px] font-semibold text-amber-800">
@@ -1723,8 +1869,9 @@ export default function AdminFinanceiro({
                 Professores, Chaves Pix & Prazo (5º Dia Útil)
               </h3>
               <p className="text-xs text-zinc-500">
-                O repasse das aulas do mês selecionado (
-                {periodo === 'todos' ? mesAtualPadrao : periodo}) tem vencimento máximo até o{' '}
+                Cada curso reserva <strong>50% para o Studio</strong> e divide os outros{' '}
+                <strong>50% igualmente pela quantidade de professores escalados</strong> no curso.
+                Vencimento máximo até o{' '}
                 <strong>
                   5º dia útil (
                   {
@@ -1803,7 +1950,7 @@ export default function AdminFinanceiro({
                       </button>
                     </div>
 
-                    <div className="p-3 rounded-xl bg-pink-50/50 border border-pink-200 space-y-1.5 text-xs">
+                    <div className="p-3 rounded-xl bg-pink-50/50 border border-pink-200 space-y-2 text-xs">
                       <div className="flex justify-between font-bold text-[#4A041C]">
                         <span>Acumulado ({mesConsulta}):</span>
                         <span className="text-sm">
@@ -1814,17 +1961,23 @@ export default function AdminFinanceiro({
                         <p className="text-[11px] text-zinc-500">Sem turmas vinculadas.</p>
                       ) : (
                         calc.detalhesTurmas.map((dt) => (
-                          <p
+                          <div
                             key={dt.cursoId}
-                            className="text-[11px] text-zinc-600 flex justify-between"
+                            className="p-2 rounded-lg bg-white/80 border border-pink-100 space-y-0.5"
                           >
-                            <span className="truncate pr-2">
-                              • {dt.cursoTitulo} ({dt.percentualEsteProf}%)
-                            </span>
-                            <strong className="shrink-0">
-                              R$ {dt.valorEsteProf.toFixed(2).replace('.', ',')}
-                            </strong>
-                          </p>
+                            <div className="flex justify-between font-semibold text-zinc-800">
+                              <span className="truncate pr-2">• {dt.cursoTitulo}</span>
+                              <strong className="shrink-0 text-[#4A041C]">
+                                R$ {dt.valorEsteProf.toFixed(2).replace('.', ',')}
+                              </strong>
+                            </div>
+                            <p className="text-[10px] text-zinc-500">
+                              Arrecadado: R$ {dt.arrecadadoLiquido.toFixed(2).replace('.', ',')} •
+                              50% Profs: R$ {dt.cotaDocenteTotal.toFixed(2).replace('.', ',')} ÷{' '}
+                              <strong>{dt.qtdProfs}</strong> prof(s) ={' '}
+                              <strong>{dt.percentualEsteProf}%</strong>
+                            </p>
+                          </div>
                         ))
                       )}
                     </div>
@@ -2082,12 +2235,23 @@ export default function AdminFinanceiro({
                   className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
                 >
                   <option value="">Selecione a turma...</option>
-                  {cursos.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.titulo}
-                    </option>
-                  ))}
+                  {cursos.map((c) => {
+                    const qtdP = (mapaProfsPorCurso[c.id] || []).length;
+                    return (
+                      <option key={c.id} value={c.id}>
+                        {c.titulo} ({qtdP} prof{qtdP === 1 ? '' : 's'})
+                      </option>
+                    );
+                  })}
                 </select>
+                {cursoIdReceita && (
+                  <p className="text-[11px] text-zinc-500 mt-1">
+                    Profs escalados:{' '}
+                    <strong>
+                      {getNomesProfessoresCurso(cursoIdReceita).join(', ') || 'Nenhum'}
+                    </strong>
+                  </p>
+                )}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -2190,7 +2354,7 @@ export default function AdminFinanceiro({
             <div className="bg-[#4A041C] px-5 py-3.5 text-white flex items-center justify-between shrink-0">
               <div>
                 <span className="text-[10px] font-bold uppercase tracking-widest text-pink-200 block">
-                  Repasse Automático (50% Studio / 50% Profs)
+                  Repasse (50% Studio / 50% Dividido Entre Profs do Curso)
                 </span>
                 <h3 className="text-lg font-bold uppercase font-condensed leading-tight">
                   Pagar Professor
@@ -2287,13 +2451,17 @@ export default function AdminFinanceiro({
                         >
                           <div>
                             <strong className="text-zinc-900 block">{t.cursoTitulo}</strong>
-                            <span className="text-[11px] text-zinc-500">
+                            <span className="text-[11px] text-zinc-500 block">
                               {t.qtdPagamentos} pagto(s) • Arrecadado: R${' '}
-                              {t.arrecadadoLiquido.toFixed(2).replace('.', ',')} • Cota:{' '}
-                              <strong>{t.percentualEsteProf}%</strong> ({t.qtdProfs} prof)
+                              {t.arrecadadoLiquido.toFixed(2).replace('.', ',')} • 50% Profs: R${' '}
+                              {t.cotaDocenteTotal.toFixed(2).replace('.', ',')}
+                            </span>
+                            <span className="text-[10px] font-semibold text-[#D81B60] block">
+                              Dividido por {t.qtdProfs} prof(s) ({t.percentualEsteProf}% p/ cada)
+                              {t.nomesProfs.length > 0 ? `: ${t.nomesProfs.join(', ')}` : ''}
                             </span>
                           </div>
-                          <strong className="text-sm text-[#4A041C]">
+                          <strong className="text-sm text-[#4A041C] shrink-0 pl-2">
                             R$ {t.valorEsteProf.toFixed(2).replace('.', ',')}
                           </strong>
                         </div>
