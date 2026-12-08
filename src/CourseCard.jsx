@@ -12,30 +12,108 @@ import {
   Music,
 } from 'lucide-react';
 
-function obterStatusCronogramaCurso(curso, encerradoProp = false) {
-  if (encerradoProp || curso?.ativo === false) {
-    return 'encerrado';
-  }
+function obterDataLocalISO(date = new Date()) {
+  const ano = date.getFullYear();
+  const mes = String(date.getMonth() + 1).padStart(2, '0');
+  const dia = String(date.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
 
-  const hoje = new Date().toISOString().split('T')[0];
+function calcularDiferencaDias(dataISO, hojeISO) {
+  const [a1, m1, d1] = dataISO.split('-').map(Number);
+  const [a2, m2, d2] = hojeISO.split('-').map(Number);
+  const dtAlvo = new Date(a1, m1 - 1, d1);
+  const dtHoje = new Date(a2, m2 - 1, d2);
+  return Math.round((dtAlvo - dtHoje) / (1000 * 60 * 60 * 24));
+}
+
+export function analisarCronogramaCurso(curso, encerradoProp = false) {
+  const hoje = obterDataLocalISO();
   const datas = Array.isArray(curso?.datasAulas)
     ? [...curso.datasAulas].filter(Boolean).sort()
     : [];
+
+  if (encerradoProp || curso?.ativo === false) {
+    return {
+      status: 'encerrado',
+      prioridade: 3,
+      dataReferencia: datas[datas.length - 1] || '9999-12-31',
+      badgeTexto: 'Finalizado',
+    };
+  }
 
   if (datas.length > 0) {
     const primeiraData = datas[0];
     const ultimaData = datas[datas.length - 1];
 
-    if (ultimaData < hoje) return 'encerrado';
-    if (primeiraData <= hoje && hoje <= ultimaData) return 'em_andamento';
-    return 'aberto';
+    if (ultimaData < hoje) {
+      return {
+        status: 'encerrado',
+        prioridade: 3,
+        dataReferencia: ultimaData,
+        badgeTexto: 'Finalizado',
+      };
+    }
+
+    if (primeiraData <= hoje && hoje <= ultimaData) {
+      const aulasConcluidas = datas.filter((d) => d <= hoje).length;
+      const proximaAula = datas.find((d) => d >= hoje) || ultimaData;
+      return {
+        status: 'em_andamento',
+        prioridade: 1,
+        dataReferencia: proximaAula,
+        badgeTexto: `● Em Andamento • Aula ${aulasConcluidas}/${datas.length}`,
+      };
+    }
+
+    const diasRestantes = calcularDiferencaDias(primeiraData, hoje);
+    const textoContagem =
+      diasRestantes === 0
+        ? 'Começa hoje'
+        : diasRestantes === 1
+        ? 'Começa amanhã'
+        : `Começa em ${diasRestantes} dias`;
+
+    return {
+      status: 'aberto',
+      prioridade: 2,
+      dataReferencia: primeiraData,
+      badgeTexto: textoContagem,
+    };
   }
 
-  if (curso?.dataInicioCurso && curso.dataInicioCurso <= hoje) {
-    return 'em_andamento';
+  if (curso?.dataInicioCurso) {
+    if (curso.dataInicioCurso <= hoje) {
+      return {
+        status: 'em_andamento',
+        prioridade: 1,
+        dataReferencia: curso.dataInicioCurso,
+        badgeTexto: '● Em Andamento',
+      };
+    }
+
+    const diasRestantes = calcularDiferencaDias(curso.dataInicioCurso, hoje);
+    const textoContagem =
+      diasRestantes === 0
+        ? 'Começa hoje'
+        : diasRestantes === 1
+        ? 'Começa amanhã'
+        : `Começa em ${diasRestantes} dias`;
+
+    return {
+      status: 'aberto',
+      prioridade: 2,
+      dataReferencia: curso.dataInicioCurso,
+      badgeTexto: textoContagem,
+    };
   }
 
-  return 'aberto';
+  return {
+    status: 'aberto',
+    prioridade: 2,
+    dataReferencia: '9999-12-31',
+    badgeTexto: null,
+  };
 }
 
 function obterTemaModalidade(curso) {
@@ -43,7 +121,7 @@ function obterTemaModalidade(curso) {
   const frente = String(curso?.frente || '').toLowerCase();
   const titulo = String(curso?.titulo || curso?.nome || '').toLowerCase();
 
-  if (tipo === 'intensivo' || titulo.includes('intensivo')) {
+  if (tipo === 'intensivo' || titulo.includes('intensivo') || titulo.includes('férias')) {
     return {
       headerBg: 'from-[#8E1B42] via-[#7A1538] to-[#5E0E2A]',
       badgeBg: 'bg-white/15 text-white border-white/25',
@@ -101,10 +179,7 @@ function formatarCronogramaResumo(curso) {
     return diasTexto ? `${diasTexto} • ${periodo}` : periodo;
   }
 
-  if (diasTexto) {
-    return diasTexto;
-  }
-
+  if (diasTexto) return diasTexto;
   return 'A definir';
 }
 
@@ -144,9 +219,9 @@ export default function CourseCard({
   onClick,
 }) {
   const navigate = useNavigate();
-  const statusCronograma = obterStatusCronogramaCurso(curso, encerrado);
-  const isEncerrado = statusCronograma === 'encerrado';
-  const isEmAndamento = statusCronograma === 'em_andamento';
+  const infoCronograma = analisarCronogramaCurso(curso, encerrado);
+  const isEncerrado = infoCronograma.status === 'encerrado';
+  const isEmAndamento = infoCronograma.status === 'em_andamento';
 
   const tema = obterTemaModalidade(curso);
   const IconeModalidade = tema.IconeModalidade;
@@ -161,17 +236,6 @@ export default function CourseCard({
       : typeof curso?.vagas === 'number'
       ? curso.vagas
       : null;
-
-  const estiloImagemCard =
-    curso?.cardPosicao === 'contain'
-      ? 'w-full h-48 object-contain bg-zinc-950'
-      : `w-full h-48 object-cover ${
-          curso?.cardPosicao === 'top'
-            ? 'object-top'
-            : curso?.cardPosicao === 'bottom'
-            ? 'object-bottom'
-            : 'object-center'
-        }`;
 
   const handleAbrirInscricao = (e) => {
     e?.stopPropagation?.();
@@ -210,7 +274,7 @@ export default function CourseCard({
             isEncerrado
               ? 'from-zinc-800 via-zinc-700 to-zinc-800'
               : tema.headerBg
-          } px-5 py-3 flex items-center justify-between gap-2`}
+          } px-4 py-3 flex items-center justify-between gap-2`}
         >
           <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-white shrink-0">
             <IconeModalidade size={14} className="text-white" />
@@ -218,9 +282,15 @@ export default function CourseCard({
           </span>
 
           <div className="flex items-center gap-1.5 min-w-0">
-            {isEmAndamento && (
+            {isEmAndamento && infoCronograma.badgeTexto && (
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-400 text-zinc-950 shadow-sm shrink-0">
-                ● Em Andamento
+                {infoCronograma.badgeTexto}
+              </span>
+            )}
+
+            {!isEmAndamento && !isEncerrado && infoCronograma.badgeTexto && (
+              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-300/95 text-zinc-950 shadow-sm shrink-0">
+                {infoCronograma.badgeTexto}
               </span>
             )}
 
@@ -231,50 +301,59 @@ export default function CourseCard({
             )}
 
             <span
-              className={`px-3 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border truncate ${tema.badgeBg}`}
+              className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border truncate ${tema.badgeBg}`}
             >
               {curso?.frente || 'Dança de Salão'}
             </span>
           </div>
         </div>
 
-        {/* Arte / Banner do Curso */}
-        {curso?.cardUrl && (
-          <div className="w-full overflow-hidden bg-zinc-950 border-b border-zinc-800/80">
-            <img
-              src={curso.cardUrl}
-              alt={tituloExibicao}
-              className={`${estiloImagemCard} ${
-                isEncerrado ? 'grayscale opacity-75' : 'group-hover:scale-105 transition-transform duration-300'
-              }`}
-            />
-          </div>
-        )}
-
-        {/* Corpo do Card */}
+        {/* Corpo do Card com Mini-quadrado ao lado do Título */}
         <div className="p-5 space-y-4">
-          <div>
-            <h3
-              className={`text-xl font-bold uppercase font-condensed tracking-wide transition-colors ${
-                isEncerrado
-                  ? 'text-zinc-400'
-                  : 'text-white group-hover:text-[#F48FB1]'
-              }`}
-            >
-              {tituloExibicao}
-            </h3>
-
-            {curso?.estilo && (
-              <span className="inline-block mt-1 text-[11px] font-bold uppercase tracking-wider text-[#E5C17B]">
-                {curso.estilo}
-              </span>
+          <div className="flex items-start gap-3.5">
+            {curso?.cardUrl && (
+              <div className="w-16 h-16 rounded-xl overflow-hidden bg-zinc-950 border border-zinc-700/80 shrink-0 shadow-md">
+                <img
+                  src={curso.cardUrl}
+                  alt={tituloExibicao}
+                  className={`w-full h-full object-cover ${
+                    curso?.cardPosicao === 'top'
+                      ? 'object-top'
+                      : curso?.cardPosicao === 'bottom'
+                      ? 'object-bottom'
+                      : 'object-center'
+                  } ${
+                    isEncerrado
+                      ? 'grayscale opacity-75'
+                      : 'group-hover:scale-105 transition-transform duration-300'
+                  }`}
+                />
+              </div>
             )}
 
-            {descricaoExibicao && (
-              <p className="mt-1.5 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                {descricaoExibicao}
-              </p>
-            )}
+            <div className="min-w-0 flex-1">
+              <h3
+                className={`text-lg font-bold uppercase font-condensed tracking-wide leading-tight transition-colors ${
+                  isEncerrado
+                    ? 'text-zinc-400'
+                    : 'text-white group-hover:text-[#F48FB1]'
+                }`}
+              >
+                {tituloExibicao}
+              </h3>
+
+              {curso?.estilo && (
+                <span className="inline-block mt-1 text-[11px] font-bold uppercase tracking-wider text-[#E5C17B]">
+                  {curso.estilo}
+                </span>
+              )}
+
+              {descricaoExibicao && (
+                <p className="mt-1.5 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                  {descricaoExibicao}
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Informações de Cronograma, Horário e Local */}
@@ -309,10 +388,7 @@ export default function CourseCard({
 
             {vagasDisponiveis !== null && !isEncerrado && (
               <div className="flex items-center gap-2">
-                <Users
-                  size={14}
-                  className={`${tema.iconColor} shrink-0`}
-                />
+                <Users size={14} className={`${tema.iconColor} shrink-0`} />
                 <span>
                   {vagasDisponiveis > 0
                     ? `${vagasDisponiveis} ${vagasDisponiveis === 1 ? 'vaga disponível' : 'vagas disponíveis'}`
