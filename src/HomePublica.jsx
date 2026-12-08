@@ -1,6 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { collection, getDocs, query, where } from 'firebase/firestore';
+import {
+  collection,
+  getDocs,
+  query,
+  where,
+  doc,
+  addDoc,
+  runTransaction,
+} from 'firebase/firestore';
 import {
   User,
   GraduationCap,
@@ -22,16 +30,41 @@ import {
   Layers,
   Award,
   Music,
+  ZoomIn,
+  ShieldCheck,
 } from 'lucide-react';
 import { db } from './firebase';
 import LoginModal from './LoginModal';
 import CourseCard from './CourseCard';
+
+const WHATSAPP_STUDIO = '5568999533619';
 
 function formatarDataEventoBr(dataStr) {
   if (!dataStr) return 'Data a definir';
   if (dataStr.includes('/')) return dataStr;
   const partes = dataStr.split('-');
   return partes.length === 3 ? `${partes[2]}/${partes[1]}/${partes[0]}` : dataStr;
+}
+
+function formatarMoedaBr(valor) {
+  return `R$ ${Number(valor || 0).toFixed(2).replace('.', ',')}`;
+}
+
+function obterFotosProduto(prod) {
+  if (!prod) return [];
+  if (Array.isArray(prod.fotos) && prod.fotos.length > 0) {
+    return prod.fotos.filter(Boolean);
+  }
+  const unica = prod.cardUrl || prod.imagemUrl;
+  return unica ? [unica] : [];
+}
+
+function obterPrecoUnitarioProduto(prod) {
+  if (!prod) return 0;
+  const precoBase = Number(prod.preco || 0);
+  const precoPromo = Number(prod.precoPromocional || 0);
+  const temPromo = precoPromo > 0 && precoPromo < precoBase;
+  return temPromo ? precoPromo : precoBase;
 }
 
 export default function HomePublica() {
@@ -44,9 +77,20 @@ export default function HomePublica() {
   const [filtro, setFiltro] = useState('todos'); // 'todos' | 'Dança de Salão' | 'Ballet' | 'ferias'
   const [filtroCategoriaProduto, setFiltroCategoriaProduto] = useState('todos');
   const [eventoDetalhes, setEventoDetalhes] = useState(null);
-  const [produtoDetalhes, setProdutoDetalhes] = useState(null);
-  const [variacaoEscolhida, setVariacaoEscolhida] = useState('');
   const [rolouPagina, setRolouPagina] = useState(false);
+
+  // Estados do modal de produto, galeria, zoom e reserva/verificação de compra
+  const [produtoDetalhes, setProdutoDetalhes] = useState(null);
+  const [fotoAtivaIndex, setFotoAtivaIndex] = useState(0);
+  const [fotoExpandidaUrl, setFotoExpandidaUrl] = useState(null);
+  const [variacaoEscolhida, setVariacaoEscolhida] = useState('');
+  const [quantidadeCompra, setQuantidadeCompra] = useState(1);
+  const [compradorNome, setCompradorNome] = useState('');
+  const [compradorTelefone, setCompradorTelefone] = useState('');
+  const [compradorObservacao, setCompradorObservacao] = useState('');
+  const [etapaCompra, setEtapaCompra] = useState('detalhes'); // 'detalhes' | 'verificacao' | 'concluida'
+  const [reservandoProduto, setReservandoProduto] = useState(false);
+  const [reservaConfirmada, setReservaConfirmada] = useState(null);
 
   useEffect(() => {
     const aoRolar = () => {
@@ -57,36 +101,40 @@ export default function HomePublica() {
     return () => window.removeEventListener('scroll', aoRolar);
   }, []);
 
+  const buscarProdutosAtivos = async () => {
+    const snapProdutos = await getDocs(collection(db, 'produtos'));
+    return snapProdutos.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .filter((p) => p.ativo !== false)
+      .sort((a, b) => Number(Boolean(b.destaque)) - Number(Boolean(a.destaque)));
+  };
+
   useEffect(() => {
     const carregarDadosPublicos = async () => {
       try {
-        const [snapCursos, snapEventos, snapProdutos, snapEditais] = await Promise.all([
+        const [snapCursos, snapEventos, listaProdutos, snapEditais] = await Promise.all([
           getDocs(query(collection(db, 'cursos'), where('ativo', '==', true))),
           getDocs(collection(db, 'eventos')),
-          getDocs(collection(db, 'produtos')),
+          buscarProdutosAtivos(),
           getDocs(collection(db, 'editais_bolsas')).catch(() => ({ docs: [] })),
         ]);
 
-        const listaCursos = snapCursos.docs.map((doc) => ({
-          id: doc.id,
-          ...doc.data(),
+        const listaCursos = snapCursos.docs.map((d) => ({
+          id: d.id,
+          ...d.data(),
         }));
 
         const listaEventos = snapEventos.docs
-          .map((doc) => ({ id: doc.id, ...doc.data() }))
+          .map((d) => ({ id: d.id, ...d.data() }))
           .filter((ev) => ev.ativo !== false && !ev.apenasEquipeBolsistas)
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
-        const listaProdutos = snapProdutos.docs
-          .map((doc) => ({ id: doc.id, ...doc.data() }))
-          .filter((p) => p.ativo !== false)
-          .sort((a, b) => Number(Boolean(b.destaque)) - Number(Boolean(a.destaque)));
-
         const hojeIso = new Date().toISOString().split('T')[0];
         const listaEditais = (snapEditais.docs || [])
-          .map((doc) => ({ id: doc.id, ...doc.data() }))
+          .map((d) => ({ id: d.id, ...d.data() }))
           .filter((ed) => {
-            const ativo = ed.ativo !== false && ed.aberto !== false && ed.status !== 'encerrado';
+            const ativo =
+              ed.ativo !== false && ed.aberto !== false && ed.status !== 'encerrado';
             if (!ativo) return false;
             if (ed.dataEncerramento && ed.dataEncerramento < hojeIso) return false;
             return true;
@@ -135,23 +183,221 @@ export default function HomePublica() {
   };
 
   const abrirDetalhesProduto = (prod) => {
+    const ehEncomenda = Boolean(prod.sobEncomenda);
+    const temVar =
+      prod.temVariacoes && Array.isArray(prod.variacoes) && prod.variacoes.length > 0;
+
     setProdutoDetalhes(prod);
-    if (prod.temVariacoes && Array.isArray(prod.variacoes) && prod.variacoes.length > 0) {
-      const primeiraDisponivel =
-        prod.variacoes.find((v) => Number(v.estoque || 0) > 0) || prod.variacoes[0];
+    setFotoAtivaIndex(0);
+    setQuantidadeCompra(1);
+    setEtapaCompra('detalhes');
+    setReservaConfirmada(null);
+
+    if (temVar) {
+      const primeiraDisponivel = ehEncomenda
+        ? prod.variacoes[0]
+        : prod.variacoes.find((v) => Number(v.estoque || 0) > 0) || prod.variacoes[0];
       setVariacaoEscolhida(primeiraDisponivel?.rotulo || '');
     } else {
       setVariacaoEscolhida('');
     }
   };
 
-  const handleEncomendarProdutoWhatsapp = (prod, variacao = '') => {
-    const precoFinal = Number(prod.precoPromocional || prod.preco || 0)
-      .toFixed(2)
-      .replace('.', ',');
-    const detalheVar = variacao ? ` — Opção/Tamanho: *${variacao}*` : '';
-    const texto = `Olá! Tenho interesse no produto *${prod.nome}*${detalheVar} (R$ ${precoFinal}) do catálogo do No Compasso Studio de Dança.`;
-    window.open(`https://wa.me/5568999533619?text=${encodeURIComponent(texto)}`, '_blank');
+  const fecharModalProduto = () => {
+    if (reservandoProduto) return;
+    setProdutoDetalhes(null);
+    setFotoAtivaIndex(0);
+    setEtapaCompra('detalhes');
+    setReservaConfirmada(null);
+  };
+
+  const avancarParaVerificacaoCompra = () => {
+    if (!produtoDetalhes) return;
+
+    const ehEncomenda = Boolean(produtoDetalhes.sobEncomenda);
+    const temVar =
+      produtoDetalhes.temVariacoes &&
+      Array.isArray(produtoDetalhes.variacoes) &&
+      produtoDetalhes.variacoes.length > 0;
+
+    if (temVar && !variacaoEscolhida) {
+      alert('Selecione uma opção de tamanho ou modelo.');
+      return;
+    }
+
+    const qtd = Math.max(1, Number(quantidadeCompra) || 1);
+    if (!ehEncomenda) {
+      const disp = temVar
+        ? Number(
+            produtoDetalhes.variacoes.find((v) => v.rotulo === variacaoEscolhida)
+              ?.estoque || 0
+          )
+        : Number(produtoDetalhes.estoque || 0);
+
+      if (disp <= 0) {
+        alert('Este item está sem estoque para reserva imediata.');
+        return;
+      }
+      if (qtd > disp) {
+        alert(`Quantidade indisponível. Máximo disponível: ${disp} unidade(s).`);
+        return;
+      }
+    }
+
+    if (!compradorNome.trim() || !compradorTelefone.trim()) {
+      alert('Preencha seu nome e WhatsApp para verificar e confirmar a reserva.');
+      return;
+    }
+
+    setEtapaCompra('verificacao');
+  };
+
+  const handleConfirmarReservaEBaixaEstoque = async () => {
+    if (!produtoDetalhes) return;
+
+    const ehEncomenda = Boolean(produtoDetalhes.sobEncomenda);
+    const temVar =
+      produtoDetalhes.temVariacoes &&
+      Array.isArray(produtoDetalhes.variacoes) &&
+      produtoDetalhes.variacoes.length > 0;
+    const qtd = Math.max(1, Number(quantidadeCompra) || 1);
+    const precoUnitario = obterPrecoUnitarioProduto(produtoDetalhes);
+
+    setReservandoProduto(true);
+    try {
+      const codigoReserva = `RES-${Math.random()
+        .toString(36)
+        .substring(2, 7)
+        .toUpperCase()}`;
+      const agora = new Date().toISOString();
+      let variacaoEncontrada = null;
+
+      await runTransaction(db, async (transaction) => {
+        const prodRef = doc(db, 'produtos', produtoDetalhes.id);
+        const prodSnap = await transaction.get(prodRef);
+
+        if (!prodSnap.exists()) {
+          throw new Error('Produto não encontrado no catálogo.');
+        }
+
+        const dadosAtuais = prodSnap.data();
+        if (dadosAtuais.ativo === false) {
+          throw new Error('Este produto não está mais disponível na loja.');
+        }
+
+        const produtoEhEncomenda = Boolean(dadosAtuais.sobEncomenda);
+        const produtoTemVar =
+          dadosAtuais.temVariacoes && Array.isArray(dadosAtuais.variacoes);
+
+        if (produtoTemVar && variacaoEscolhida) {
+          variacaoEncontrada = dadosAtuais.variacoes.find(
+            (v) => v.rotulo === variacaoEscolhida
+          );
+          if (!variacaoEncontrada) {
+            throw new Error('A variação selecionada não existe mais.');
+          }
+        }
+
+        // Baixa no estoque somente quando o produto NÃO for apenas sob encomenda
+        if (!produtoEhEncomenda) {
+          if (produtoTemVar && variacaoEscolhida) {
+            const saldoAtualVar = Number(variacaoEncontrada.estoque || 0);
+            if (saldoAtualVar < qtd) {
+              throw new Error(
+                `Estoque insuficiente para "${variacaoEscolhida}". Disponível: ${saldoAtualVar} un.`
+              );
+            }
+            const novasVariacoes = dadosAtuais.variacoes.map((v) =>
+              v.rotulo === variacaoEscolhida
+                ? { ...v, estoque: saldoAtualVar - qtd }
+                : v
+            );
+            const novoEstoqueGeral = novasVariacoes.reduce(
+              (acc, v) => acc + Number(v.estoque || 0),
+              0
+            );
+            transaction.update(prodRef, {
+              variacoes: novasVariacoes,
+              estoque: novoEstoqueGeral,
+              atualizadoEm: agora,
+            });
+          } else {
+            const saldoAtualGeral = Number(dadosAtuais.estoque || 0);
+            if (saldoAtualGeral < qtd) {
+              throw new Error(
+                `Estoque insuficiente. Restam apenas ${saldoAtualGeral} unidade(s).`
+              );
+            }
+            transaction.update(prodRef, {
+              estoque: saldoAtualGeral - qtd,
+              atualizadoEm: agora,
+            });
+          }
+        }
+      });
+
+      const valorTotal = precoUnitario * qtd;
+
+      const lancamentoFinanceiro = await addDoc(collection(db, 'financeiro'), {
+        descricao: `Loja (${codigoReserva}): ${qtd}x ${produtoDetalhes.nome}${
+          variacaoEscolhida ? ` [${variacaoEscolhida}]` : ''
+        } - ${compradorNome.trim()}`,
+        valor: valorTotal,
+        tipo: 'receita',
+        tipoItem: 'produto',
+        produtoId: produtoDetalhes.id,
+        status: 'pendente',
+        dataVencimento: agora.split('T')[0],
+        criadoEm: agora,
+      });
+
+      const registroReserva = {
+        codigoReserva,
+        produtoId: produtoDetalhes.id,
+        produtoNome: produtoDetalhes.nome,
+        variacaoId: variacaoEncontrada?.id || null,
+        variacaoRotulo: variacaoEscolhida || '',
+        quantidade: qtd,
+        precoUnitario,
+        valorTotal,
+        sobEncomenda: ehEncomenda,
+        compradorNome: compradorNome.trim(),
+        compradorTelefone: compradorTelefone.trim(),
+        observacao: compradorObservacao.trim(),
+        financeiroId: lancamentoFinanceiro.id,
+        status: 'reservado',
+        criadoEm: agora,
+      };
+
+      await addDoc(collection(db, 'reservas_produtos'), registroReserva);
+
+      const produtosAtualizados = await buscarProdutosAtivos();
+      setProdutos(produtosAtualizados);
+      const itemAtualizado =
+        produtosAtualizados.find((p) => p.id === produtoDetalhes.id) ||
+        produtoDetalhes;
+      setProdutoDetalhes(itemAtualizado);
+
+      setReservaConfirmada(registroReserva);
+      setEtapaCompra('concluida');
+      setCompradorObservacao('');
+    } catch (err) {
+      alert(err.message || 'Erro ao reservar produto.');
+    } finally {
+      setReservandoProduto(false);
+    }
+  };
+
+  const montarLinkWhatsappReserva = (reserva) => {
+    const tipoTexto = reserva.sobEncomenda ? 'encomenda' : 'reserva';
+    const detalheVar = reserva.variacaoRotulo
+      ? `\n• Opção: ${reserva.variacaoRotulo}`
+      : '';
+    const detalheObs = reserva.observacao
+      ? `\n• Obs.: ${reserva.observacao}`
+      : '';
+    const texto = `Olá! Acabei de registrar uma ${tipoTexto} na loja do Studio No Compasso:\n• Código: *${reserva.codigoReserva}*\n• Produto: ${reserva.quantidade}x *${reserva.produtoNome}*${detalheVar}\n• Total: *${formatarMoedaBr(reserva.valorTotal)}*\n• Comprador: ${reserva.compradorNome} (${reserva.compradorTelefone})${detalheObs}`;
+    return `https://wa.me/${WHATSAPP_STUDIO}?text=${encodeURIComponent(texto)}`;
   };
 
   const obterPrecoInteira = (ev) =>
@@ -231,6 +477,34 @@ export default function HomePublica() {
     },
   ];
 
+  const fotosModalProduto = obterFotosProduto(produtoDetalhes);
+  const fotoAtualModal =
+    fotosModalProduto[fotoAtivaIndex] || fotosModalProduto[0] || null;
+  const modalEhEncomenda = Boolean(produtoDetalhes?.sobEncomenda);
+  const modalTemVariacoes = Boolean(
+    produtoDetalhes?.temVariacoes &&
+      Array.isArray(produtoDetalhes?.variacoes) &&
+      produtoDetalhes.variacoes.length > 0
+  );
+  const variacaoAtualObj = modalTemVariacoes
+    ? produtoDetalhes.variacoes.find((v) => v.rotulo === variacaoEscolhida)
+    : null;
+  const estoqueDisponivelModal = !produtoDetalhes
+    ? 0
+    : modalEhEncomenda
+      ? 99
+      : modalTemVariacoes
+        ? variacaoAtualObj
+          ? Number(variacaoAtualObj.estoque || 0)
+          : produtoDetalhes.variacoes.reduce(
+              (acc, v) => acc + Number(v.estoque || 0),
+              0
+            )
+        : Number(produtoDetalhes.estoque || 0);
+  const precoUnitarioModal = obterPrecoUnitarioProduto(produtoDetalhes);
+  const totalEstimadoModal =
+    precoUnitarioModal * Math.max(1, Number(quantidadeCompra) || 1);
+
   return (
     <div className="min-h-screen bg-[#0F0F12] text-white relative">
       {/* BARRA EMPILHADA NA LATERAL DIREITA — APARECE SOMENTE AO ROLAR A PÁGINA */}
@@ -275,7 +549,9 @@ export default function HomePublica() {
         {/* BARRA SUPERIOR ALINHADA À DIREITA (SOME QUANDO ROLA A PÁGINA) */}
         <div
           className={`relative z-20 max-w-6xl w-full mx-auto flex justify-end transition-all duration-300 ${
-            rolouPagina ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+            rolouPagina
+              ? 'opacity-0 -translate-y-2 pointer-events-none'
+              : 'opacity-100 translate-y-0'
           }`}
         >
           <nav
@@ -359,7 +635,7 @@ export default function HomePublica() {
           </div>
 
           <a
-            href="https://wa.me/5568999533619"
+            href={`https://wa.me/${WHATSAPP_STUDIO}`}
             target="_blank"
             rel="noreferrer"
             className="flex items-center gap-3 text-[#E5C17B] hover:text-white transition"
@@ -418,7 +694,8 @@ export default function HomePublica() {
                         )}
                         {ed.dataEncerramento && (
                           <p className="text-[11px] text-zinc-400 mt-1">
-                            Prazo: <strong>{formatarDataEventoBr(ed.dataEncerramento)}</strong>
+                            Prazo:{' '}
+                            <strong>{formatarDataEventoBr(ed.dataEncerramento)}</strong>
                           </p>
                         )}
                       </div>
@@ -505,7 +782,10 @@ export default function HomePublica() {
       </section>
 
       {/* SEÇÃO 2: EVENTOS, BAILES & ESPETÁCULOS */}
-      <section id="eventos" className="max-w-6xl mx-auto px-6 pb-16 pt-10 border-t border-zinc-800/70">
+      <section
+        id="eventos"
+        className="max-w-6xl mx-auto px-6 pb-16 pt-10 border-t border-zinc-800/70"
+      >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#E5C17B] flex items-center gap-2">
@@ -516,7 +796,8 @@ export default function HomePublica() {
             </h2>
           </div>
           <p className="text-xs text-zinc-400 max-w-md">
-            Confira os próximos bailes, workshops e apresentações do No Compasso. Veja os detalhes, compre seu ingresso ou confirme presença online.
+            Confira os próximos bailes, workshops e apresentações do No Compasso. Veja os
+            detalhes, compre seu ingresso ou confirme presença online.
           </p>
         </div>
 
@@ -613,9 +894,7 @@ export default function HomePublica() {
                             {ehGratuito ? 'Entrada' : 'Ingresso Inteira'}
                           </span>
                           <span className="text-2xl font-bold font-condensed text-white">
-                            {ehGratuito
-                              ? 'Gratuito'
-                              : `R$ ${precoInt.toFixed(2).replace('.', ',')}`}
+                            {ehGratuito ? 'Gratuito' : formatarMoedaBr(precoInt)}
                           </span>
                         </div>
 
@@ -639,7 +918,8 @@ export default function HomePublica() {
                           </>
                         ) : (
                           <>
-                            <Ticket size={15} /> Comprar Ingresso <ArrowUpRight size={15} />
+                            <Ticket size={15} /> Comprar Ingresso{' '}
+                            <ArrowUpRight size={15} />
                           </>
                         )}
                       </button>
@@ -653,7 +933,10 @@ export default function HomePublica() {
       </section>
 
       {/* SEÇÃO 3: CATÁLOGO DE PRODUTOS */}
-      <section id="catalogo" className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70">
+      <section
+        id="catalogo"
+        className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70"
+      >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
             <span className="text-xs font-bold uppercase tracking-[0.25em] text-[#D81B60] flex items-center gap-2">
@@ -698,28 +981,32 @@ export default function HomePublica() {
         {produtosFiltrados.length === 0 ? (
           <div className="rounded-2xl border border-zinc-800 bg-[#16161B] p-10 text-center text-zinc-400">
             <p className="text-base font-semibold text-zinc-200">
-              Nosso catálogo de sapatilhas, collants, garrafas e uniformes está sendo atualizado!
+              Nosso catálogo de sapatilhas, collants, garrafas e uniformes está sendo
+              atualizado!
             </p>
             <p className="text-xs mt-1">
-              Fale conosco pelo WhatsApp para consultar disponibilidade na recepção do Studio.
+              Fale conosco pelo WhatsApp para consultar disponibilidade na recepção do
+              Studio.
             </p>
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {produtosFiltrados.map((prod) => {
-              const estoqueTotal =
-                prod.temVariacoes && Array.isArray(prod.variacoes)
+              const ehEncomenda = Boolean(prod.sobEncomenda);
+              const estoqueTotal = ehEncomenda
+                ? null
+                : prod.temVariacoes && Array.isArray(prod.variacoes)
                   ? prod.variacoes.reduce((acc, v) => acc + Number(v.estoque || 0), 0)
                   : Number(prod.estoque || 0);
-              const esgotado = estoqueTotal <= 0;
-              const fotoProduto = prod.cardUrl || prod.imagemUrl;
+              const esgotado = !ehEncomenda && Number(estoqueTotal || 0) <= 0;
+
+              const fotosCard = obterFotosProduto(prod);
+              const fotoProduto = fotosCard[0] || null;
               const temPromo =
                 prod.precoPromocional &&
                 Number(prod.precoPromocional) > 0 &&
                 Number(prod.precoPromocional) < Number(prod.preco);
-              const precoExibicao = temPromo
-                ? Number(prod.precoPromocional)
-                : Number(prod.preco || 0);
+              const precoExibicao = obterPrecoUnitarioProduto(prod);
 
               return (
                 <div
@@ -736,9 +1023,17 @@ export default function HomePublica() {
                           Destaque
                         </span>
                       )}
-                      {esgotado && (
-                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-red-950/90 text-red-200 border border-red-500/50">
+                      {ehEncomenda ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-purple-950/90 text-purple-200 border border-purple-400/40">
                           Sob Encomenda
+                        </span>
+                      ) : esgotado ? (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-red-950/90 text-red-200 border border-red-500/50">
+                          Esgotado
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-emerald-950/80 text-emerald-300 border border-emerald-500/30">
+                          {estoqueTotal} disp.
                         </span>
                       )}
                     </div>
@@ -751,8 +1046,8 @@ export default function HomePublica() {
                           <button
                             type="button"
                             onClick={() => abrirDetalhesProduto(prod)}
-                            title="Ver foto ampliada do produto"
-                            className="w-14 h-14 rounded-xl overflow-hidden bg-zinc-950 shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.8)] cursor-pointer"
+                            title="Ver fotos e detalhes do produto"
+                            className="relative w-14 h-14 rounded-xl overflow-hidden bg-zinc-950 shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.8)] cursor-pointer"
                           >
                             <img
                               src={fotoProduto}
@@ -761,6 +1056,11 @@ export default function HomePublica() {
                                 esgotado ? 'opacity-50 grayscale' : ''
                               }`}
                             />
+                            {fotosCard.length > 1 && (
+                              <span className="absolute bottom-0.5 right-0.5 bg-black/80 text-[#E5C17B] text-[9px] font-extrabold px-1 rounded">
+                                {fotosCard.length} fotos
+                              </span>
+                            )}
                           </button>
                         ) : (
                           <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gradient-to-br from-[#2B0512] to-[#141419] text-[#E5C17B]/60 shrink-0">
@@ -808,11 +1108,11 @@ export default function HomePublica() {
                           </span>
                           <div className="flex items-baseline gap-2">
                             <span className="text-2xl font-bold font-condensed text-white">
-                              R$ {precoExibicao.toFixed(2).replace('.', ',')}
+                              {formatarMoedaBr(precoExibicao)}
                             </span>
                             {temPromo && (
                               <span className="text-xs line-through text-zinc-500">
-                                R$ {Number(prod.preco).toFixed(2).replace('.', ',')}
+                                {formatarMoedaBr(prod.preco)}
                               </span>
                             )}
                           </div>
@@ -829,15 +1129,16 @@ export default function HomePublica() {
 
                       <button
                         type="button"
-                        onClick={() =>
-                          prod.temVariacoes && prod.variacoes?.length > 0
-                            ? abrirDetalhesProduto(prod)
-                            : handleEncomendarProdutoWhatsapp(prod)
-                        }
-                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                        disabled={esgotado}
+                        onClick={() => abrirDetalhesProduto(prod)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] disabled:opacity-40 disabled:cursor-not-allowed px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
                       >
-                        <MessageCircle size={15} />
-                        {esgotado ? 'Encomendar pelo WhatsApp' : 'Reservar / Comprar'}
+                        <ShoppingBag size={15} />
+                        {esgotado
+                          ? 'Sem Estoque'
+                          : ehEncomenda
+                            ? 'Encomendar Item'
+                            : 'Verificar & Reservar'}
                       </button>
                     </div>
                   </div>
@@ -848,110 +1149,349 @@ export default function HomePublica() {
         )}
       </section>
 
-      {/* MODAL DE DETALHES DO PRODUTO (COM A IMAGEM GRANDE NO CABEÇALHO) */}
+      {/* MODAL DE DETALHES DO PRODUTO (GALERIA, ZOOM, SOB ENCOMENDA & RESERVA COM BAIXA DE ESTOQUE) */}
       {produtoDetalhes && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
             <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-6 py-4 flex items-center justify-between sticky top-0 z-10">
               <span className="text-xs font-bold uppercase tracking-widest text-[#FDE68A] flex items-center gap-1.5">
-                <ShoppingBag size={15} /> {produtoDetalhes.categoria || 'Produto Oficial'}
+                <ShoppingBag size={15} />{' '}
+                {produtoDetalhes.categoria || 'Produto Oficial'}
               </span>
               <button
                 type="button"
-                onClick={() => setProdutoDetalhes(null)}
+                onClick={fecharModalProduto}
                 className="p-1 rounded-lg bg-black/30 hover:bg-black/50 text-white transition"
               >
                 <X size={18} />
               </button>
             </div>
 
-            {(produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl) && (
-              <div className="w-full bg-zinc-950 shadow-[0_14px_32px_-10px_rgba(0,0,0,0.85)]">
-                <img
-                  src={produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl}
-                  alt={produtoDetalhes.nome}
-                  className="w-full max-h-80 object-contain mx-auto"
-                />
+            {/* Galeria de Fotos + Botão de Expandir / Zoom */}
+            <div className="bg-zinc-950 border-b border-zinc-800">
+              <div className="relative w-full h-72 flex items-center justify-center overflow-hidden">
+                {fotoAtualModal ? (
+                  <>
+                    <img
+                      src={fotoAtualModal}
+                      alt={`${produtoDetalhes.nome} - foto ${fotoAtivaIndex + 1}`}
+                      onClick={() => setFotoExpandidaUrl(fotoAtualModal)}
+                      className="w-full h-full object-contain cursor-zoom-in"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setFotoExpandidaUrl(fotoAtualModal)}
+                      className="absolute bottom-3 right-3 inline-flex items-center gap-1.5 rounded-xl bg-black/75 hover:bg-black border border-white/15 px-3 py-1.5 text-[11px] font-bold uppercase text-[#E5C17B] transition cursor-pointer"
+                    >
+                      <ZoomIn size={14} /> Expandir Foto
+                    </button>
+                  </>
+                ) : (
+                  <div className="flex flex-col items-center justify-center text-zinc-500 gap-2">
+                    <ShoppingBag size={36} />
+                    <span className="text-xs">Sem imagem cadastrada</span>
+                  </div>
+                )}
               </div>
-            )}
+
+              {fotosModalProduto.length > 1 && (
+                <div className="flex items-center gap-2 px-4 py-2.5 bg-[#121217] overflow-x-auto">
+                  {fotosModalProduto.map((url, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => setFotoAtivaIndex(idx)}
+                      className={`w-12 h-12 rounded-lg overflow-hidden border-2 shrink-0 transition cursor-pointer ${
+                        idx === fotoAtivaIndex
+                          ? 'border-[#D81B60] scale-105'
+                          : 'border-zinc-700 opacity-65 hover:opacity-100'
+                      }`}
+                    >
+                      <img
+                        src={url}
+                        alt={`Miniatura ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
             <div className="p-6 space-y-4">
               <div>
-                <h3 className="text-2xl font-bold uppercase font-condensed text-white">
-                  {produtoDetalhes.nome}
-                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-2xl font-bold uppercase font-condensed text-white">
+                    {produtoDetalhes.nome}
+                  </h3>
+                  {modalEhEncomenda && (
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-purple-950 text-purple-200 border border-purple-400/40">
+                      Apenas Sob Encomenda
+                    </span>
+                  )}
+                </div>
+
                 {produtoDetalhes.sku && (
                   <p className="text-[11px] font-mono text-zinc-400 mt-0.5">
                     Ref.: {produtoDetalhes.sku}
                   </p>
                 )}
+
+                {modalEhEncomenda && produtoDetalhes.prazoEncomenda && (
+                  <p className="text-xs font-semibold text-purple-300 mt-1">
+                    Prazo estimado: {produtoDetalhes.prazoEncomenda}
+                  </p>
+                )}
               </div>
 
-              {produtoDetalhes.descricao && (
+              {produtoDetalhes.descricao && etapaCompra === 'detalhes' && (
                 <p className="text-xs text-zinc-300 whitespace-pre-line leading-relaxed bg-[#121217] p-3.5 rounded-xl border border-zinc-800">
                   {produtoDetalhes.descricao}
                 </p>
               )}
 
-              {produtoDetalhes.temVariacoes &&
-                Array.isArray(produtoDetalhes.variacoes) &&
-                produtoDetalhes.variacoes.length > 0 && (
-                  <div className="space-y-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                      <Layers size={13} className="text-[#E5C17B]" /> Escolha o Tamanho / Modelo:
-                    </span>
-                    <div className="flex flex-wrap gap-2">
-                      {produtoDetalhes.variacoes.map((v, i) => {
-                        const selecionado = variacaoEscolhida === v.rotulo;
-                        return (
-                          <button
-                            key={v.id || i}
-                            type="button"
-                            onClick={() => setVariacaoEscolhida(v.rotulo)}
-                            className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
-                              selecionado
-                                ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                                : 'bg-[#121217] text-zinc-300 border-zinc-700 hover:border-[#C5A059]'
-                            }`}
-                          >
-                            {v.rotulo}{' '}
-                            <span className="text-[10px] opacity-80">
-                              ({v.estoque} disp.)
-                            </span>
-                          </button>
-                        );
-                      })}
+              {etapaCompra === 'detalhes' && (
+                <>
+                  {modalTemVariacoes && (
+                    <div className="space-y-2">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                        <Layers size={13} className="text-[#E5C17B]" /> Escolha o
+                        Tamanho / Modelo:
+                      </span>
+                      <div className="flex flex-wrap gap-2">
+                        {produtoDetalhes.variacoes.map((v, i) => {
+                          const qtdVar = Number(v.estoque || 0);
+                          const semEstoqueVar = !modalEhEncomenda && qtdVar <= 0;
+                          const selecionado = variacaoEscolhida === v.rotulo;
+                          return (
+                            <button
+                              key={v.id || i}
+                              type="button"
+                              disabled={semEstoqueVar}
+                              onClick={() => {
+                                setVariacaoEscolhida(v.rotulo);
+                                setQuantidadeCompra(1);
+                              }}
+                              className={`px-3 py-2 rounded-xl text-xs font-bold border transition ${
+                                semEstoqueVar
+                                  ? 'bg-zinc-900/50 text-zinc-600 border-zinc-800 line-through cursor-not-allowed'
+                                  : selecionado
+                                    ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                                    : 'bg-[#121217] text-zinc-300 border-zinc-700 hover:border-[#C5A059]'
+                              }`}
+                            >
+                              {v.rotulo}
+                              {!modalEhEncomenda && (
+                                <span className="text-[10px] opacity-80 ml-1">
+                                  ({qtdVar} disp.)
+                                </span>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-[#121217] p-4 rounded-xl border border-zinc-800 text-xs">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                        Quantidade
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        max={
+                          modalEhEncomenda
+                            ? 50
+                            : Math.max(1, estoqueDisponivelModal)
+                        }
+                        value={quantidadeCompra}
+                        onChange={(e) =>
+                          setQuantidadeCompra(
+                            Math.max(1, Number(e.target.value) || 1)
+                          )
+                        }
+                        className="w-full rounded-xl border border-zinc-700 bg-[#18181F] px-3 py-2 text-white font-bold"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                        Seu WhatsApp *
+                      </label>
+                      <input
+                        type="tel"
+                        placeholder="(68) 99999-9999"
+                        value={compradorTelefone}
+                        onChange={(e) => setCompradorTelefone(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-700 bg-[#18181F] px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-bold uppercase text-zinc-400 mb-1">
+                        Seu Nome Completo *
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Nome para identificação da reserva"
+                        value={compradorNome}
+                        onChange={(e) => setCompradorNome(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-700 bg-[#18181F] px-3 py-2 text-white"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <input
+                        type="text"
+                        placeholder="Observação opcional (ex: tamanho de preferência, dia da aula)"
+                        value={compradorObservacao}
+                        onChange={(e) => setCompradorObservacao(e.target.value)}
+                        className="w-full rounded-xl border border-zinc-700 bg-[#18181F] px-3 py-2 text-xs text-zinc-200"
+                      />
                     </div>
                   </div>
-                )}
 
-              <div className="pt-3 border-t border-zinc-800 flex items-center justify-between gap-4">
-                <div>
-                  <span className="block text-[10px] font-bold uppercase text-zinc-400">
-                    Valor
-                  </span>
-                  <strong className="text-2xl font-condensed text-white">
-                    R${' '}
-                    {Number(
-                      produtoDetalhes.precoPromocional || produtoDetalhes.preco || 0
-                    )
-                      .toFixed(2)
-                      .replace('.', ',')}
-                  </strong>
+                  <div className="pt-2 border-t border-zinc-800 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-zinc-400">
+                        Total Estimado
+                      </span>
+                      <strong className="text-2xl font-condensed text-white">
+                        {formatarMoedaBr(totalEstimadoModal)}
+                      </strong>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={
+                        (!modalEhEncomenda && estoqueDisponivelModal <= 0) ||
+                        (modalTemVariacoes && !variacaoEscolhida)
+                      }
+                      onClick={avancarParaVerificacaoCompra}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] disabled:opacity-40 px-5 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                    >
+                      <ShieldCheck size={15} /> Verificar Compra
+                    </button>
+                  </div>
+                </>
+              )}
+
+              {/* ETAPA DE VERIFICAÇÃO ANTES DE DAR BAIXA NO ESTOQUE */}
+              {etapaCompra === 'verificacao' && (
+                <div className="rounded-2xl bg-[#121217] border border-[#C5A059]/45 p-4 space-y-3 text-xs">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-[#E5C17B]">
+                    Verificação da {modalEhEncomenda ? 'Encomenda' : 'Reserva'}
+                  </p>
+
+                  <div className="space-y-1 text-zinc-200">
+                    <p>
+                      <strong className="text-zinc-400">Produto:</strong>{' '}
+                      {quantidadeCompra}x {produtoDetalhes.nome}
+                    </p>
+                    {variacaoEscolhida && (
+                      <p>
+                        <strong className="text-zinc-400">Opção:</strong>{' '}
+                        {variacaoEscolhida}
+                      </p>
+                    )}
+                    <p>
+                      <strong className="text-zinc-400">Comprador:</strong>{' '}
+                      {compradorNome} ({compradorTelefone})
+                    </p>
+                    <p>
+                      <strong className="text-zinc-400">Valor Total:</strong>{' '}
+                      <span className="text-base font-extrabold text-[#E5C17B]">
+                        {formatarMoedaBr(totalEstimadoModal)}
+                      </span>
+                    </p>
+                  </div>
+
+                  <p className="text-[11px] text-zinc-400 leading-relaxed">
+                    {modalEhEncomenda
+                      ? 'Ao confirmar, sua encomenda ficará registrada para organização do lote e envio pelo WhatsApp.'
+                      : 'Ao confirmar, as unidades selecionadas serão reservadas e abatidas do estoque imediatamente.'}
+                  </p>
+
+                  <div className="flex gap-2 pt-2">
+                    <button
+                      type="button"
+                      onClick={() => setEtapaCompra('detalhes')}
+                      className="flex-1 py-2.5 rounded-xl border border-zinc-700 text-zinc-300 hover:text-white font-bold uppercase text-xs transition cursor-pointer"
+                    >
+                      Voltar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={reservandoProduto}
+                      onClick={handleConfirmarReservaEBaixaEstoque}
+                      className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold uppercase text-xs disabled:opacity-50 transition cursor-pointer"
+                    >
+                      {reservandoProduto
+                        ? 'Confirmando...'
+                        : modalEhEncomenda
+                          ? 'Confirmar Encomenda'
+                          : 'Confirmar & Dar Baixa'}
+                    </button>
+                  </div>
                 </div>
+              )}
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleEncomendarProdutoWhatsapp(produtoDetalhes, variacaoEscolhida)
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
-                >
-                  <MessageCircle size={15} /> Reservar no WhatsApp
-                </button>
-              </div>
+              {/* ETAPA CONCLUÍDA */}
+              {etapaCompra === 'concluida' && reservaConfirmada && (
+                <div className="rounded-2xl bg-emerald-950/50 border border-emerald-500/40 p-4 space-y-3 text-center">
+                  <CheckCircle2
+                    size={28}
+                    className="mx-auto text-emerald-400"
+                  />
+                  <p className="text-sm font-extrabold text-emerald-200">
+                    {reservaConfirmada.sobEncomenda
+                      ? 'Encomenda registrada com sucesso!'
+                      : 'Reserva confirmada e estoque atualizado!'}
+                  </p>
+                  <p className="text-xs text-zinc-300">
+                    Código da reserva:{' '}
+                    <strong className="font-mono text-[#E5C17B]">
+                      {reservaConfirmada.codigoReserva}
+                    </strong>
+                  </p>
+
+                  <a
+                    href={montarLinkWhatsappReserva(reservaConfirmada)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-3 text-xs font-bold uppercase tracking-wider text-white transition"
+                  >
+                    <MessageCircle size={15} /> Enviar Comprovante no WhatsApp
+                  </a>
+                </div>
+              )}
             </div>
           </div>
+        </div>
+      )}
+
+      {/* LIGHTBOX DE ZOOM NA FOTO DO PRODUTO */}
+      {fotoExpandidaUrl && (
+        <div
+          onClick={() => setFotoExpandidaUrl(null)}
+          className="fixed inset-0 z-[60] bg-black/95 flex items-center justify-center p-4 cursor-zoom-out"
+        >
+          <button
+            type="button"
+            onClick={() => setFotoExpandidaUrl(null)}
+            className="absolute top-4 right-4 p-2.5 rounded-full bg-white/15 hover:bg-white/30 text-white transition"
+            title="Fechar ampliação"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={fotoExpandidaUrl}
+            alt="Foto ampliada do produto"
+            onClick={(e) => e.stopPropagation()}
+            className="max-w-full max-h-[90vh] object-contain rounded-xl shadow-2xl cursor-default"
+          />
         </div>
       )}
 
@@ -996,7 +1536,9 @@ export default function HomePublica() {
                 <div className="flex items-center gap-2">
                   <Calendar size={15} className="text-[#E5C17B] shrink-0" />
                   <div>
-                    <span className="block text-[10px] uppercase text-zinc-500">Data</span>
+                    <span className="block text-[10px] uppercase text-zinc-500">
+                      Data
+                    </span>
                     <strong>{formatarDataEventoBr(eventoDetalhes.data)}</strong>
                   </div>
                 </div>
@@ -1004,7 +1546,9 @@ export default function HomePublica() {
                 <div className="flex items-center gap-2">
                   <Clock size={15} className="text-[#E5C17B] shrink-0" />
                   <div>
-                    <span className="block text-[10px] uppercase text-zinc-500">Horário</span>
+                    <span className="block text-[10px] uppercase text-zinc-500">
+                      Horário
+                    </span>
                     <strong>
                       {eventoDetalhes.horaInicio || '20:00'} às{' '}
                       {eventoDetalhes.horarioFim || eventoDetalhes.horaFim || '23:59'}
@@ -1015,7 +1559,9 @@ export default function HomePublica() {
                 <div className="sm:col-span-2 flex items-center gap-2 pt-1 border-t border-zinc-800/80">
                   <MapPin size={15} className="text-[#E5C17B] shrink-0" />
                   <div>
-                    <span className="block text-[10px] uppercase text-zinc-500">Local</span>
+                    <span className="block text-[10px] uppercase text-zinc-500">
+                      Local
+                    </span>
                     <strong>
                       {eventoDetalhes.local ||
                         'No Compasso Studio de Dança (Estr. das Placas, 1909)'}
@@ -1047,11 +1593,10 @@ export default function HomePublica() {
                   ) : (
                     <div className="text-xs text-zinc-300">
                       <strong className="text-xl font-condensed text-white block">
-                        Inteira: R${' '}
-                        {obterPrecoInteira(eventoDetalhes).toFixed(2).replace('.', ',')}
+                        Inteira: {formatarMoedaBr(obterPrecoInteira(eventoDetalhes))}
                       </strong>
                       <span>
-                        Meia: R$ {obterPrecoMeia(eventoDetalhes).toFixed(2).replace('.', ',')}
+                        Meia: {formatarMoedaBr(obterPrecoMeia(eventoDetalhes))}
                       </span>
                     </div>
                   )}
@@ -1059,7 +1604,7 @@ export default function HomePublica() {
 
                 <div className="flex items-center gap-2">
                   <a
-                    href={`https://wa.me/5568999533619?text=${encodeURIComponent(
+                    href={`https://wa.me/${WHATSAPP_STUDIO}?text=${encodeURIComponent(
                       `Olá! Gostaria de mais informações sobre o evento "${eventoDetalhes.titulo}" (${formatarDataEventoBr(eventoDetalhes.data)}).`
                     )}`}
                     target="_blank"
