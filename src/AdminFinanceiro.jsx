@@ -1,5 +1,15 @@
 import { useState, useMemo } from 'react';
-import { addDoc, collection, doc, getDoc, runTransaction, updateDoc } from 'firebase/firestore';
+import {
+  addDoc,
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  runTransaction,
+  updateDoc,
+  where,
+} from 'firebase/firestore';
 import {
   TrendingUp,
   Clock,
@@ -886,9 +896,214 @@ export default function AdminFinanceiro({
       titulo: 'Autorizar Estorno de Lançamento',
       descricao: `Informe sua Senha Financeira e o motivo para estornar R$ ${Number(item.valor || 0)
         .toFixed(2)
-        .replace('.', ',')}.`,
+        .replace('.', ',')}. A matrícula, ingresso/mesa de evento ou pedido/encomenda vinculado voltará ao estado de não vendido.`,
       item,
     });
+  };
+
+  const buscarDocumentosVinculados = async (item) => {
+    const matriculasMap = new Map();
+    const reservasMap = new Map();
+
+    const idsMatDiretos = [
+      ...(item.matriculaId ? [item.matriculaId] : []),
+      ...(Array.isArray(item.matriculasIds) ? item.matriculasIds : []),
+      ...(Array.isArray(item.matriculaIds) ? item.matriculaIds : []),
+    ].filter(Boolean);
+
+    idsMatDiretos.forEach((id) => matriculasMap.set(String(id), { id: String(id) }));
+
+    const idsResDiretos = [
+      ...(item.reservaId ? [item.reservaId] : []),
+      ...(Array.isArray(item.reservasIds) ? item.reservasIds : []),
+      ...(Array.isArray(item.reservaIds) ? item.reservaIds : []),
+    ].filter(Boolean);
+
+    idsResDiretos.forEach((id) => reservasMap.set(String(id), { id: String(id) }));
+
+    (matriculas || []).forEach((m) => {
+      if (!m?.id) return;
+      const bateId = idsMatDiretos.includes(String(m.id));
+      const bateFin = item.id && m.financeiroId === item.id;
+      const bateProt = item.protocolo && m.protocolo === item.protocolo;
+      if (bateId || bateFin || bateProt) {
+        matriculasMap.set(String(m.id), m);
+      }
+    });
+
+    try {
+      if (item.id) {
+        const snapMatFin = await getDocs(
+          query(collection(db, 'matriculas'), where('financeiroId', '==', item.id))
+        );
+        snapMatFin.forEach((d) => matriculasMap.set(d.id, { id: d.id, ...d.data() }));
+      }
+      if (item.protocolo) {
+        const snapMatProt = await getDocs(
+          query(collection(db, 'matriculas'), where('protocolo', '==', item.protocolo))
+        );
+        snapMatProt.forEach((d) => matriculasMap.set(d.id, { id: d.id, ...d.data() }));
+      }
+    } catch (errQueryMat) {
+      console.warn('Aviso ao consultar matrículas vinculadas:', errQueryMat);
+    }
+
+    try {
+      if (item.id) {
+        const snapResFin = await getDocs(
+          query(collection(db, 'reservas_produtos'), where('financeiroId', '==', item.id))
+        );
+        snapResFin.forEach((d) => reservasMap.set(d.id, { id: d.id, ...d.data() }));
+      }
+      if (item.protocolo) {
+        const snapResProt = await getDocs(
+          query(collection(db, 'reservas_produtos'), where('protocolo', '==', item.protocolo))
+        );
+        snapResProt.forEach((d) => reservasMap.set(d.id, { id: d.id, ...d.data() }));
+
+        const snapResCod = await getDocs(
+          query(collection(db, 'reservas_produtos'), where('codigoReserva', '==', item.protocolo))
+        );
+        snapResCod.forEach((d) => reservasMap.set(d.id, { id: d.id, ...d.data() }));
+      }
+    } catch (errQueryRes) {
+      console.warn('Aviso ao consultar reservas de produtos vinculadas:', errQueryRes);
+    }
+
+    return {
+      matriculasVinculadas: Array.from(matriculasMap.values()),
+      reservasVinculadas: Array.from(reservasMap.values()),
+    };
+  };
+
+  const devolverEstoqueItensPedido = async (item, agoraIso, reservasVinculadas = []) => {
+    const itensParaDevolver = [];
+
+    if (item.estoqueJaBaixado) {
+      if (Array.isArray(item.itensCarrinho) && item.itensCarrinho.length > 0) {
+        item.itensCarrinho
+          .filter((it) => (it.tipo === 'produto' || it.produtoId) && !it.sobEncomenda)
+          .forEach((it) => {
+            itensParaDevolver.push({
+              produtoId: it.produtoId,
+              variacaoId: it.variacaoId || null,
+              variacaoRotulo: it.variacaoRotulo || '',
+              quantidade: Math.max(1, Number(it.quantidade) || 1),
+            });
+          });
+      } else if (item.produtoId && !item.sobEncomenda) {
+        itensParaDevolver.push({
+          produtoId: item.produtoId,
+          variacaoId: item.variacaoId || null,
+          variacaoRotulo: item.variacaoRotulo || '',
+          quantidade: Math.max(1, Number(item.quantidade) || 1),
+        });
+      }
+    } else {
+      reservasVinculadas.forEach((res) => {
+        if (res.status === 'reservado' && !res.sobEncomenda && res.produtoId) {
+          itensParaDevolver.push({
+            produtoId: res.produtoId,
+            variacaoId: res.variacaoId || null,
+            variacaoRotulo: res.variacaoRotulo || '',
+            quantidade: Math.max(1, Number(res.quantidade) || 1),
+          });
+        }
+      });
+    }
+
+    for (const it of itensParaDevolver) {
+      if (!it.produtoId) continue;
+      const qtd = Math.max(1, Number(it.quantidade) || 1);
+      const prodRef = doc(db, 'produtos', it.produtoId);
+
+      try {
+        await runTransaction(db, async (transaction) => {
+          const prodSnap = await transaction.get(prodRef);
+          if (!prodSnap.exists()) return;
+          const prodData = prodSnap.data();
+          if (prodData.sobEncomenda) return;
+
+          if (prodData.temVariacoes && Array.isArray(prodData.variacoes)) {
+            const novasVariacoes = prodData.variacoes.map((v) => {
+              const corresponde =
+                (it.variacaoId && v.id === it.variacaoId) ||
+                (it.variacaoRotulo && v.rotulo === it.variacaoRotulo);
+              if (!corresponde) return v;
+              return {
+                ...v,
+                estoque: (Number(v.estoque) || 0) + qtd,
+              };
+            });
+            const novoEstoqueTotal = novasVariacoes.reduce(
+              (acc, v) => acc + (Number(v.estoque) || 0),
+              0
+            );
+            transaction.update(prodRef, {
+              variacoes: novasVariacoes,
+              estoque: novoEstoqueTotal,
+              atualizadoEm: agoraIso,
+            });
+          } else {
+            transaction.update(prodRef, {
+              estoque: (Number(prodData.estoque) || 0) + qtd,
+              atualizadoEm: agoraIso,
+            });
+          }
+        });
+      } catch (errEstoque) {
+        console.warn('Aviso ao devolver estoque do produto:', it.produtoId, errEstoque);
+      }
+    }
+  };
+
+  const reverterItensParaNaoVendido = async (item, motivoCancelamento, nomeResponsavel) => {
+    const agoraIso = new Date().toISOString();
+    const { matriculasVinculadas, reservasVinculadas } = await buscarDocumentosVinculados(item);
+
+    await devolverEstoqueItensPedido(item, agoraIso, reservasVinculadas);
+
+    for (const mat of matriculasVinculadas) {
+      if (!mat?.id || mat.status === 'cancelada') continue;
+      await updateDoc(doc(db, 'matriculas', mat.id), {
+        status: 'cancelada',
+        motivoCancelamento,
+        canceladoEm: agoraIso,
+        canceladoPorNome: nomeResponsavel,
+      }).catch(() => {});
+    }
+
+    for (const res of reservasVinculadas) {
+      if (!res?.id || res.status === 'cancelada') continue;
+      await updateDoc(doc(db, 'reservas_produtos', res.id), {
+        status: 'cancelada',
+        motivoCancelamento,
+        canceladoEm: agoraIso,
+        canceladoPorNome: nomeResponsavel,
+      }).catch(() => {});
+    }
+
+    if (item.estoqueJaBaixado) {
+      await updateDoc(doc(db, 'financeiro', item.id), {
+        estoqueJaBaixado: false,
+      }).catch(() => {});
+    }
+  };
+
+  const handleSincronizarNaoVendido = async (item) => {
+    try {
+      const nomeResponsavel = meuPerfilAtual.nome || user?.email || 'Admin';
+      const motivo =
+        item.status === 'estornado'
+          ? `Estornado no financeiro${item.motivoEstorno ? `: ${item.motivoEstorno}` : ''}`
+          : item.motivoNaoReconhecido || 'PIX não reconhecido na conferência financeira';
+
+      await reverterItensParaNaoVendido(item, motivo, nomeResponsavel);
+      mostrarAviso('Vaga, ingresso ou pedido vinculado voltou ao estado de não vendido!');
+      if (recarregar) recarregar();
+    } catch (err) {
+      mostrarAviso('Erro ao liberar vaga/pedido vinculado: ' + err.message, 'erro');
+    }
   };
 
   const executarEstornoConfirmado = async (item, senhaInformada, motivo) => {
@@ -902,13 +1117,24 @@ export default function AdminFinanceiro({
     }
 
     try {
+      const nomeResponsavel = meuPerfilAtual.nome || user?.email || 'Admin';
+      const motivoLimpo = motivo.trim();
+
+      await reverterItensParaNaoVendido(
+        item,
+        `Estornado no financeiro: ${motivoLimpo}`,
+        nomeResponsavel
+      );
+
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'estornado',
-        motivoEstorno: motivo.trim(),
-        estornadoPorNome: meuPerfilAtual.nome || user?.email || 'Admin',
+        motivoEstorno: motivoLimpo,
+        estornadoPorNome: nomeResponsavel,
         dataEstorno: new Date().toISOString().split('T')[0],
       });
-      mostrarAviso('Lançamento estornado com sucesso.');
+      mostrarAviso(
+        'Lançamento estornado e matrícula/ingresso/pedido devolvido ao estado de não vendido!'
+      );
       if (recarregar) recarregar();
     } catch (err) {
       mostrarAviso('Erro ao estornar: ' + err.message, 'erro');
@@ -1069,13 +1295,16 @@ export default function AdminFinanceiro({
       });
 
       // 3. Libera matrícula de curso, ingresso de evento ou reserva de produto
+      const { matriculasVinculadas, reservasVinculadas } = await buscarDocumentosVinculados(item);
+
       if (isCurso) {
-        if (item.matriculaId) {
-          await updateDoc(doc(db, 'matriculas', item.matriculaId), {
+        for (const mat of matriculasVinculadas) {
+          if (!mat?.id) continue;
+          await updateDoc(doc(db, 'matriculas', mat.id), {
             status: 'ativa',
             dataAtivacao: agoraIso,
             ...(isPixDireto ? { formaPagamento: 'PIX Direto (Confirmado)' } : {}),
-          });
+          }).catch(() => {});
         }
 
         const uidPerfil = item.alunoId || item.usuarioId;
@@ -1098,24 +1327,18 @@ export default function AdminFinanceiro({
           }
         }
       } else {
-        const idsMatriculasEvento = [
-          ...(item.matriculaId ? [item.matriculaId] : []),
-          ...(Array.isArray(item.matriculasIds) ? item.matriculasIds : []),
-        ];
-        for (const mId of idsMatriculasEvento) {
-          await updateDoc(doc(db, 'matriculas', mId), {
+        for (const mat of matriculasVinculadas) {
+          if (!mat?.id) continue;
+          await updateDoc(doc(db, 'matriculas', mat.id), {
             status: 'confirmado_evento',
             dataAtivacao: agoraIso,
             ...(isPixDireto ? { formaPagamento: 'PIX Direto (Confirmado)' } : {}),
           }).catch(() => {});
         }
 
-        const idsReservasProduto = [
-          ...(item.reservaId ? [item.reservaId] : []),
-          ...(Array.isArray(item.reservasIds) ? item.reservasIds : []),
-        ];
-        for (const rId of idsReservasProduto) {
-          await updateDoc(doc(db, 'reservas_produtos', rId), {
+        for (const res of reservasVinculadas) {
+          if (!res?.id) continue;
+          await updateDoc(doc(db, 'reservas_produtos', res.id), {
             status: 'concluida',
             concluidoEm: agoraIso,
             concluidoPorNome: nomeAprovador,
@@ -1199,41 +1422,21 @@ export default function AdminFinanceiro({
       const hoje = new Date().toISOString().split('T')[0];
       const agoraIso = new Date().toISOString();
       const nomeResponsavel = meuPerfilAtual.nome || user?.email || 'Admin';
+      const motivoLimpo = (motivo || '').trim() || 'PIX não reconhecido na conferência';
+
+      await reverterItensParaNaoVendido(item, motivoLimpo, nomeResponsavel);
 
       await updateDoc(doc(db, 'financeiro', item.id), {
         status: 'nao_reconhecido',
-        motivoNaoReconhecido: (motivo || '').trim() || 'PIX não reconhecido na conferência',
+        motivoNaoReconhecido: motivoLimpo,
         naoReconhecidoPor: nomeResponsavel,
         naoReconhecidoEm: agoraIso,
         dataConferencia: hoje,
       });
 
-      const idsMatriculas = [
-        ...(item.matriculaId ? [item.matriculaId] : []),
-        ...(Array.isArray(item.matriculasIds) ? item.matriculasIds : []),
-      ];
-      for (const mId of idsMatriculas) {
-        await updateDoc(doc(db, 'matriculas', mId), {
-          status: 'cancelada',
-          motivoCancelamento: 'PIX não reconhecido na conferência financeira',
-          canceladoEm: agoraIso,
-        }).catch(() => {});
-      }
-
-      const idsReservas = [
-        ...(item.reservaId ? [item.reservaId] : []),
-        ...(Array.isArray(item.reservasIds) ? item.reservasIds : []),
-      ];
-      for (const rId of idsReservas) {
-        await updateDoc(doc(db, 'reservas_produtos', rId), {
-          status: 'cancelada',
-          motivoCancelamento: 'PIX não reconhecido na conferência financeira',
-          canceladoEm: agoraIso,
-          canceladoPorNome: nomeResponsavel,
-        }).catch(() => {});
-      }
-
-      mostrarAviso('Lançamento marcado como "PIX Não Reconhecido" e mantido na auditoria.');
+      mostrarAviso(
+        'Lançamento marcado como "PIX Não Reconhecido" e vaga/ingresso/pedido devolvido ao estado de não vendido!'
+      );
       if (recarregar) recarregar();
     } catch (err) {
       mostrarAviso('Erro ao marcar PIX como não reconhecido: ' + err.message, 'erro');
@@ -2071,6 +2274,17 @@ export default function AdminFinanceiro({
                                 <RotateCcw size={13} /> Estornar
                               </button>
                             )}
+                            {(item.status === 'nao_reconhecido' || item.status === 'estornado') &&
+                              isReceita && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleSincronizarNaoVendido(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-300 bg-zinc-50 px-2.5 py-1 text-[11px] font-bold text-zinc-700 hover:bg-zinc-100"
+                                  title="Garantir que a vaga, ingresso/mesa ou encomenda vinculada volte ao estado de não vendido"
+                                >
+                                  <RotateCcw size={12} /> Liberar Vaga / Pedido
+                                </button>
+                              )}
                           </div>
                         </td>
                       </tr>
