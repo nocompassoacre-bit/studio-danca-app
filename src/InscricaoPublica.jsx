@@ -26,6 +26,9 @@ import {
   User,
   UserCheck,
   MessageCircle,
+  Grid,
+  ZoomIn,
+  X,
 } from 'lucide-react';
 import { db } from './firebase';
 import { calcularDescontoAtividadeAcumulavel } from './utils/descontoAcumulavel';
@@ -132,6 +135,8 @@ export default function InscricaoPublica() {
   const [sessaoSelecionadaId, setSessaoSelecionadaId] = useState('');
   const [qtdInteira, setQtdInteira] = useState(1);
   const [qtdMeia, setQtdMeia] = useState(0);
+  const [mesasSelecionadas, setMesasSelecionadas] = useState([]);
+  const [fotoMapaModalUrl, setFotoMapaModalUrl] = useState(null);
 
   // Dados do inscrito principal
   const [alunoExistente, setAlunoExistente] = useState(null);
@@ -185,9 +190,14 @@ export default function InscricaoPublica() {
                       horaInicio: dados.horaInicio || '19:00',
                       horaFim: dados.horaFim || '22:00',
                       capacidadeTotal: dados.capacidadeGeral || 100,
+                      capacidadeMesas: dados.capacidadeMesasGeral || 0,
                     },
                   ];
             setSessaoSelecionadaId(listaSessoes[0].id);
+            if ((dados.modalidadeVenda || 'individuais') === 'mesas') {
+              setQtdInteira(0);
+              setQtdMeia(0);
+            }
 
             const vendasSnap = await getDocs(
               query(collection(db, 'financeiro'), where('eventoId', '==', id))
@@ -338,6 +348,7 @@ export default function InscricaoPublica() {
             horaInicio: item.horaInicio || '19:00',
             horaFim: item.horaFim || '22:00',
             capacidadeTotal: item.capacidadeGeral || 100,
+            capacidadeMesas: item.capacidadeMesasGeral || 0,
           },
         ];
   }, [tipo, item]);
@@ -346,39 +357,138 @@ export default function InscricaoPublica() {
     sessoesDisponiveis.find((s) => s.id === sessaoSelecionadaId) ||
     sessoesDisponiveis[0];
 
-  const ingressosRestantesSessao = useMemo(() => {
-    if (tipo !== 'evento' || !sessaoAtual) return 999;
-    const vendidosDia = vendasExistentes
-      .filter((v) => v.sessaoId === sessaoAtual.id || v.dataSessao === sessaoAtual.data)
-      .reduce(
-        (acc, v) =>
-          acc +
-          Number(v.qtdInteira ?? (v.tipoIngresso === 'meia' ? 0 : 1)) +
-          Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
-        0
-      );
-    return Math.max(0, Number(sessaoAtual.capacidadeTotal || 0) - vendidosDia);
-  }, [tipo, sessaoAtual, vendasExistentes]);
+  const modalidadeEvento = item?.modalidadeVenda || 'individuais';
+  const permiteIndividuais =
+    tipo === 'evento' &&
+    (modalidadeEvento === 'individuais' || modalidadeEvento === 'misto');
+  const permiteMesas =
+    tipo === 'evento' &&
+    (modalidadeEvento === 'mesas' || modalidadeEvento === 'misto');
 
   const precoInteira = Number(item?.valorInteira ?? item?.valorIngresso ?? 0);
   const precoMeia = Number(
     item?.valorMeia ?? (precoInteira > 0 ? precoInteira / 2 : 0)
   );
+  const temMeiaEntrada =
+    permiteIndividuais &&
+    item?.valorMeia !== undefined &&
+    item?.valorMeia !== '' &&
+    Number(item.valorMeia) >= 0;
+
+  const precoMesa = Number(item?.valorMesa || 0);
+  const lugaresPorMesa = Math.max(1, Number(item?.lugaresPorMesa || 4));
+  const totalMesasSessao = Number(
+    sessaoAtual?.capacidadeMesas ?? item?.capacidadeMesasGeral ?? 0
+  );
+  const fotosMapaMesas = Array.isArray(item?.fotosMapaMesas)
+    ? item.fotosMapaMesas
+    : [];
+
+  const ingressosRestantesSessao = useMemo(() => {
+    if (!permiteIndividuais || !sessaoAtual) return 0;
+    const vendidosDia = vendasExistentes
+      .filter(
+        (v) =>
+          (v.sessaoId === sessaoAtual.id || v.dataSessao === sessaoAtual.data) &&
+          v.status !== 'cancelado' &&
+          v.status !== 'estornado' &&
+          v.status !== 'nao_reconhecido'
+      )
+      .reduce((acc, v) => {
+        const isApenasMesa =
+          Number(v.qtdMesas || 0) > 0 && !v.qtdInteira && !v.qtdMeia;
+        if (isApenasMesa) return acc;
+        return (
+          acc +
+          Number(v.qtdInteira ?? (v.tipoIngresso === 'meia' ? 0 : 1)) +
+          Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0))
+        );
+      }, 0);
+    return Math.max(0, Number(sessaoAtual.capacidadeTotal || 0) - vendidosDia);
+  }, [permiteIndividuais, sessaoAtual, vendasExistentes]);
+
+  const mesasOcupadasSessao = useMemo(() => {
+    if (!permiteMesas || !sessaoAtual) return [];
+    const ocupadas = new Set();
+    vendasExistentes
+      .filter(
+        (v) =>
+          (v.sessaoId === sessaoAtual.id || v.dataSessao === sessaoAtual.data) &&
+          v.status !== 'cancelado' &&
+          v.status !== 'estornado' &&
+          v.status !== 'nao_reconhecido'
+      )
+      .forEach((v) => {
+        if (Array.isArray(v.numerosMesas)) {
+          v.numerosMesas.forEach((num) => ocupadas.add(Number(num)));
+        }
+      });
+    return Array.from(ocupadas);
+  }, [permiteMesas, sessaoAtual, vendasExistentes]);
+
+  const mesasRestantesSessao = Math.max(
+    0,
+    totalMesasSessao - mesasOcupadasSessao.length
+  );
+
+  const toggleNumeroMesa = (numMesa) => {
+    if (mesasOcupadasSessao.includes(numMesa)) return;
+    setMesasSelecionadas((prev) =>
+      prev.includes(numMesa)
+        ? prev.filter((n) => n !== numMesa)
+        : [...prev, numMesa].sort((a, b) => a - b)
+    );
+  };
 
   const precoCursoIndividual = Number(item?.valor || 0);
-  const precoCursoCasal =
+  const temCursoCasal =
     item?.valorCasal !== undefined &&
     item?.valorCasal !== '' &&
-    Number(item.valorCasal) > 0
-      ? Number(item.valorCasal)
-      : precoCursoIndividual * 2;
+    Number(item.valorCasal) > 0;
+  const precoCursoCasal = temCursoCasal
+    ? Number(item.valorCasal)
+    : precoCursoIndividual * 2;
+
+  const totalIndividuaisSelecionados = permiteIndividuais
+    ? Number(qtdInteira) + (temMeiaEntrada ? Number(qtdMeia) : 0)
+    : 0;
 
   const totalIngressosSelecionados =
     tipo === 'evento'
-      ? Number(qtdInteira) + Number(qtdMeia)
+      ? totalIndividuaisSelecionados +
+        (permiteMesas ? mesasSelecionadas.length * lugaresPorMesa : 0)
       : modalidadeInscricao === 'casal'
       ? 2
       : 1;
+
+  const resumoItensEvento = useMemo(() => {
+    if (tipo !== 'evento') return '';
+    const partes = [];
+    if (permiteMesas && mesasSelecionadas.length > 0) {
+      const listaNums = mesasSelecionadas
+        .map((n) => String(n).padStart(2, '0'))
+        .join(', ');
+      partes.push(
+        `Mesa(s) nº ${listaNums} (${mesasSelecionadas.length}x • ${lugaresPorMesa} lug./mesa)`
+      );
+    }
+    if (permiteIndividuais && Number(qtdInteira) > 0) {
+      partes.push(`${qtdInteira} Inteira(s)`);
+    }
+    if (permiteIndividuais && temMeiaEntrada && Number(qtdMeia) > 0) {
+      partes.push(`${qtdMeia} Meia(s)`);
+    }
+    return partes.join(' + ') || 'Nenhum item selecionado';
+  }, [
+    tipo,
+    permiteMesas,
+    mesasSelecionadas,
+    lugaresPorMesa,
+    permiteIndividuais,
+    qtdInteira,
+    temMeiaEntrada,
+    qtdMeia,
+  ]);
 
   const infoDescontoPublico = useMemo(() => {
     if (tipo !== 'curso' || !item) {
@@ -412,10 +522,14 @@ export default function InscricaoPublica() {
 
   const valorTotalCalculado =
     tipo === 'evento'
-      ? Number(qtdInteira) * precoInteira + Number(qtdMeia) * precoMeia
+      ? (permiteIndividuais
+          ? Number(qtdInteira) * precoInteira +
+            (temMeiaEntrada ? Number(qtdMeia) * precoMeia : 0)
+          : 0) + (permiteMesas ? mesasSelecionadas.length * precoMesa : 0)
       : infoDescontoPublico.valorFinalCobrado;
 
   const garantirCadastrosAlunos = async () => {
+    const isCurso = tipo === 'curso';
     let titularId = alunoExistente?.id;
     if (!titularId) {
       const refTitular = await addDoc(collection(db, 'users'), {
@@ -426,17 +540,19 @@ export default function InscricaoPublica() {
         dataNascimento,
         cpf,
         endereco,
-        role: 'aluno',
-        roles: ['aluno'],
-        tipoCadastro: 'avulso_online',
-        status: 'ativo',
+        // Apenas inscrição em turma/curso cria cadastro com perfil de aluno na plataforma;
+        // compras de ingresso/mesa de evento ficam na base histórica sem acesso de aluno.
+        role: isCurso ? 'aluno' : 'comprador_evento',
+        roles: isCurso ? ['aluno'] : [],
+        tipoCadastro: isCurso ? 'avulso_online' : 'comprador_evento_historico',
+        status: isCurso ? 'pendente_ativacao' : 'historico_evento',
         criadoEm: new Date().toISOString(),
       });
       titularId = refTitular.id;
     }
 
     let parceiroId = null;
-    if (tipo === 'curso' && modalidadeInscricao === 'casal') {
+    if (isCurso && modalidadeInscricao === 'casal') {
       parceiroId = parceiroExistente?.id;
       if (!parceiroId) {
         const refParc = await addDoc(collection(db, 'users'), {
@@ -450,7 +566,7 @@ export default function InscricaoPublica() {
           role: 'aluno',
           roles: ['aluno'],
           tipoCadastro: 'avulso_online_dupla',
-          status: 'ativo',
+          status: 'pendente_ativacao',
           criadoEm: new Date().toISOString(),
         });
         parceiroId = refParc.id;
@@ -482,15 +598,42 @@ export default function InscricaoPublica() {
     }
 
     if (tipo === 'evento') {
-      if (totalIngressosSelecionados <= 0) {
-        alert('Selecione pelo menos 1 ingresso (Inteira ou Meia).');
-        return;
-      }
-      if (totalIngressosSelecionados > ingressosRestantesSessao) {
+      const qtdIndiv = permiteIndividuais
+        ? Number(qtdInteira) + (temMeiaEntrada ? Number(qtdMeia) : 0)
+        : 0;
+      const qtdMesasSel = permiteMesas ? mesasSelecionadas.length : 0;
+
+      if (qtdIndiv + qtdMesasSel <= 0) {
         alert(
-          `Restam apenas ${ingressosRestantesSessao} ingresso(s) disponíveis para este dia.`
+          permiteMesas && !permiteIndividuais
+            ? 'Selecione pelo menos 1 mesa disponível.'
+            : permiteMesas && permiteIndividuais
+            ? 'Selecione pelo menos 1 ingresso individual ou 1 mesa.'
+            : 'Selecione pelo menos 1 ingresso.'
         );
         return;
+      }
+
+      if (permiteIndividuais && qtdIndiv > ingressosRestantesSessao) {
+        alert(
+          `Restam apenas ${ingressosRestantesSessao} ingresso(s) individuais disponíveis para este dia.`
+        );
+        return;
+      }
+
+      if (permiteMesas) {
+        const conflitoMesa = mesasSelecionadas.find((m) =>
+          mesasOcupadasSessao.includes(m)
+        );
+        if (conflitoMesa) {
+          alert(
+            `A Mesa nº ${String(conflitoMesa).padStart(
+              2,
+              '0'
+            )} acabou de ser reservada. Escolha outra mesa.`
+          );
+          return;
+        }
       }
     }
 
@@ -535,8 +678,12 @@ export default function InscricaoPublica() {
         horarioSessao: `${sessaoAtual?.horaInicio || item.horaInicio || '19:00'} às ${
           sessaoAtual?.horaFim || item.horarioFim || item.horaFim || '22:00'
         }`,
-        qtdInteira: tipo === 'evento' ? Number(qtdInteira) : 1,
-        qtdMeia: tipo === 'evento' ? Number(qtdMeia) : 0,
+        qtdInteira: permiteIndividuais ? Number(qtdInteira) : tipo === 'curso' ? 1 : 0,
+        qtdMeia: permiteIndividuais && temMeiaEntrada ? Number(qtdMeia) : 0,
+        qtdMesas: permiteMesas ? mesasSelecionadas.length : 0,
+        numerosMesas: permiteMesas ? mesasSelecionadas : [],
+        lugaresPorMesa: permiteMesas ? lugaresPorMesa : 0,
+        valorMesa: permiteMesas ? precoMesa : 0,
         valor: valorTotalCalculado,
         dataVencimento: hoje,
         status: 'pendente_mp',
@@ -544,6 +691,8 @@ export default function InscricaoPublica() {
         codigoComprovante,
         observacao: isCasal
           ? `Inscrição Casal (${item.titulo}) - ${nome} & ${nomeParceiro}`
+          : tipo === 'evento'
+          ? `Bilheteria (${item.titulo}) - ${resumoItensEvento} - ${nome}`
           : `Checkout Online (${item.titulo}) - ${nome}`,
         criadoEm: new Date().toISOString(),
       });
@@ -602,54 +751,59 @@ export default function InscricaoPublica() {
       const agoraIso = new Date().toISOString();
 
       const { titularId, parceiroId } = await garantirCadastrosAlunos();
-      const isCasal = tipo === 'curso' && modalidadeInscricao === 'casal';
+      const isCurso = tipo === 'curso';
+      const isCasal = isCurso && modalidadeInscricao === 'casal';
       const modalidadeLabel =
         tipo === 'evento'
-          ? `${qtdInteira} Inteira(s), ${qtdMeia} Meia(s)`
+          ? resumoItensEvento
           : isCasal
           ? `Casal (${nomeParceiro || 'Dupla'})`
           : 'Individual';
 
-      const docMatTitular = await addDoc(collection(db, 'matriculas'), {
-        alunoId: titularId,
-        alunoNome: nome,
-        alunoEmail: email.trim().toLowerCase(),
-        alunoTelefone: telefone,
-        roleParticipante: 'aluno',
-        cursoId: id,
-        cursoTitulo: item.titulo,
-        itemId: item.id,
-        itemTitulo: item.titulo,
-        tipoInscricao: tipo,
-        modalidadeInscricao: tipo === 'curso' ? modalidadeInscricao : 'evento',
-        parceiroNome: isCasal ? nomeParceiro : '',
-        protocolo,
-        codigoComprovante: protocolo,
-        dataMatricula: hoje,
-        diasRestantes: tipo === 'curso' ? 30 : 1,
-        status: isGratuito ? 'ativa' : 'aguardando_pagamento',
-      });
-
-      if (isCasal && parceiroId) {
-        await addDoc(collection(db, 'matriculas'), {
-          alunoId: parceiroId,
-          alunoNome: nomeParceiro,
-          alunoEmail: (emailParceiro || '').trim().toLowerCase(),
-          alunoTelefone: telefoneParceiro,
+      let matriculaTitularId = '';
+      if (isCurso) {
+        const docMatTitular = await addDoc(collection(db, 'matriculas'), {
+          alunoId: titularId,
+          alunoNome: nome,
+          alunoEmail: email.trim().toLowerCase(),
+          alunoTelefone: telefone,
           roleParticipante: 'aluno',
           cursoId: id,
           cursoTitulo: item.titulo,
           itemId: item.id,
           itemTitulo: item.titulo,
-          tipoInscricao: tipo,
-          modalidadeInscricao: 'casal',
-          parceiroNome: nome,
+          tipoInscricao: 'curso',
+          modalidadeInscricao,
+          parceiroNome: isCasal ? nomeParceiro : '',
           protocolo,
           codigoComprovante: protocolo,
           dataMatricula: hoje,
           diasRestantes: 30,
           status: isGratuito ? 'ativa' : 'aguardando_pagamento',
         });
+        matriculaTitularId = docMatTitular.id;
+
+        if (isCasal && parceiroId) {
+          await addDoc(collection(db, 'matriculas'), {
+            alunoId: parceiroId,
+            alunoNome: nomeParceiro,
+            alunoEmail: (emailParceiro || '').trim().toLowerCase(),
+            alunoTelefone: telefoneParceiro,
+            roleParticipante: 'aluno',
+            cursoId: id,
+            cursoTitulo: item.titulo,
+            itemId: item.id,
+            itemTitulo: item.titulo,
+            tipoInscricao: 'curso',
+            modalidadeInscricao: 'casal',
+            parceiroNome: nome,
+            protocolo,
+            codigoComprovante: protocolo,
+            dataMatricula: hoje,
+            diasRestantes: 30,
+            status: isGratuito ? 'ativa' : 'aguardando_pagamento',
+          });
+        }
       }
 
       await addDoc(collection(db, 'financeiro'), {
@@ -661,20 +815,24 @@ export default function InscricaoPublica() {
         alunoTelefone: telefone,
         parceiroId: parceiroId || '',
         parceiroNome: isCasal ? nomeParceiro : '',
-        modalidadeInscricao: tipo === 'curso' ? modalidadeInscricao : 'evento',
+        modalidadeInscricao: isCurso ? modalidadeInscricao : 'evento',
         compradorEmail: email.trim().toLowerCase(),
         compradorTelefone: telefone,
         cpfComprador: cpf,
-        cursoId: tipo === 'curso' ? id : '',
+        cursoId: isCurso ? id : '',
         eventoId: tipo === 'evento' ? id : '',
-        matriculaId: docMatTitular.id,
+        matriculaId: matriculaTitularId,
         itemId: item.id,
         itemTitulo: item.titulo,
         tituloItem: item.titulo,
         sessaoId: sessaoAtual?.id || 'sessao_1',
         dataSessao: sessaoAtual?.data || item.data || '',
-        qtdInteira: tipo === 'evento' ? Number(qtdInteira) : 1,
-        qtdMeia: tipo === 'evento' ? Number(qtdMeia) : 0,
+        qtdInteira: permiteIndividuais ? Number(qtdInteira) : isCurso ? 1 : 0,
+        qtdMeia: permiteIndividuais && temMeiaEntrada ? Number(qtdMeia) : 0,
+        qtdMesas: permiteMesas ? mesasSelecionadas.length : 0,
+        numerosMesas: permiteMesas ? mesasSelecionadas : [],
+        lugaresPorMesa: permiteMesas ? lugaresPorMesa : 0,
+        valorMesa: permiteMesas ? precoMesa : 0,
         valor: valorTotalCalculado,
         dataVencimento: hoje,
         dataPagamento: isGratuito ? hoje : null,
@@ -692,6 +850,8 @@ export default function InscricaoPublica() {
         registradoPor: 'Inscrição Pública (Envio WhatsApp)',
         observacao: isCasal
           ? `Inscrição Casal (${item.titulo}) - ${nome} & ${nomeParceiro}`
+          : tipo === 'evento'
+          ? `Bilheteria (${item.titulo}) - ${resumoItensEvento} - ${nome}`
           : `Inscrição Online (${item.titulo}) - ${nome}`,
         criadoEm: agoraIso,
       });
@@ -726,7 +886,7 @@ export default function InscricaoPublica() {
           : `PIX Direto • Protocolo ${protocolo} (Aguardando Conferência)`,
         detalheIngressos:
           tipo === 'evento'
-            ? `${qtdInteira} Inteira(s), ${qtdMeia} Meia(s)`
+            ? resumoItensEvento
             : isCasal
             ? 'Inscrição em Casal / Dupla'
             : 'Inscrição Individual',
@@ -762,8 +922,8 @@ export default function InscricaoPublica() {
 
   const estiloCard =
     item.cardPosicao === 'contain'
-      ? 'w-full h-auto max-h-[460px] object-contain bg-zinc-950'
-      : `w-full max-h-96 object-cover ${
+      ? 'w-full h-auto max-h-[480px] object-contain bg-zinc-950'
+      : `w-full aspect-[16/10] max-h-[420px] object-cover ${
           item.cardPosicao === 'top'
             ? 'object-top'
             : item.cardPosicao === 'bottom'
@@ -859,7 +1019,9 @@ export default function InscricaoPublica() {
         {etapa !== 'comprovante' && (
           <div className="bg-white rounded-3xl border border-zinc-200 shadow-xl overflow-hidden">
             {item.cardUrl && (
-              <img src={item.cardUrl} alt={item.titulo} className={estiloCard} />
+              <div className="w-full overflow-hidden bg-zinc-950 shadow-[0_14px_34px_-10px_rgba(0,0,0,0.65)]">
+                <img src={item.cardUrl} alt={item.titulo} className={estiloCard} />
+              </div>
             )}
             <div className="bg-[#4A041C] p-6 text-white">
               <span className="inline-block px-2.5 py-0.5 rounded bg-[#D81B60] text-[10px] font-bold uppercase tracking-widest mb-2">
@@ -914,7 +1076,11 @@ export default function InscricaoPublica() {
                     <p className="text-xs font-bold uppercase text-[#4A041C]">
                       Tipo de Inscrição
                     </p>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div
+                      className={`grid ${
+                        temCursoCasal ? 'grid-cols-2' : 'grid-cols-1'
+                      } gap-2.5`}
+                    >
                       <button
                         type="button"
                         onClick={() => setModalidadeInscricao('individual')}
@@ -932,40 +1098,49 @@ export default function InscricaoPublica() {
                         </span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => setModalidadeInscricao('casal')}
-                        className={`p-3 rounded-xl border text-left transition ${
-                          modalidadeInscricao === 'casal'
-                            ? 'bg-[#D81B60] text-white border-[#D81B60]'
-                            : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
-                        }`}
-                      >
-                        <span className="flex items-center gap-1.5 text-xs font-bold uppercase">
-                          <Users size={14} /> Casal / Dupla
-                        </span>
-                        <span className="block text-sm font-bold mt-1">
-                          R$ {precoCursoCasal.toFixed(2).replace('.', ',')}
-                        </span>
-                      </button>
+                      {temCursoCasal && (
+                        <button
+                          type="button"
+                          onClick={() => setModalidadeInscricao('casal')}
+                          className={`p-3 rounded-xl border text-left transition ${
+                            modalidadeInscricao === 'casal'
+                              ? 'bg-[#D81B60] text-white border-[#D81B60]'
+                              : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 text-xs font-bold uppercase">
+                            <Users size={14} /> Casal / Dupla
+                          </span>
+                          <span className="block text-sm font-bold mt-1">
+                            R$ {precoCursoCasal.toFixed(2).replace('.', ',')}
+                          </span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 )}
 
                 {tipo === 'evento' && (
-                  <div className="p-4 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-3">
+                  <div className="p-4 rounded-2xl bg-pink-50/70 border border-[#D81B60]/30 space-y-4">
                     <p className="text-xs font-bold uppercase text-[#4A041C] flex items-center gap-1.5">
-                      <Ticket size={16} className="text-[#D81B60]" /> Escolha o Dia &
-                      Seus Ingressos
+                      <Ticket size={16} className="text-[#D81B60]" /> Escolha o Dia &{' '}
+                      {permiteMesas && permiteIndividuais
+                        ? 'Mesas ou Ingressos'
+                        : permiteMesas
+                        ? 'Sua(s) Mesa(s)'
+                        : 'Seus Ingressos'}
                     </p>
 
                     <div>
                       <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
-                        Data / Sessão do Espetáculo
+                        Data / Sessão do Evento
                       </label>
                       <select
                         value={sessaoSelecionadaId}
-                        onChange={(e) => setSessaoSelecionadaId(e.target.value)}
+                        onChange={(e) => {
+                          setSessaoSelecionadaId(e.target.value);
+                          setMesasSelecionadas([]);
+                        }}
                         className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-sm font-bold text-zinc-900"
                       >
                         {sessoesDisponiveis.map((s, idx) => (
@@ -975,50 +1150,172 @@ export default function InscricaoPublica() {
                           </option>
                         ))}
                       </select>
-                      <span className="inline-block mt-1 text-[11px] font-bold text-emerald-700">
-                        🎟️ {ingressosRestantesSessao} ingresso(s) disponíveis neste dia
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div className="p-3 rounded-xl bg-white border border-zinc-200">
-                        <span className="block text-xs font-bold text-zinc-900">
-                          Inteira
-                        </span>
-                        <span className="block text-xs font-bold text-[#D81B60] mb-1.5">
-                          R$ {precoInteira.toFixed(2).replace('.', ',')}
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          max={ingressosRestantesSessao}
-                          value={qtdInteira}
-                          onChange={(e) =>
-                            setQtdInteira(Math.max(0, Number(e.target.value)))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-center font-bold text-sm"
-                        />
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-white border border-zinc-200">
-                        <span className="block text-xs font-bold text-zinc-900">
-                          Meia-Entrada
-                        </span>
-                        <span className="block text-xs font-bold text-[#D81B60] mb-1.5">
-                          R$ {precoMeia.toFixed(2).replace('.', ',')}
-                        </span>
-                        <input
-                          type="number"
-                          min="0"
-                          max={ingressosRestantesSessao}
-                          value={qtdMeia}
-                          onChange={(e) =>
-                            setQtdMeia(Math.max(0, Number(e.target.value)))
-                          }
-                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-center font-bold text-sm"
-                        />
+                      <div className="flex flex-wrap gap-3 mt-1.5 text-[11px] font-bold">
+                        {permiteIndividuais && (
+                          <span className="text-emerald-700">
+                            🎟️ {ingressosRestantesSessao} ingresso(s) individuais
+                            disponíveis
+                          </span>
+                        )}
+                        {permiteMesas && (
+                          <span className="text-amber-800">
+                            🪑 {mesasRestantesSessao} de {totalMesasSessao} mesa(s)
+                            disponíveis ({lugaresPorMesa} lugares/mesa)
+                          </span>
+                        )}
                       </div>
                     </div>
+
+                    {permiteMesas && (
+                      <div className="p-3.5 rounded-xl bg-amber-50/80 border border-amber-300 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="flex items-center gap-1.5 text-xs font-bold uppercase text-amber-950">
+                              <Grid size={14} className="text-amber-700" /> Reserva de
+                              Mesas ({lugaresPorMesa} lugares por mesa)
+                            </span>
+                            <span className="text-xs font-bold text-[#D81B60]">
+                              R$ {precoMesa.toFixed(2).replace('.', ',')} / mesa
+                            </span>
+                          </div>
+                          {mesasSelecionadas.length > 0 && (
+                            <span className="px-2.5 py-1 rounded-lg bg-[#4A041C] text-white text-[11px] font-bold">
+                              {mesasSelecionadas.length} selecionada(s)
+                            </span>
+                          )}
+                        </div>
+
+                        {fotosMapaMesas.length > 0 ? (
+                          <div className="space-y-1.5">
+                            <span className="block text-[10px] font-bold uppercase text-zinc-600">
+                              Mapa do Salão (clique para ampliar):
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                              {fotosMapaMesas.map((urlMapa, idxMapa) => (
+                                <button
+                                  key={idxMapa}
+                                  type="button"
+                                  onClick={() => setFotoMapaModalUrl(urlMapa)}
+                                  className="group relative rounded-xl overflow-hidden shadow-md border border-amber-300"
+                                >
+                                  <img
+                                    src={urlMapa}
+                                    alt={`Mapa de Mesas ${idxMapa + 1}`}
+                                    className="w-24 h-16 object-cover group-hover:scale-105 transition"
+                                  />
+                                  <span className="absolute inset-0 bg-black/45 text-white text-[10px] font-bold flex items-center justify-center gap-1 opacity-90 group-hover:opacity-100">
+                                    <ZoomIn size={12} /> Mapa {idxMapa + 1}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-[11px] text-amber-900/80 bg-white/80 rounded-lg px-2.5 py-1.5 border border-amber-200">
+                            Mapa visual ainda não anexado pela organização — escolha abaixo o
+                            número da mesa desejada.
+                          </p>
+                        )}
+
+                        {totalMesasSessao > 0 ? (
+                          <div className="grid grid-cols-4 sm:grid-cols-6 gap-1.5 max-h-56 overflow-y-auto pr-1">
+                            {Array.from(
+                              { length: totalMesasSessao },
+                              (_, i) => i + 1
+                            ).map((numMesa) => {
+                              const ocupada = mesasOcupadasSessao.includes(numMesa);
+                              const selecionada = mesasSelecionadas.includes(numMesa);
+                              const labelNum = String(numMesa).padStart(2, '0');
+                              return (
+                                <button
+                                  key={numMesa}
+                                  type="button"
+                                  disabled={ocupada}
+                                  onClick={() => toggleNumeroMesa(numMesa)}
+                                  className={`py-2 px-1.5 rounded-lg border text-center transition ${
+                                    ocupada
+                                      ? 'bg-zinc-200 border-zinc-300 text-zinc-400 cursor-not-allowed line-through'
+                                      : selecionada
+                                      ? 'bg-[#D81B60] border-[#D81B60] text-white shadow-sm'
+                                      : 'bg-white border-zinc-300 text-zinc-800 hover:border-[#4A041C]'
+                                  }`}
+                                >
+                                  <span className="block text-[11px] font-bold">
+                                    Mesa {labelNum}
+                                  </span>
+                                  <span className="block text-[9px] opacity-85">
+                                    {ocupada
+                                      ? 'Ocupada'
+                                      : selecionada
+                                      ? 'Escolhida'
+                                      : 'Livre'}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <p className="text-xs text-zinc-500">
+                            Nenhuma mesa configurada para esta sessão.
+                          </p>
+                        )}
+                      </div>
+                    )}
+
+                    {permiteIndividuais && (
+                      <div className="space-y-2">
+                        {permiteMesas && (
+                          <span className="block text-[11px] font-bold uppercase text-zinc-700">
+                            Ingressos Individuais (Opcional)
+                          </span>
+                        )}
+                        <div
+                          className={`grid ${
+                            temMeiaEntrada ? 'grid-cols-2' : 'grid-cols-1'
+                          } gap-3`}
+                        >
+                          <div className="p-3 rounded-xl bg-white border border-zinc-200">
+                            <span className="block text-xs font-bold text-zinc-900">
+                              Inteira
+                            </span>
+                            <span className="block text-xs font-bold text-[#D81B60] mb-1.5">
+                              R$ {precoInteira.toFixed(2).replace('.', ',')}
+                            </span>
+                            <input
+                              type="number"
+                              min="0"
+                              max={ingressosRestantesSessao}
+                              value={qtdInteira}
+                              onChange={(e) =>
+                                setQtdInteira(Math.max(0, Number(e.target.value)))
+                              }
+                              className="w-full rounded-lg border border-zinc-300 p-1.5 text-center font-bold text-sm"
+                            />
+                          </div>
+
+                          {temMeiaEntrada && (
+                            <div className="p-3 rounded-xl bg-white border border-zinc-200">
+                              <span className="block text-xs font-bold text-zinc-900">
+                                Meia-Entrada
+                              </span>
+                              <span className="block text-xs font-bold text-[#D81B60] mb-1.5">
+                                R$ {precoMeia.toFixed(2).replace('.', ',')}
+                              </span>
+                              <input
+                                type="number"
+                                min="0"
+                                max={ingressosRestantesSessao}
+                                value={qtdMeia}
+                                onChange={(e) =>
+                                  setQtdMeia(Math.max(0, Number(e.target.value)))
+                                }
+                                className="w-full rounded-lg border border-zinc-300 p-1.5 text-center font-bold text-sm"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1288,7 +1585,7 @@ export default function InscricaoPublica() {
                     </p>
                     {tipo === 'evento' ? (
                       <span className="text-xs text-zinc-500">
-                        {qtdInteira} Inteira(s) + {qtdMeia} Meia(s)
+                        {resumoItensEvento}
                       </span>
                     ) : (
                       <span className="text-xs text-zinc-500">
@@ -1387,14 +1684,40 @@ export default function InscricaoPublica() {
 
                 <p className="text-[11px] text-center text-zinc-500 flex items-center justify-center gap-1">
                   <ShieldCheck size={14} className="text-emerald-600" />
-                  Sua inscrição fica registrada para conferência e ativação assim que o PIX cair na
-                  conta.
+                  {tipo === 'evento'
+                    ? 'Sua reserva fica registrada para conferência assim que o comprovante PIX for validado.'
+                    : 'Sua inscrição fica registrada para conferência e ativação do acesso de aluno assim que o PIX cair na conta.'}
                 </p>
               </div>
             )}
           </div>
         )}
       </div>
+
+      {fotoMapaModalUrl && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          onClick={() => setFotoMapaModalUrl(null)}
+        >
+          <div
+            className="relative max-w-3xl w-full bg-zinc-950 rounded-2xl overflow-hidden shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setFotoMapaModalUrl(null)}
+              className="absolute top-3 right-3 z-10 bg-black/75 hover:bg-black text-white p-2 rounded-full"
+            >
+              <X size={18} />
+            </button>
+            <img
+              src={fotoMapaModalUrl}
+              alt="Mapa de Mesas Ampliado"
+              className="w-full max-h-[82vh] object-contain"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
