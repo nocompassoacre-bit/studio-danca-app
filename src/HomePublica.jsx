@@ -46,6 +46,16 @@ export default function HomePublica() {
   const [eventoDetalhes, setEventoDetalhes] = useState(null);
   const [produtoDetalhes, setProdutoDetalhes] = useState(null);
   const [variacaoEscolhida, setVariacaoEscolhida] = useState('');
+  const [rolouPagina, setRolouPagina] = useState(false);
+
+  useEffect(() => {
+    const aoRolar = () => {
+      setRolouPagina(window.scrollY > 140);
+    };
+    aoRolar();
+    window.addEventListener('scroll', aoRolar, { passive: true });
+    return () => window.removeEventListener('scroll', aoRolar);
+  }, []);
 
   useEffect(() => {
     const carregarDadosPublicos = async () => {
@@ -223,10 +233,14 @@ export default function HomePublica() {
 
   return (
     <div className="min-h-screen bg-[#0F0F12] text-white relative">
-      {/* ÍCONES LATERALIZADOS NO TOPO (DESKTOP) */}
+      {/* BARRA EMPILHADA NA LATERAL DIREITA — APARECE SOMENTE AO ROLAR A PÁGINA */}
       <aside
-        aria-label="Atalhos rápidos de categorias"
-        className="hidden xl:flex fixed right-4 top-28 z-40 flex-col gap-2 bg-[#16161C]/90 backdrop-blur-md border border-[#C5A059]/35 p-2 rounded-2xl shadow-2xl"
+        aria-label="Atalhos rápidos flutuantes"
+        className={`fixed right-3 sm:right-4 top-28 z-40 flex flex-col gap-2 bg-[#16161C]/92 backdrop-blur-md border border-[#C5A059]/35 p-2 rounded-2xl shadow-2xl transition-all duration-300 ${
+          rolouPagina
+            ? 'opacity-100 translate-x-0 pointer-events-auto'
+            : 'opacity-0 translate-x-6 pointer-events-none'
+        }`}
       >
         {atalhosRapidos.map((item) => {
           const Icone = item.icone;
@@ -251,18 +265,22 @@ export default function HomePublica() {
         })}
       </aside>
 
-      <section className="relative min-h-[88vh] flex flex-col justify-between px-6 py-8 overflow-hidden border-b border-[#C5A059]/20">
+      <section className="relative min-h-[88vh] flex flex-col justify-between px-6 py-6 overflow-hidden border-b border-[#C5A059]/20">
         <div
           className="absolute inset-0 bg-cover bg-center opacity-35"
           style={{ backgroundImage: "url('/hero-bg.jpg')" }}
         />
         <div className="absolute inset-0 bg-gradient-to-b from-[#0F0F12]/85 via-[#1C040D]/75 to-[#0F0F12]" />
 
-        <header className="relative z-10 flex flex-col items-center text-center mt-1">
-          {/* FAIXA DE ATALHOS NO TOPO PARA LEVAR DIRETO À COMPRA / SEÇÕES */}
+        {/* BARRA SUPERIOR ALINHADA À DIREITA (SOME QUANDO ROLA A PÁGINA) */}
+        <div
+          className={`relative z-20 max-w-6xl w-full mx-auto flex justify-end transition-all duration-300 ${
+            rolouPagina ? 'opacity-0 -translate-y-2 pointer-events-none' : 'opacity-100 translate-y-0'
+          }`}
+        >
           <nav
             aria-label="Navegação por categorias"
-            className="mb-5 flex flex-wrap items-center justify-center gap-2 bg-black/45 backdrop-blur-sm border border-[#C5A059]/25 px-3 py-2 rounded-2xl"
+            className="flex flex-wrap items-center justify-end gap-1.5 bg-black/50 backdrop-blur-md border border-[#C5A059]/30 px-2.5 py-1.5 rounded-2xl shadow-lg"
           >
             {atalhosRapidos.map((item) => {
               const Icone = item.icone;
@@ -271,7 +289,7 @@ export default function HomePublica() {
                   key={item.id}
                   type="button"
                   onClick={item.onClick}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-bold uppercase tracking-wider transition cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[10px] sm:text-[11px] font-bold uppercase tracking-wider transition cursor-pointer ${
                     item.destaque
                       ? 'bg-[#D81B60] text-white hover:bg-[#AD1457] shadow'
                       : 'bg-[#1A1A22]/90 text-zinc-200 hover:text-[#E5C17B] border border-white/10'
@@ -283,7 +301,9 @@ export default function HomePublica() {
               );
             })}
           </nav>
+        </div>
 
+        <header className="relative z-10 flex flex-col items-center text-center mt-2">
           <img
             src="/logo-studio.png"
             alt="No Compasso Studio de Dança"
@@ -355,10 +375,7 @@ export default function HomePublica() {
 
       {/* SEÇÃO OPCIONAL: EDITAIS DE BOLSAS ABERTOS */}
       {editaisBolsas.length > 0 && (
-        <section
-          id="editais-bolsas"
-          className="max-w-6xl mx-auto px-6 pt-14 pb-4"
-        >
+        <section id="editais-bolsas" className="max-w-6xl mx-auto px-6 pt-14 pb-4">
           <div className="rounded-2xl bg-gradient-to-r from-[#2A0614] via-[#1C1422] to-[#16161F] border border-[#C5A059]/45 p-6 shadow-2xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
@@ -479,45 +496,10 @@ export default function HomePublica() {
             </p>
           </div>
         ) : (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {cursosFiltrados.map((curso) => (
-                <CourseCard key={curso.id} curso={curso} />
-              ))}
-            </div>
-
-            {/* BLOCO INFERIOR DE CARDZINHOS COM MINI PRÉVIA DISCRETA NO TOPO */}
-            <div className="pt-4 border-t border-zinc-800/70">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-3">
-                Acesso Rápido às Turmas em Destaque
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {cursosFiltrados.slice(0, 4).map((curso) => {
-                  const miniImg = curso.cardUrl || curso.bannerUrl;
-                  return (
-                    <div
-                      key={`mini_${curso.id}`}
-                      onClick={() => navigate(`/inscricao/${curso.id}`)}
-                      className="rounded-xl bg-[#16161C] border border-zinc-800/90 hover:border-[#C5A059]/60 p-3 transition cursor-pointer shadow-[0_10px_24px_-10px_rgba(0,0,0,0.75)]"
-                    >
-                      {miniImg && (
-                        <div className="mb-2 flex items-center gap-2">
-                          <img
-                            src={miniImg}
-                            alt={curso.titulo}
-                            className="w-11 h-8 rounded-md object-cover shadow-[0_6px_14px_rgba(0,0,0,0.7)]"
-                          />
-                          <span className="text-[10px] font-bold uppercase text-[#E5C17B] truncate">
-                            {curso.frente || 'Turma'}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-xs font-bold text-white truncate">{curso.titulo}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {cursosFiltrados.map((curso) => (
+              <CourseCard key={curso.id} curso={curso} />
+            ))}
           </div>
         )}
       </section>
@@ -548,158 +530,129 @@ export default function HomePublica() {
             </p>
           </div>
         ) : (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {eventos.map((ev) => {
-                const precoInt = obterPrecoInteira(ev);
-                const ehGratuito = precoInt <= 0;
-                const imagemEvento = ev.cardUrl || ev.bannerUrl;
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            {eventos.map((ev) => {
+              const precoInt = obterPrecoInteira(ev);
+              const ehGratuito = precoInt <= 0;
+              const imagemEvento = ev.cardUrl || ev.bannerUrl;
 
-                return (
-                  <div
-                    key={ev.id}
-                    className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)]"
-                  >
-                    <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-5 py-3 flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#FDE68A]">
-                        <Ticket size={14} /> {ev.tipo || 'Evento Especial'}
-                      </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-black/40 text-white border border-white/15">
-                        {formatarDataEventoBr(ev.data)}
-                      </span>
-                    </div>
+              return (
+                <div
+                  key={ev.id}
+                  className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)]"
+                >
+                  <div className="bg-gradient-to-r from-[#3A0618] via-[#6B0A2B] to-[#9E7B32] px-5 py-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#FDE68A]">
+                      <Ticket size={14} /> {ev.tipo || 'Evento Especial'}
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase bg-black/40 text-white border border-white/15">
+                      {formatarDataEventoBr(ev.data)}
+                    </span>
+                  </div>
 
-                    {imagemEvento && (
-                      <div className="aspect-[16/10] w-full overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.8)]">
-                        <img
-                          src={imagemEvento}
-                          alt={ev.titulo}
-                          className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
-                        />
-                      </div>
-                    )}
-
-                    <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
-                      <div>
-                        <h3 className="text-2xl font-bold uppercase font-condensed text-white tracking-wide group-hover:text-[#E5C17B] transition">
-                          {ev.titulo}
-                        </h3>
-
-                        {ev.descricao && (
-                          <p className="mt-2 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                            {ev.descricao}
-                          </p>
-                        )}
-
-                        <div className="mt-4 space-y-2 text-xs text-zinc-300">
-                          <p className="flex items-center gap-2">
-                            <Calendar size={14} className="text-[#E5C17B] shrink-0" />
-                            <span>
-                              <strong className="text-zinc-400">Data:</strong>{' '}
-                              {formatarDataEventoBr(ev.data)}
-                            </span>
-                          </p>
-
-                          <p className="flex items-center gap-2">
-                            <Clock size={14} className="text-[#E5C17B] shrink-0" />
-                            <span>
-                              <strong className="text-zinc-400">Horário:</strong>{' '}
-                              {ev.horaInicio || '20:00'} às{' '}
-                              {ev.horarioFim || ev.horaFim || '23:59'}
-                            </span>
-                          </p>
-
-                          <p className="flex items-center gap-2">
-                            <MapPin size={14} className="text-[#E5C17B] shrink-0" />
-                            <span className="truncate">
-                              <strong className="text-zinc-400">Local:</strong>{' '}
-                              {ev.local || 'No Compasso Studio de Dança'}
-                            </span>
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="pt-4 border-t border-zinc-800/80 space-y-3">
-                        <div className="flex items-end justify-between">
-                          <div>
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                              {ehGratuito ? 'Entrada' : 'Ingresso Inteira'}
-                            </span>
-                            <span className="text-2xl font-bold font-condensed text-white">
-                              {ehGratuito
-                                ? 'Gratuito'
-                                : `R$ ${precoInt.toFixed(2).replace('.', ',')}`}
-                            </span>
-                          </div>
-
+                  <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
+                    <div>
+                      <div className="flex items-start gap-3.5">
+                        {imagemEvento && (
                           <button
                             type="button"
                             onClick={() => setEventoDetalhes(ev)}
-                            className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
+                            title="Ver arte completa do evento"
+                            className="w-14 h-14 rounded-xl overflow-hidden bg-zinc-950 shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.8)] cursor-pointer"
                           >
-                            <Info size={14} /> Ver Detalhes
+                            <img
+                              src={imagemEvento}
+                              alt={ev.titulo}
+                              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
+                            />
                           </button>
+                        )}
+                        <h3 className="text-2xl font-bold uppercase font-condensed text-white tracking-wide leading-tight group-hover:text-[#E5C17B] transition">
+                          {ev.titulo}
+                        </h3>
+                      </div>
+
+                      {ev.descricao && (
+                        <p className="mt-3 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                          {ev.descricao}
+                        </p>
+                      )}
+
+                      <div className="mt-4 space-y-2 text-xs text-zinc-300">
+                        <p className="flex items-center gap-2">
+                          <Calendar size={14} className="text-[#E5C17B] shrink-0" />
+                          <span>
+                            <strong className="text-zinc-400">Data:</strong>{' '}
+                            {formatarDataEventoBr(ev.data)}
+                          </span>
+                        </p>
+
+                        <p className="flex items-center gap-2">
+                          <Clock size={14} className="text-[#E5C17B] shrink-0" />
+                          <span>
+                            <strong className="text-zinc-400">Horário:</strong>{' '}
+                            {ev.horaInicio || '20:00'} às{' '}
+                            {ev.horarioFim || ev.horaFim || '23:59'}
+                          </span>
+                        </p>
+
+                        <p className="flex items-center gap-2">
+                          <MapPin size={14} className="text-[#E5C17B] shrink-0" />
+                          <span className="truncate">
+                            <strong className="text-zinc-400">Local:</strong>{' '}
+                            {ev.local || 'No Compasso Studio de Dança'}
+                          </span>
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            {ehGratuito ? 'Entrada' : 'Ingresso Inteira'}
+                          </span>
+                          <span className="text-2xl font-bold font-condensed text-white">
+                            {ehGratuito
+                              ? 'Gratuito'
+                              : `R$ ${precoInt.toFixed(2).replace('.', ',')}`}
+                          </span>
                         </div>
 
                         <button
                           type="button"
-                          onClick={() => handleComprarOuConfirmarEvento(ev)}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                          onClick={() => setEventoDetalhes(ev)}
+                          className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
                         >
-                          {ehGratuito ? (
-                            <>
-                              <CheckCircle2 size={15} /> Confirmar Presença
-                            </>
-                          ) : (
-                            <>
-                              <Ticket size={15} /> Comprar Ingresso <ArrowUpRight size={15} />
-                            </>
-                          )}
+                          <Info size={14} /> Ver Detalhes
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleComprarOuConfirmarEvento(ev)}
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                      >
+                        {ehGratuito ? (
+                          <>
+                            <CheckCircle2 size={15} /> Confirmar Presença
+                          </>
+                        ) : (
+                          <>
+                            <Ticket size={15} /> Comprar Ingresso <ArrowUpRight size={15} />
+                          </>
+                        )}
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-
-            {/* FAIXA INFERIOR COM CARDZINHOS DE EVENTOS E MINI PRÉVIA DISCRETA NO TOPO */}
-            <div className="rounded-2xl bg-[#14141A] border border-zinc-800/90 p-4 shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-[#E5C17B] mb-3">
-                Agenda Rápida de Eventos
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {eventos.slice(0, 4).map((ev) => {
-                  const miniEventoImg = ev.cardUrl || ev.bannerUrl;
-                  return (
-                    <div
-                      key={`mini_ev_${ev.id}`}
-                      onClick={() => handleComprarOuConfirmarEvento(ev)}
-                      className="rounded-xl bg-[#1B1B24] border border-zinc-800 hover:border-[#C5A059]/60 p-3 transition cursor-pointer shadow-[0_8px_20px_-8px_rgba(0,0,0,0.7)]"
-                    >
-                      {miniEventoImg && (
-                        <div className="mb-2 flex items-center gap-2">
-                          <img
-                            src={miniEventoImg}
-                            alt={ev.titulo}
-                            className="w-11 h-8 rounded-md object-cover shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
-                          />
-                          <span className="text-[10px] font-bold text-zinc-400">
-                            {formatarDataEventoBr(ev.data)}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-xs font-bold text-white truncate">{ev.titulo}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* SEÇÃO 3: CATÁLOGO DE PRODUTOS (GARRAFAS, COLLANTS, SAPATILHAS & MAIS) */}
+      {/* SEÇÃO 3: CATÁLOGO DE PRODUTOS */}
       <section id="catalogo" className="max-w-6xl mx-auto px-6 pb-20 pt-10 border-t border-zinc-800/70">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10">
           <div>
@@ -752,180 +705,150 @@ export default function HomePublica() {
             </p>
           </div>
         ) : (
-          <div className="space-y-8">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {produtosFiltrados.map((prod) => {
-                const estoqueTotal =
-                  prod.temVariacoes && Array.isArray(prod.variacoes)
-                    ? prod.variacoes.reduce((acc, v) => acc + Number(v.estoque || 0), 0)
-                    : Number(prod.estoque || 0);
-                const esgotado = estoqueTotal <= 0;
-                const fotoProduto = prod.cardUrl || prod.imagemUrl;
-                const temPromo =
-                  prod.precoPromocional &&
-                  Number(prod.precoPromocional) > 0 &&
-                  Number(prod.precoPromocional) < Number(prod.preco);
-                const precoExibicao = temPromo
-                  ? Number(prod.precoPromocional)
-                  : Number(prod.preco || 0);
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {produtosFiltrados.map((prod) => {
+              const estoqueTotal =
+                prod.temVariacoes && Array.isArray(prod.variacoes)
+                  ? prod.variacoes.reduce((acc, v) => acc + Number(v.estoque || 0), 0)
+                  : Number(prod.estoque || 0);
+              const esgotado = estoqueTotal <= 0;
+              const fotoProduto = prod.cardUrl || prod.imagemUrl;
+              const temPromo =
+                prod.precoPromocional &&
+                Number(prod.precoPromocional) > 0 &&
+                Number(prod.precoPromocional) < Number(prod.preco);
+              const precoExibicao = temPromo
+                ? Number(prod.precoPromocional)
+                : Number(prod.preco || 0);
 
-                return (
-                  <div
-                    key={prod.id}
-                    className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)]"
-                  >
-                    <div className="relative aspect-[16/10] w-full overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.8)]">
-                      {fotoProduto ? (
-                        <img
-                          src={fotoProduto}
-                          alt={prod.nome}
-                          className={`w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500 ${
-                            esgotado ? 'opacity-50 grayscale' : ''
-                          }`}
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#2B0512] to-[#141419] text-[#E5C17B]/60">
-                          <ShoppingBag size={42} strokeWidth={1.4} />
-                        </div>
-                      )}
-
-                      <div className="absolute top-3 left-3 flex flex-wrap gap-1.5">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-black/75 text-[#FDE68A] border border-[#C5A059]/40 backdrop-blur-sm">
-                          <Tag size={10} /> {prod.categoria || 'Produto'}
+              return (
+                <div
+                  key={prod.id}
+                  className="group flex flex-col justify-between rounded-2xl bg-[#18181F] border border-[#C5A059]/30 hover:border-[#C5A059] transition-all duration-300 overflow-hidden shadow-[0_14px_34px_-10px_rgba(0,0,0,0.75)]"
+                >
+                  <div className="px-5 py-3 bg-[#121218] border-b border-zinc-800/80 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-[#FDE68A]">
+                      <Tag size={11} /> {prod.categoria || 'Produto'}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {prod.destaque && !esgotado && (
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-[#D81B60] text-white">
+                          Destaque
                         </span>
-                        {prod.destaque && !esgotado && (
-                          <span className="px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase bg-[#D81B60] text-white">
-                            Destaque
-                          </span>
-                        )}
-                      </div>
-
+                      )}
                       {esgotado && (
-                        <span className="absolute bottom-3 right-3 px-2.5 py-1 rounded-lg text-[10px] font-extrabold uppercase bg-red-950/90 text-red-200 border border-red-500/50">
-                          Sob Encomenda / Esgotado
+                        <span className="px-2 py-0.5 rounded-full text-[9px] font-extrabold uppercase bg-red-950/90 text-red-200 border border-red-500/50">
+                          Sob Encomenda
                         </span>
                       )}
                     </div>
+                  </div>
 
-                    <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
-                      <div>
-                        <h3 className="text-xl font-bold uppercase font-condensed text-white tracking-wide group-hover:text-[#E5C17B] transition">
-                          {prod.nome}
-                        </h3>
-
-                        {prod.descricao && (
-                          <p className="mt-1.5 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
-                            {prod.descricao}
-                          </p>
-                        )}
-
-                        {prod.temVariacoes &&
-                          Array.isArray(prod.variacoes) &&
-                          prod.variacoes.length > 0 && (
-                            <div className="mt-3 flex flex-wrap gap-1.5">
-                              {prod.variacoes.slice(0, 4).map((v, i) => (
-                                <span
-                                  key={v.id || i}
-                                  className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-semibold text-zinc-300"
-                                >
-                                  {v.rotulo}
-                                </span>
-                              ))}
-                              {prod.variacoes.length > 4 && (
-                                <span className="px-2 py-0.5 rounded bg-zinc-900 text-[10px] font-bold text-[#E5C17B]">
-                                  +{prod.variacoes.length - 4} opções
-                                </span>
-                              )}
-                            </div>
-                          )}
-                      </div>
-
-                      <div className="pt-4 border-t border-zinc-800/80 space-y-3">
-                        <div className="flex items-end justify-between">
-                          <div>
-                            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
-                              Valor Unitário
-                            </span>
-                            <div className="flex items-baseline gap-2">
-                              <span className="text-2xl font-bold font-condensed text-white">
-                                R$ {precoExibicao.toFixed(2).replace('.', ',')}
-                              </span>
-                              {temPromo && (
-                                <span className="text-xs line-through text-zinc-500">
-                                  R$ {Number(prod.preco).toFixed(2).replace('.', ',')}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-
+                  <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                    <div>
+                      <div className="flex items-start gap-3.5">
+                        {fotoProduto ? (
                           <button
                             type="button"
                             onClick={() => abrirDetalhesProduto(prod)}
-                            className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
+                            title="Ver foto ampliada do produto"
+                            className="w-14 h-14 rounded-xl overflow-hidden bg-zinc-950 shrink-0 shadow-[0_8px_20px_rgba(0,0,0,0.8)] cursor-pointer"
                           >
-                            <Info size={14} /> Detalhes
+                            <img
+                              src={fotoProduto}
+                              alt={prod.nome}
+                              className={`w-full h-full object-cover group-hover:scale-110 transition-transform duration-300 ${
+                                esgotado ? 'opacity-50 grayscale' : ''
+                              }`}
+                            />
                           </button>
+                        ) : (
+                          <div className="w-14 h-14 rounded-xl flex items-center justify-center bg-gradient-to-br from-[#2B0512] to-[#141419] text-[#E5C17B]/60 shrink-0">
+                            <ShoppingBag size={22} strokeWidth={1.6} />
+                          </div>
+                        )}
+
+                        <h3 className="text-xl font-bold uppercase font-condensed text-white tracking-wide leading-tight group-hover:text-[#E5C17B] transition">
+                          {prod.nome}
+                        </h3>
+                      </div>
+
+                      {prod.descricao && (
+                        <p className="mt-3 text-xs text-zinc-400 line-clamp-2 leading-relaxed">
+                          {prod.descricao}
+                        </p>
+                      )}
+
+                      {prod.temVariacoes &&
+                        Array.isArray(prod.variacoes) &&
+                        prod.variacoes.length > 0 && (
+                          <div className="mt-3 flex flex-wrap gap-1.5">
+                            {prod.variacoes.slice(0, 4).map((v, i) => (
+                              <span
+                                key={v.id || i}
+                                className="px-2 py-0.5 rounded bg-zinc-900 border border-zinc-700 text-[10px] font-semibold text-zinc-300"
+                              >
+                                {v.rotulo}
+                              </span>
+                            ))}
+                            {prod.variacoes.length > 4 && (
+                              <span className="px-2 py-0.5 rounded bg-zinc-900 text-[10px] font-bold text-[#E5C17B]">
+                                +{prod.variacoes.length - 4} opções
+                              </span>
+                            )}
+                          </div>
+                        )}
+                    </div>
+
+                    <div className="pt-4 border-t border-zinc-800/80 space-y-3">
+                      <div className="flex items-end justify-between">
+                        <div>
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-400">
+                            Valor Unitário
+                          </span>
+                          <div className="flex items-baseline gap-2">
+                            <span className="text-2xl font-bold font-condensed text-white">
+                              R$ {precoExibicao.toFixed(2).replace('.', ',')}
+                            </span>
+                            {temPromo && (
+                              <span className="text-xs line-through text-zinc-500">
+                                R$ {Number(prod.preco).toFixed(2).replace('.', ',')}
+                              </span>
+                            )}
+                          </div>
                         </div>
 
                         <button
                           type="button"
-                          onClick={() =>
-                            prod.temVariacoes && prod.variacoes?.length > 0
-                              ? abrirDetalhesProduto(prod)
-                              : handleEncomendarProdutoWhatsapp(prod)
-                          }
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                          onClick={() => abrirDetalhesProduto(prod)}
+                          className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#E5C17B] hover:text-white transition cursor-pointer"
                         >
-                          <MessageCircle size={15} />
-                          {esgotado ? 'Encomendar pelo WhatsApp' : 'Reservar / Comprar'}
+                          <Info size={14} /> Detalhes
                         </button>
                       </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          prod.temVariacoes && prod.variacoes?.length > 0
+                            ? abrirDetalhesProduto(prod)
+                            : handleEncomendarProdutoWhatsapp(prod)
+                        }
+                        className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#D81B60] to-[#AD1457] hover:from-[#E91E63] hover:to-[#C2185B] px-4 py-3 text-xs font-bold uppercase tracking-wider text-white shadow-lg transition cursor-pointer"
+                      >
+                        <MessageCircle size={15} />
+                        {esgotado ? 'Encomendar pelo WhatsApp' : 'Reservar / Comprar'}
+                      </button>
                     </div>
                   </div>
-                );
-              })}
-            </div>
-
-            {/* FAIXA INFERIOR COM CARDZINHOS DE PRODUTOS E MINI PRÉVIA DISCRETA NO TOPO */}
-            <div className="rounded-2xl bg-[#14141A] border border-zinc-800/90 p-4 shadow-[0_14px_30px_-12px_rgba(0,0,0,0.8)]">
-              <p className="text-[11px] font-bold uppercase tracking-widest text-zinc-400 mb-3">
-                Vitrine Rápida de Produtos
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {produtosFiltrados.slice(0, 4).map((prod) => {
-                  const miniProdImg = prod.cardUrl || prod.imagemUrl;
-                  return (
-                    <div
-                      key={`mini_prod_${prod.id}`}
-                      onClick={() => abrirDetalhesProduto(prod)}
-                      className="rounded-xl bg-[#1B1B24] border border-zinc-800 hover:border-[#C5A059]/60 p-3 transition cursor-pointer shadow-[0_8px_20px_-8px_rgba(0,0,0,0.7)]"
-                    >
-                      {miniProdImg && (
-                        <div className="mb-2 flex items-center gap-2">
-                          <img
-                            src={miniProdImg}
-                            alt={prod.nome}
-                            className="w-11 h-8 rounded-md object-cover shadow-[0_6px_14px_rgba(0,0,0,0.75)]"
-                          />
-                          <span className="text-[10px] font-bold text-[#E5C17B] truncate">
-                            R${' '}
-                            {Number(prod.precoPromocional || prod.preco || 0)
-                              .toFixed(2)
-                              .replace('.', ',')}
-                          </span>
-                        </div>
-                      )}
-                      <p className="text-xs font-bold text-white truncate">{prod.nome}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
 
-      {/* MODAL DE DETALHES DO PRODUTO */}
+      {/* MODAL DE DETALHES DO PRODUTO (COM A IMAGEM GRANDE NO CABEÇALHO) */}
       {produtoDetalhes && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
@@ -943,11 +866,11 @@ export default function HomePublica() {
             </div>
 
             {(produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl) && (
-              <div className="aspect-[16/10] w-full bg-zinc-950 shadow-[0_14px_32px_-10px_rgba(0,0,0,0.85)]">
+              <div className="w-full bg-zinc-950 shadow-[0_14px_32px_-10px_rgba(0,0,0,0.85)]">
                 <img
                   src={produtoDetalhes.cardUrl || produtoDetalhes.imagemUrl}
                   alt={produtoDetalhes.nome}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full max-h-80 object-contain mx-auto"
                 />
               </div>
             )}
@@ -1032,7 +955,7 @@ export default function HomePublica() {
         </div>
       )}
 
-      {/* MODAL DE DETALHES DO EVENTO */}
+      {/* MODAL DE DETALHES DO EVENTO (COM A IMAGEM GRANDE NO CABEÇALHO) */}
       {eventoDetalhes && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-[#18181F] border border-[#C5A059]/40 rounded-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto shadow-2xl text-white">
@@ -1050,11 +973,11 @@ export default function HomePublica() {
             </div>
 
             {(eventoDetalhes.cardUrl || eventoDetalhes.bannerUrl) && (
-              <div className="aspect-[16/10] w-full bg-zinc-950 shadow-[0_14px_32px_-10px_rgba(0,0,0,0.85)]">
+              <div className="w-full bg-zinc-950 shadow-[0_14px_32px_-10px_rgba(0,0,0,0.85)]">
                 <img
                   src={eventoDetalhes.cardUrl || eventoDetalhes.bannerUrl}
                   alt={eventoDetalhes.titulo}
-                  className="w-full h-full object-cover object-center"
+                  className="w-full max-h-80 object-contain mx-auto"
                 />
               </div>
             )}
