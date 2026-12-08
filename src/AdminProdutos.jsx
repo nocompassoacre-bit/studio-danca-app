@@ -30,6 +30,7 @@ import {
   Check,
   Phone,
   Sparkles,
+  AlertTriangle,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -60,6 +61,9 @@ const PRODUTO_VAZIO = {
   variacoes: [],
 };
 
+/**
+ * Formata valores numéricos para moeda brasileira (BRL).
+ */
 function formatarMoeda(valor) {
   const num = Number(valor || 0);
   return num.toLocaleString('pt-BR', {
@@ -68,6 +72,9 @@ function formatarMoeda(valor) {
   });
 }
 
+/**
+ * Calcula o estoque total de um produto considerando suas variações ou modo sob encomenda.
+ */
 function calcularEstoqueTotal(produto) {
   if (produto.sobEncomenda) return null;
   if (
@@ -83,6 +90,9 @@ function calcularEstoqueTotal(produto) {
   return Number(produto.estoque) || 0;
 }
 
+/**
+ * Retorna a lista normalizada de URLs/imagens de um produto.
+ */
 function obterFotosProduto(produto) {
   if (Array.isArray(produto.fotos) && produto.fotos.length > 0) {
     return produto.fotos.filter(Boolean);
@@ -91,6 +101,9 @@ function obterFotosProduto(produto) {
   return unica ? [unica] : [];
 }
 
+/**
+ * Redimensiona e comprime imagens selecionadas localmente antes de salvar.
+ */
 function processarImagemProduto(file) {
   return new Promise((resolve) => {
     if (!file) {
@@ -107,12 +120,16 @@ function processarImagemProduto(file) {
         canvas.width = img.width * scale;
         canvas.height = img.height * scale;
         const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
         resolve(dataUrl);
       };
       img.onerror = () => resolve(null);
-      img.src = event.target.result;
+      img.src = event.target?.result || '';
     };
     reader.onerror = () => resolve(null);
     reader.readAsDataURL(file);
@@ -128,11 +145,24 @@ export default function AdminProdutos({
 }) {
   const { user, userData } = useAuth();
 
+  // Estados de feedback visual e confirmação modal
+  const [avisoTela, setAvisoTela] = useState(null);
+  const [confirmacaoAcao, setConfirmacaoAcao] = useState(null);
+
+  const mostrarAviso = (texto, tipo = 'sucesso') => {
+    setAvisoTela({ texto, tipo });
+    setTimeout(() => {
+      setAvisoTela((atual) => (atual?.texto === texto ? null : atual));
+    }, 5000);
+  };
+
+  // Estados de navegação e filtros
   const [abaAtiva, setAbaAtiva] = useState('catalogo');
   const [busca, setBusca] = useState('');
   const [filtroCategoria, setFiltroCategoria] = useState('todas');
   const [filtroStatus, setFiltroStatus] = useState('todos');
 
+  // Estados do modal de produto
   const [modalAberto, setModalAberto] = useState(false);
   const [editandoId, setEditandoId] = useState(null);
   const [form, setForm] = useState(PRODUTO_VAZIO);
@@ -143,6 +173,7 @@ export default function AdminProdutos({
   const [novaVariacaoPreco, setNovaVariacaoPreco] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  // Estados da aba de pedidos / reservas
   const [reservas, setReservas] = useState([]);
   const [carregandoReservas, setCarregandoReservas] = useState(false);
   const [filtroReserva, setFiltroReserva] = useState('pendentes');
@@ -159,6 +190,7 @@ export default function AdminProdutos({
       setReservas(snap.docs.map((d) => ({ id: d.id, ...d.data() })));
     } catch (err) {
       console.error('Erro ao carregar reservas:', err);
+      mostrarAviso('Não foi possível carregar os pedidos da loja.', 'erro');
     } finally {
       setCarregandoReservas(false);
     }
@@ -217,7 +249,7 @@ export default function AdminProdutos({
 
     const espacoRestante = Math.max(0, 6 - form.fotos.length);
     if (espacoRestante === 0) {
-      alert('Limite máximo de 6 fotos por produto atingido.');
+      mostrarAviso('Limite máximo de 6 fotos por produto atingido.', 'erro');
       return;
     }
 
@@ -243,7 +275,7 @@ export default function AdminProdutos({
     const url = urlFotoInput.trim();
     if (!url) return;
     if (form.fotos.length >= 6) {
-      alert('Limite máximo de 6 fotos por produto atingido.');
+      mostrarAviso('Limite máximo de 6 fotos por produto atingido.', 'erro');
       return;
     }
     setForm((prev) => ({
@@ -363,6 +395,7 @@ export default function AdminProdutos({
 
       if (editandoId) {
         await updateDoc(doc(db, colecaoFirestore, editandoId), payload);
+        mostrarAviso('Produto atualizado com sucesso!');
       } else {
         await addDoc(collection(db, colecaoFirestore), {
           ...payload,
@@ -370,51 +403,72 @@ export default function AdminProdutos({
           criadoPorId: user?.uid || '',
           criadoPorNome: userData?.nome || 'Coordenação',
         });
+        mostrarAviso('Produto cadastrado com sucesso!');
       }
 
       if (recarregar) await recarregar();
       fecharModal();
     } catch (err) {
-      alert('Erro ao salvar produto: ' + err.message);
+      mostrarAviso('Erro ao salvar produto: ' + err.message, 'erro');
     } finally {
       setSalvando(false);
     }
   };
 
-  const handleExcluir = async (produto) => {
+  const solicitarExclusaoProduto = (produto) => {
     if (!produto?.id) return;
-    if (!window.confirm(`Deseja excluir o produto "${produto.nome}"?`)) return;
+    setConfirmacaoAcao({
+      tipo: 'excluir_produto',
+      titulo: 'Excluir Produto',
+      mensagem: `Deseja excluir permanentemente o produto "${produto.nome}" do catálogo?`,
+      textoConfirmar: 'Excluir Produto',
+      corBotao: 'bg-red-600 hover:bg-red-700',
+      item: produto,
+    });
+  };
 
+  const executarExclusaoProduto = async (produto) => {
     try {
       await deleteDoc(doc(db, colecaoFirestore, produto.id));
+      mostrarAviso(`Produto "${produto.nome}" excluído.`);
       if (recarregar) await recarregar();
     } catch (err) {
-      alert('Erro ao excluir produto: ' + err.message);
+      mostrarAviso('Erro ao excluir produto: ' + err.message, 'erro');
     }
   };
 
   const handleAlternarAtivo = async (produto) => {
     if (!produto?.id) return;
     try {
+      const proximoEstado = produto.ativo === false;
       await updateDoc(doc(db, colecaoFirestore, produto.id), {
-        ativo: produto.ativo === false ? true : false,
+        ativo: proximoEstado,
         atualizadoEm: new Date().toISOString(),
       });
+      mostrarAviso(
+        proximoEstado
+          ? `Produto "${produto.nome}" ativado na loja.`
+          : `Produto "${produto.nome}" desativado.`
+      );
       if (recarregar) await recarregar();
     } catch (err) {
-      alert('Erro ao alterar status: ' + err.message);
+      mostrarAviso('Erro ao alterar status: ' + err.message, 'erro');
     }
   };
 
-  const handleConcluirReserva = async (reserva) => {
+  const solicitarConcluirReserva = (reserva) => {
     if (!reserva?.id) return;
-    if (
-      !window.confirm(
-        `Confirmar PIX recebido e liberar "${reserva.produtoNome}" para ${reserva.compradorNome}?`
-      )
-    )
-      return;
+    setConfirmacaoAcao({
+      tipo: 'concluir_reserva',
+      titulo: 'Aprovar PIX & Liberar Pedido',
+      mensagem: `Confirmar o recebimento do PIX e liberar "${reserva.produtoNome}" para ${reserva.compradorNome}?`,
+      textoConfirmar: 'Confirmar & Liberar',
+      corBotao: 'bg-emerald-600 hover:bg-emerald-700',
+      item: reserva,
+    });
+  };
 
+  const executarConcluirReserva = async (reserva) => {
     setProcessandoReservaId(reserva.id);
     try {
       const agora = new Date().toISOString();
@@ -482,28 +536,36 @@ export default function AdminProdutos({
         }
       }
 
+      mostrarAviso('Pedido liberado e estoque atualizado com sucesso!');
       if (recarregar) await recarregar();
       await carregarReservas();
     } catch (err) {
-      alert('Erro ao concluir pedido: ' + err.message);
+      mostrarAviso('Erro ao concluir pedido: ' + err.message, 'erro');
     } finally {
       setProcessandoReservaId(null);
     }
   };
 
-  const handleCancelarReserva = async (reserva) => {
+  const solicitarCancelarReserva = (reserva) => {
     if (!reserva?.id) return;
     const deveDevolverEstoque =
       reserva.status === 'reservado' &&
       !reserva.sobEncomenda &&
       Boolean(reserva.produtoId);
 
-    const msg = deveDevolverEstoque
-      ? `Cancelar a reserva de "${reserva.produtoNome}" (${reserva.quantidade} un.) e devolver ao estoque?`
-      : `Cancelar o pedido de "${reserva.produtoNome}" de ${reserva.compradorNome}?`;
+    setConfirmacaoAcao({
+      tipo: 'cancelar_reserva',
+      titulo: 'Cancelar Pedido / Reserva',
+      mensagem: deveDevolverEstoque
+        ? `Cancelar a reserva de "${reserva.produtoNome}" (${reserva.quantidade} un.) de ${reserva.compradorNome} e devolver as unidades ao estoque?`
+        : `Cancelar o pedido de "${reserva.produtoNome}" feito por ${reserva.compradorNome}?`,
+      textoConfirmar: 'Confirmar Cancelamento',
+      corBotao: 'bg-red-600 hover:bg-red-700',
+      item: reserva,
+    });
+  };
 
-    if (!window.confirm(msg)) return;
-
+  const executarCancelarReserva = async (reserva) => {
     setProcessandoReservaId(reserva.id);
     try {
       await runTransaction(db, async (transaction) => {
@@ -576,10 +638,11 @@ export default function AdminProdutos({
         }
       }
 
+      mostrarAviso('Pedido cancelado com sucesso.');
       if (recarregar) await recarregar();
       await carregarReservas();
     } catch (err) {
-      alert('Erro ao cancelar pedido: ' + err.message);
+      mostrarAviso('Erro ao cancelar pedido: ' + err.message, 'erro');
     } finally {
       setProcessandoReservaId(null);
     }
@@ -642,16 +705,40 @@ export default function AdminProdutos({
 
   return (
     <div className="bg-white rounded-2xl border border-zinc-200 p-5 sm:p-6 shadow-sm space-y-5">
+      {/* Aviso inline */}
+      {avisoTela && (
+        <div
+          className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs font-bold ${
+            avisoTela.tipo === 'erro'
+              ? 'bg-red-50 border-red-300 text-red-900'
+              : 'bg-emerald-50 border-emerald-300 text-emerald-950'
+          }`}
+        >
+          <span>{avisoTela.texto}</span>
+          <button
+            type="button"
+            onClick={() => setAvisoTela(null)}
+            className="p-1 rounded-lg hover:bg-black/5"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
       {/* Cabeçalho */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
-        <div>
-          <h2 className="text-lg font-extrabold uppercase tracking-wide text-[#4A041C] flex items-center gap-2">
-            <ShoppingBag size={20} className="text-[#D81B60]" />
-            Loja, Produtos & Pedidos PIX
-          </h2>
-          <p className="text-xs text-zinc-500 mt-0.5">
-            Galeria de fotos, itens sob encomenda e liberação de estoque após conferência do PIX
-          </p>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-zinc-100 pb-4">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-pink-50 text-[#D81B60] shrink-0">
+            <ShoppingBag size={22} />
+          </div>
+          <div>
+            <h2 className="text-lg font-extrabold uppercase font-condensed text-[#4A041C]">
+              Loja, Produtos & Pedidos PIX
+            </h2>
+            <p className="text-xs text-zinc-500">
+              Galeria de fotos, itens sob encomenda e liberação de estoque após conferência do PIX
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -989,7 +1076,7 @@ export default function AdminProdutos({
 
                         <button
                           type="button"
-                          onClick={() => handleExcluir(prod)}
+                          onClick={() => solicitarExclusaoProduto(prod)}
                           className="p-2 rounded-xl border border-zinc-200 hover:bg-red-50 text-zinc-500 hover:text-red-600"
                           title="Excluir produto"
                         >
@@ -1070,7 +1157,8 @@ export default function AdminProdutos({
             <div className="space-y-3">
               {reservasFiltradas.map((res) => {
                 const isPendente =
-                  res.status === 'aguardando_conferencia' || res.status === 'reservado';
+                  res.status === 'aguardando_conferencia' ||
+                  res.status === 'reservado';
                 const isConcluida = res.status === 'concluida';
 
                 return (
@@ -1153,7 +1241,7 @@ export default function AdminProdutos({
                         <button
                           type="button"
                           disabled={processandoReservaId === res.id}
-                          onClick={() => handleConcluirReserva(res)}
+                          onClick={() => solicitarConcluirReserva(res)}
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"
                         >
                           <Check size={14} /> Aprovar PIX & Liberar
@@ -1162,7 +1250,7 @@ export default function AdminProdutos({
                         <button
                           type="button"
                           disabled={processandoReservaId === res.id}
-                          onClick={() => handleCancelarReserva(res)}
+                          onClick={() => solicitarCancelarReserva(res)}
                           className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-bold disabled:opacity-50"
                         >
                           <RotateCcw size={14} /> Cancelar
@@ -1182,7 +1270,7 @@ export default function AdminProdutos({
 
       {/* Modal de Cadastro / Edição */}
       {modalAberto && (
-        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4 overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
           <div className="bg-white rounded-2xl border border-zinc-200 shadow-xl w-full max-w-2xl p-5 sm:p-6 space-y-4 my-auto max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-zinc-100 pb-3">
               <h3 className="text-base font-extrabold uppercase text-[#4A041C]">
@@ -1581,6 +1669,62 @@ export default function AdminProdutos({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Confirmação de Ação */}
+      {confirmacaoAcao && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl border border-zinc-200 shadow-2xl w-full max-w-md p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-amber-50 text-amber-600 shrink-0">
+                  <AlertTriangle size={20} />
+                </div>
+                <h3 className="text-base font-extrabold uppercase font-condensed text-[#4A041C]">
+                  {confirmacaoAcao.titulo}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConfirmacaoAcao(null)}
+                className="p-1.5 rounded-lg bg-zinc-100 text-zinc-600 hover:bg-zinc-200"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            <p className="text-xs text-zinc-700 leading-relaxed">
+              {confirmacaoAcao.mensagem}
+            </p>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmacaoAcao(null)}
+                className="px-4 py-2 rounded-xl border border-zinc-300 text-zinc-700 text-xs font-bold uppercase hover:bg-zinc-50"
+              >
+                Voltar
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const acao = confirmacaoAcao;
+                  setConfirmacaoAcao(null);
+                  if (acao.tipo === 'excluir_produto') {
+                    executarExclusaoProduto(acao.item);
+                  } else if (acao.tipo === 'concluir_reserva') {
+                    executarConcluirReserva(acao.item);
+                  } else if (acao.tipo === 'cancelar_reserva') {
+                    executarCancelarReserva(acao.item);
+                  }
+                }}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-bold uppercase shadow-sm ${confirmacaoAcao.corBotao}`}
+              >
+                {confirmacaoAcao.textoConfirmar}
+              </button>
+            </div>
           </div>
         </div>
       )}
