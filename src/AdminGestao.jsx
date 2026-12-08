@@ -4358,6 +4358,15 @@ export default function AdminGestao({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => abrirModalEditarEvento(ev)}
+                      className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                    >
+                      <Edit3 size={14} />
+                      Editar
+                    </button>
+
                     {!ev.apenasEquipeBolsistas && (
                       <button
                         type="button"
@@ -4368,15 +4377,6 @@ export default function AdminGestao({
                       >
                         {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
                       </button>
-
-                <button
-  type="button"
-  onClick={() => abrirModalEditarEvento(ev)}
-  className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
->
-  <Edit3 size={14} />
-  Editar
-</button>
                     )}
 
                     {temMesasEv && (
