@@ -1,5 +1,5 @@
 import { useState, useMemo } from 'react';
-import { addDoc, collection, doc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, updateDoc } from 'firebase/firestore';
 import {
   TrendingUp,
   Clock,
@@ -28,6 +28,7 @@ import {
   ChevronUp,
   UserPlus,
   Activity,
+  Ban,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -173,6 +174,8 @@ export default function AdminFinanceiro({
 
     (financeiro || []).forEach((f) => {
       if (f.tipo !== 'receita' || f.status !== 'pendente' || !f.dataVencimento) return;
+      if (f.eventoId || f.produtoId || f.tipoItem === 'evento' || f.tipoItem === 'produto') return;
+
       const venc = new Date(f.dataVencimento + 'T00:00:00');
       if (isNaN(venc.getTime())) return;
 
@@ -205,7 +208,9 @@ export default function AdminFinanceiro({
       if (
         mat.status === 'cancelada' ||
         mat.roleParticipante === 'bolsista' ||
-        mat.roleParticipante === 'prof'
+        mat.roleParticipante === 'prof' ||
+        mat.eventoId ||
+        mat.tipo === 'evento'
       )
         return;
       const cursoObj = cursos.find((c) => c.id === mat.cursoId);
@@ -573,6 +578,7 @@ export default function AdminFinanceiro({
       const alunoObj = usuarios.find((u) => u.id === alunoId);
       await addDoc(collection(db, 'financeiro'), {
         tipo: 'receita',
+        tipoItem: 'curso',
         alunoId,
         alunoNomeAvulso: alunoObj?.nome || '',
         cursoId: cursoIdReceita,
@@ -633,7 +639,9 @@ export default function AdminFinanceiro({
     const tipoChaveFinal = tipoChavePixForm || profModalObj.tipoChavePix || 'cpf';
 
     if (modoPagamentoProf === 'automatico_mp' && !MERCADO_PAGO_REPASSE_ATIVO) {
-      alert('O repasse automático via Mercado Pago está temporariamente suspenso. Utilize a baixa manual via PIX.');
+      alert(
+        'O repasse automático via Mercado Pago está temporariamente suspenso. Utilize a baixa manual via PIX.'
+      );
       return;
     }
 
@@ -772,15 +780,27 @@ export default function AdminFinanceiro({
     }
   };
 
+  const isLancamentoDeCurso = (item) => {
+    if (item.eventoId || item.produtoId) return false;
+    if (item.tipoItem === 'evento' || item.tipoItem === 'produto') return false;
+    return Boolean(item.cursoId || item.tipoItem === 'curso');
+  };
+
   const handleBaixarPagamento = async (item) => {
     const isPixDireto = item.status === 'aguardando_conferencia';
+    const isCurso = isLancamentoDeCurso(item);
+    const destinoItem = item.itemTitulo || item.tituloItem || 'Atividade No Compasso';
+
     if (isPixDireto) {
+      const acaoTexto = isCurso
+        ? 'e ativar a matrícula/acesso de aluno na plataforma'
+        : '(compra avulsa de evento/produto — sem liberar acesso de aluno à plataforma)';
       const ok = window.confirm(
         `Confirmar que o PIX de R$ ${Number(item.valor || 0)
           .toFixed(2)
           .replace('.', ',')} (${
-          item.alunoNome || item.alunoNomeAvulso || 'Aluno'
-        }) caiu na conta 3JMG Eventos Ltda (Banco do Brasil) e ativar a matrícula?`
+          item.alunoNome || item.alunoNomeAvulso || 'Comprador(a)'
+        }) caiu na conta 3JMG Eventos Ltda (Banco do Brasil) ${acaoTexto}?`
       );
       if (!ok) return;
     }
@@ -804,9 +824,38 @@ export default function AdminFinanceiro({
             }),
       });
 
-      if (item.matriculaId) {
+      // REGRA: Apenas pagamentos de inscrição em TURMA/CURSO ativam matrícula e acesso de aluno na plataforma
+      if (isCurso) {
+        if (item.matriculaId) {
+          await updateDoc(doc(db, 'matriculas', item.matriculaId), {
+            status: 'ativa',
+            dataAtivacao: agoraIso,
+            ...(isPixDireto ? { formaPagamento: 'PIX Direto (Confirmado BB)' } : {}),
+          });
+        }
+
+        if (item.alunoId) {
+          const userRef = doc(db, 'users', item.alunoId);
+          const userSnap = await getDoc(userRef);
+          if (userSnap.exists()) {
+            const uData = userSnap.data();
+            const rolesAtuais = Array.isArray(uData.roles)
+              ? uData.roles
+              : uData.role && uData.role !== 'comprador_evento'
+              ? [uData.role]
+              : [];
+            const novasRoles = Array.from(new Set([...rolesAtuais, 'aluno']));
+            await updateDoc(userRef, {
+              roles: novasRoles,
+              role: uData.role && uData.role !== 'comprador_evento' ? uData.role : 'aluno',
+              acessoAtivo: true,
+            });
+          }
+        }
+      } else if (item.matriculaId) {
+        // Caso exista registro auxiliar de ingresso vinculado, confirma apenas como ingresso/reserva sem role de aluno
         await updateDoc(doc(db, 'matriculas', item.matriculaId), {
-          status: 'ativa',
+          status: 'confirmado_evento',
           dataAtivacao: agoraIso,
           ...(isPixDireto ? { formaPagamento: 'PIX Direto (Confirmado BB)' } : {}),
         });
@@ -814,30 +863,46 @@ export default function AdminFinanceiro({
 
       if (isPixDireto && item.alunoEmail) {
         try {
-          const destinoItem = item.itemTitulo || item.tituloItem || 'Atividade No Compasso';
           await fetch('/api/enviar-email', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
               to: item.alunoEmail,
-              subject: `Pagamento Confirmado & Matrícula Ativa: ${destinoItem} — No Compasso`,
-              badge: 'Matrícula Ativada',
-              tituloDestaque: `Seu PIX foi confirmado para ${destinoItem}!`,
+              subject: isCurso
+                ? `Pagamento Confirmado & Matrícula Ativa: ${destinoItem} — No Compasso`
+                : `Pagamento Confirmado: ${destinoItem} — No Compasso`,
+              badge: isCurso ? 'Matrícula Ativada' : 'Pagamento Confirmado',
+              tituloDestaque: isCurso
+                ? `Seu PIX foi confirmado para ${destinoItem}!`
+                : `Recebemos seu PIX referente a ${destinoItem}!`,
               protocolo: item.protocolo || item.codigoComprovante || '',
-              text: [
-                `Olá, ${item.alunoNome || item.alunoNomeAvulso || 'Aluno(a)'}!`,
-                ``,
-                `Confirmamos o recebimento do seu PIX referente a "${destinoItem}" (Valor: R$ ${Number(
-                  item.valor || 0
-                )
-                  .toFixed(2)
-                  .replace('.', ',')}).`,
-                `Sua matrícula está ativa e você já pode acompanhar tudo pelo Portal do Aluno.`,
-                ``,
-                `Equipe No Compasso Studio de Dança`,
-              ].join('\n'),
-              ctaTexto: 'Acessar Meu Portal do Aluno',
-              ctaUrl: window.location.origin,
+              text: isCurso
+                ? [
+                    `Olá, ${item.alunoNome || item.alunoNomeAvulso || 'Aluno(a)'}!`,
+                    ``,
+                    `Confirmamos o recebimento do seu PIX referente à turma "${destinoItem}" (Valor: R$ ${Number(
+                      item.valor || 0
+                    )
+                      .toFixed(2)
+                      .replace('.', ',')}).`,
+                    `Sua matrícula está ativa e você já pode acompanhar tudo pelo Portal do Aluno.`,
+                    ``,
+                    `Equipe No Compasso Studio de Dança`,
+                  ].join('\n')
+                : [
+                    `Olá, ${item.alunoNome || item.alunoNomeAvulso || 'Cliente'}!`,
+                    ``,
+                    `Confirmamos o recebimento do seu PIX referente a "${destinoItem}" (Valor: R$ ${Number(
+                      item.valor || 0
+                    )
+                      .toFixed(2)
+                      .replace('.', ',')}).`,
+                    `Seu comprovante já está validado em nossa base. Apresente seu protocolo na entrada ou retirada.`,
+                    ``,
+                    `Equipe No Compasso Studio de Dança`,
+                  ].join('\n'),
+              ctaTexto: isCurso ? 'Acessar Meu Portal do Aluno' : 'Falar no WhatsApp do Studio',
+              ctaUrl: isCurso ? window.location.origin : 'https://wa.me/5568999816141',
             }),
           });
         } catch (errEmail) {
@@ -848,6 +913,45 @@ export default function AdminFinanceiro({
       recarregar();
     } catch (err) {
       alert('Erro ao confirmar recebimento: ' + err.message);
+    }
+  };
+
+  const handleNaoReconhecerPix = async (item) => {
+    const motivo = window.prompt(
+      `Marcar o pagamento de ${
+        item.alunoNome || item.alunoNomeAvulso || 'Comprador(a)'
+      } (R$ ${Number(item.valor || 0)
+        .toFixed(2)
+        .replace('.', ',')}) como PIX NÃO RECONHECIDO?\n\nInforme o motivo (ex: comprovante inválido / valor não caiu no extrato BB):`,
+      'PIX não localizado no extrato bancário'
+    );
+    if (motivo === null) return;
+
+    try {
+      const hoje = new Date().toISOString().split('T')[0];
+      const agoraIso = new Date().toISOString();
+      const nomeResponsavel = meuPerfilAtual.nome || user?.email || 'Admin';
+
+      await updateDoc(doc(db, 'financeiro', item.id), {
+        status: 'nao_reconhecido',
+        motivoNaoReconhecido: motivo.trim() || 'PIX não reconhecido na conferência',
+        naoReconhecidoPor: nomeResponsavel,
+        naoReconhecidoEm: agoraIso,
+        dataConferencia: hoje,
+      });
+
+      if (item.matriculaId) {
+        await updateDoc(doc(db, 'matriculas', item.matriculaId), {
+          status: 'cancelada',
+          motivoCancelamento: 'PIX não reconhecido na conferência financeira',
+          canceladoEm: agoraIso,
+        });
+      }
+
+      alert('⚠️ Lançamento marcado como "PIX Não Reconhecido" e mantido no histórico de auditoria.');
+      recarregar();
+    } catch (err) {
+      alert('Erro ao marcar PIX como não reconhecido: ' + err.message);
     }
   };
 
@@ -1264,9 +1368,7 @@ export default function AdminFinanceiro({
                   R$ {resumo.recebidas.toFixed(2).replace('.', ',')}
                 </p>
               </div>
-              <p className="text-xs text-zinc-500 mt-2">
-                Total que já entrou no caixa
-              </p>
+              <p className="text-xs text-zinc-500 mt-2">Total que já entrou no caixa</p>
             </div>
 
             <div className="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col justify-between">
@@ -1316,7 +1418,9 @@ export default function AdminFinanceiro({
                 <span className="font-semibold text-zinc-600">A pagar (50%):</span>
                 <strong
                   className={
-                    resumo.aPagarProfs > 0 ? 'text-amber-700 font-bold' : 'text-emerald-700 font-bold'
+                    resumo.aPagarProfs > 0
+                      ? 'text-amber-700 font-bold'
+                      : 'text-emerald-700 font-bold'
                   }
                 >
                   R$ {resumo.aPagarProfs.toFixed(2).replace('.', ',')}
@@ -1350,9 +1454,7 @@ export default function AdminFinanceiro({
                   R$ {resumo.resultadoOperacional.toFixed(2).replace('.', ',')}
                 </p>
               </div>
-              <p className="text-xs text-zinc-600 mt-2">
-                Recebido (-) Pago aos professores
-              </p>
+              <p className="text-xs text-zinc-600 mt-2">Recebido (-) Pago aos professores</p>
             </div>
           </div>
 
@@ -1415,7 +1517,7 @@ export default function AdminFinanceiro({
                 <thead>
                   <tr className="border-b border-zinc-200 text-xs uppercase text-zinc-500">
                     <th className="py-3 px-2">Tipo</th>
-                    <th className="py-3 px-2">Aluno / Professor</th>
+                    <th className="py-3 px-2">Aluno / Comprador / Prof</th>
                     <th className="py-3 px-2">Referência</th>
                     <th className="py-3 px-2">Data</th>
                     <th className="py-3 px-2">Valor</th>
@@ -1426,17 +1528,31 @@ export default function AdminFinanceiro({
                 <tbody className="divide-y divide-zinc-100">
                   {lancamentosFiltrados.map((item) => {
                     const isReceita = item.tipo === 'receita';
+                    const isCurso = isLancamentoDeCurso(item);
+                    const isEvento = Boolean(item.eventoId || item.tipoItem === 'evento');
+                    const isProduto = Boolean(item.produtoId || item.tipoItem === 'produto');
+
                     return (
                       <tr key={item.id} className="hover:bg-zinc-50">
                         <td className="py-3 px-2">
                           <span
                             className={`px-2.5 py-1 rounded-full text-[11px] font-bold uppercase ${
-                              isReceita
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : 'bg-purple-100 text-purple-800'
+                              !isReceita
+                                ? 'bg-purple-100 text-purple-800'
+                                : isEvento
+                                ? 'bg-amber-100 text-amber-900'
+                                : isProduto
+                                ? 'bg-cyan-100 text-cyan-900'
+                                : 'bg-emerald-100 text-emerald-800'
                             }`}
                           >
-                            {isReceita ? 'Entrada' : 'Pagto Prof'}
+                            {!isReceita
+                              ? 'Pagto Prof'
+                              : isEvento
+                              ? 'Evento'
+                              : isProduto
+                              ? 'Produto'
+                              : 'Turma'}
                           </span>
                         </td>
                         <td className="py-3 px-2 font-medium text-zinc-900">
@@ -1450,6 +1566,15 @@ export default function AdminFinanceiro({
                               <span>
                                 {getNomeCurso(item.cursoId, item.itemTitulo || item.tituloItem)}
                               </span>
+                              {Array.isArray(item.numerosMesas) &&
+                                item.numerosMesas.length > 0 && (
+                                  <span className="block text-[10px] font-semibold text-amber-800">
+                                    Mesa(s): nº{' '}
+                                    {item.numerosMesas
+                                      .map((n) => String(n).padStart(2, '0'))
+                                      .join(', ')}
+                                  </span>
+                                )}
                               {item.protocolo && (
                                 <span className="block font-mono text-[10px] text-zinc-400">
                                   Prot: {item.protocolo}
@@ -1475,6 +1600,11 @@ export default function AdminFinanceiro({
                               <span className="inline-flex items-center gap-1 font-bold text-emerald-700">
                                 <CheckCircle2 size={14} /> Pago ({item.metodo})
                               </span>
+                              {isReceita && !isCurso && (
+                                <span className="block text-[10px] text-zinc-500">
+                                  Histórico avulso (sem acesso aluno)
+                                </span>
+                              )}
                               {(item.aprovadoPor ||
                                 item.autorizadoPorNome ||
                                 item.registradoPorNome) && (
@@ -1497,6 +1627,26 @@ export default function AdminFinanceiro({
                           {item.status === 'pendente' && (
                             <span className="font-bold text-sky-700">Pendente</span>
                           )}
+                          {item.status === 'nao_reconhecido' && (
+                            <div>
+                              <span
+                                className="inline-flex items-center gap-1 font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full"
+                                title={item.motivoNaoReconhecido}
+                              >
+                                <Ban size={12} /> PIX Não Reconhecido
+                              </span>
+                              {item.motivoNaoReconhecido && (
+                                <span className="block text-[10px] text-zinc-500 mt-0.5">
+                                  Motivo: {item.motivoNaoReconhecido}
+                                </span>
+                              )}
+                              {item.naoReconhecidoPor && (
+                                <span className="block text-[10px] text-zinc-400">
+                                  Por: {item.naoReconhecidoPor}
+                                </span>
+                              )}
+                            </div>
+                          )}
                           {item.status === 'estornado' && (
                             <div>
                               <span className="font-bold text-red-600" title={item.motivoEstorno}>
@@ -1510,31 +1660,50 @@ export default function AdminFinanceiro({
                             </div>
                           )}
                         </td>
-                        <td className="py-3 px-2 text-right space-x-2">
-                          {item.status === 'aguardando_conferencia' && (
-                            <button
-                              onClick={() => handleBaixarPagamento(item)}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                            >
-                              Aprovar PIX & Ativar
-                            </button>
-                          )}
-                          {item.status === 'pendente' && (
-                            <button
-                              onClick={() => handleBaixarPagamento(item)}
-                              className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
-                            >
-                              Confirmar Recebimento
-                            </button>
-                          )}
-                          {item.status === 'pago' && (
-                            <button
-                              onClick={() => handleEstornar(item)}
-                              className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
-                            >
-                              <RotateCcw size={13} /> Estornar
-                            </button>
-                          )}
+                        <td className="py-3 px-2 text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {item.status === 'aguardando_conferencia' && (
+                              <>
+                                <button
+                                  onClick={() => handleBaixarPagamento(item)}
+                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                                >
+                                  {isCurso ? 'Aprovar PIX & Ativar Aluno' : 'Aprovar PIX'}
+                                </button>
+                                <button
+                                  onClick={() => handleNaoReconhecerPix(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                  title="Marcar pagamento como não localizado no banco"
+                                >
+                                  <Ban size={12} /> Não Reconhecer
+                                </button>
+                              </>
+                            )}
+                            {item.status === 'pendente' && (
+                              <>
+                                <button
+                                  onClick={() => handleBaixarPagamento(item)}
+                                  className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white hover:bg-emerald-700"
+                                >
+                                  Confirmar Recebimento
+                                </button>
+                                <button
+                                  onClick={() => handleNaoReconhecerPix(item)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300 bg-rose-50 px-2.5 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100"
+                                >
+                                  <Ban size={12} /> Não Reconhecer
+                                </button>
+                              </>
+                            )}
+                            {item.status === 'pago' && (
+                              <button
+                                onClick={() => handleEstornar(item)}
+                                className="inline-flex items-center gap-1 rounded-lg border border-red-300 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50"
+                              >
+                                <RotateCcw size={13} /> Estornar
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
