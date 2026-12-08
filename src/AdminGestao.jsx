@@ -310,6 +310,10 @@ export default function AdminGestao({
   const [statusNovaDataEdit, setStatusNovaDataEdit] = useState('agendada'); // agendada | reposicao | cancelada
   const [obsNovaDataEdit, setObsNovaDataEdit] = useState('');
   const [salvandoEditCurso, setSalvandoEditCurso] = useState(false);
+  // Estados de Edição Completa de Evento
+  const [eventoEditando, setEventoEditando] = useState(null);
+  const [formEditEvento, setFormEditEvento] = useState(null);
+  const [salvandoEditEvento, setSalvandoEditEvento] = useState(false);
 
   useEffect(() => {
     if (cursoInicialId) {
@@ -505,6 +509,124 @@ export default function AdminGestao({
     setFormEditCurso(null);
     setDataInicioEditCurso('');
     setResumoAutoEditCurso('');
+  };
+
+  const abrirModalEditarEvento = (ev) => {
+    const sessoesBase =
+      Array.isArray(ev.sessoes) && ev.sessoes.length > 0
+        ? ev.sessoes
+        : [
+            {
+              id: 'sessao_1',
+              data: ev.data || '',
+              horaInicio: ev.horaInicio || '19:00',
+              horaFim: ev.horaFim || '22:00',
+              capacidadeTotal: ev.capacidadeGeral ?? 100,
+              capacidadeMesas: ev.capacidadeMesasGeral ?? 0,
+            },
+          ];
+
+    setEventoEditando(ev);
+    setFormEditEvento({
+      titulo: ev.titulo || '',
+      apenasEquipeBolsistas: Boolean(ev.apenasEquipeBolsistas),
+      modalidadeVenda: ev.apenasEquipeBolsistas
+        ? 'individuais'
+        : ev.modalidadeVenda || 'individuais',
+      sessoes: sessoesBase.map((s, idx) => ({
+        id: s.id || `sessao_${idx + 1}`,
+        data: s.data || '',
+        horaInicio: s.horaInicio || '19:00',
+        horaFim: s.horaFim || '22:00',
+        capacidadeTotal: s.capacidadeTotal ?? 0,
+        capacidadeMesas: s.capacidadeMesas ?? 0,
+      })),
+      valorInteira: ev.valorInteira ?? ev.valorIngresso ?? '',
+      valorMeia: ev.valorMeia ?? '',
+      valorMesa: ev.valorMesa ?? '',
+      lugaresPorMesa: ev.lugaresPorMesa ?? 4,
+      fotosMapaMesas: Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [],
+      local: ev.local || '',
+      linkMaps: ev.linkMaps || '',
+      bolsistasIds: Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds : [],
+      descricao: ev.descricao || '',
+      cardUrl: ev.cardUrl || '',
+      inscricaoAberta: ev.inscricaoAberta !== false,
+    });
+  };
+
+  const fecharModalEditarEvento = () => {
+    if (salvandoEditEvento) return;
+    setEventoEditando(null);
+    setFormEditEvento(null);
+  };
+
+  const handleSalvarEdicaoCompletaEvento = async (e) => {
+    e.preventDefault();
+    if (!eventoEditando?.id || !formEditEvento?.titulo?.trim()) return;
+
+    setSalvandoEditEvento(true);
+    try {
+      const coords = extrairCoordsGoogleMaps(formEditEvento.linkMaps) || STUDIO_COORDS;
+      const interno = Boolean(formEditEvento.apenasEquipeBolsistas);
+      const modVenda = interno ? 'interno' : formEditEvento.modalidadeVenda || 'individuais';
+      const vendeIndiv = !interno && (modVenda === 'individuais' || modVenda === 'misto');
+      const vendeMesas = !interno && (modVenda === 'mesas' || modVenda === 'misto');
+
+      const sessoesTratadas = (formEditEvento.sessoes || []).map((s, idx) => ({
+        id: s.id || `sessao_${idx + 1}`,
+        data: s.data || '',
+        horaInicio: s.horaInicio || '19:00',
+        horaFim: s.horaFim || '22:00',
+        capacidadeTotal: vendeIndiv ? Number(s.capacidadeTotal || 0) : 0,
+        capacidadeMesas: vendeMesas ? Number(s.capacidadeMesas || 0) : 0,
+      }));
+
+      const primeira = sessoesTratadas[0] || {};
+      const capacidadeGeral = sessoesTratadas.reduce(
+        (acc, s) => acc + Number(s.capacidadeTotal || 0),
+        0
+      );
+      const capacidadeMesasGeral = sessoesTratadas.reduce(
+        (acc, s) => acc + Number(s.capacidadeMesas || 0),
+        0
+      );
+
+      await updateDoc(doc(db, 'eventos', eventoEditando.id), {
+        titulo: formEditEvento.titulo.trim(),
+        data: primeira.data || '',
+        horaInicio: primeira.horaInicio || '19:00',
+        horaFim: primeira.horaFim || '22:00',
+        sessoes: sessoesTratadas,
+        capacidadeGeral,
+        capacidadeMesasGeral,
+        modalidadeVenda: modVenda,
+        lugaresPorMesa: vendeMesas ? Math.max(1, Number(formEditEvento.lugaresPorMesa || 4)) : 0,
+        valorMesa: vendeMesas ? Number(formEditEvento.valorMesa || 0) : 0,
+        fotosMapaMesas: vendeMesas ? formEditEvento.fotosMapaMesas || [] : [],
+        local: (formEditEvento.local || '').trim(),
+        linkMaps: (formEditEvento.linkMaps || '').trim(),
+        lat: coords.lat,
+        lng: coords.lng,
+        apenasEquipeBolsistas: interno,
+        bolsistasIds: formEditEvento.bolsistasIds || [],
+        valorInteira: vendeIndiv ? Number(formEditEvento.valorInteira || 0) : 0,
+        valorMeia: vendeIndiv ? Number(formEditEvento.valorMeia || 0) : 0,
+        valorIngresso: vendeIndiv ? Number(formEditEvento.valorInteira || 0) : 0,
+        descricao: (formEditEvento.descricao || '').trim(),
+        cardUrl: (formEditEvento.cardUrl || '').trim(),
+        inscricaoAberta: !interno && Boolean(formEditEvento.inscricaoAberta),
+        atualizadoEm: new Date().toISOString(),
+      });
+
+      alert('Evento atualizado com sucesso!');
+      if (recarregar) await recarregar();
+      fecharModalEditarEvento();
+    } catch (err) {
+      alert('Erro ao atualizar evento: ' + err.message);
+    } finally {
+      setSalvandoEditEvento(false);
+    }
   };
 
   const handleGerarDatasEdicaoPorHoras = () => {
@@ -4246,6 +4368,15 @@ export default function AdminGestao({
                       >
                         {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
                       </button>
+
+                <button
+  type="button"
+  onClick={() => abrirModalEditarEvento(ev)}
+  className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+>
+  <Edit3 size={14} />
+  Editar
+</button>
                     )}
 
                     {temMesasEv && (
@@ -4539,6 +4670,268 @@ export default function AdminGestao({
               </div>
             );
           })}
+                {eventoEditando && formEditEvento && (
+        <div className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4 overflow-y-auto">
+          <form
+            onSubmit={handleSalvarEdicaoCompletaEvento}
+            className="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl space-y-4 max-h-[92vh] overflow-y-auto text-xs my-auto"
+          >
+            <div className="flex items-center justify-between border-b border-zinc-200 pb-3 sticky top-0 bg-white z-10">
+              <div>
+                <span className="text-[10px] font-bold uppercase text-amber-700 block">
+                  Edição Completa de Evento
+                </span>
+                <h3 className="text-lg font-bold uppercase font-condensed text-[#4A041C]">
+                  {eventoEditando.titulo}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={fecharModalEditarEvento}
+                className="p-2 rounded-full bg-zinc-100 hover:bg-zinc-200"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                Nome do Evento *
+              </label>
+              <input
+                type="text"
+                required
+                value={formEditEvento.titulo}
+                onChange={(e) => setFormEditEvento({ ...formEditEvento, titulo: e.target.value })}
+                className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Local / Espaço
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formEditEvento.local}
+                  onChange={(e) => setFormEditEvento({ ...formEditEvento, local: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Link Google Maps (GPS)
+                </label>
+                <input
+                  type="url"
+                  value={formEditEvento.linkMaps}
+                  onChange={(e) => setFormEditEvento({ ...formEditEvento, linkMaps: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2.5"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <label className="text-[10px] font-bold uppercase text-[#4A041C]">
+                  Dias / Sessões ({formEditEvento.sessoes.length})
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setFormEditEvento((prev) => ({
+                      ...prev,
+                      sessoes: [
+                        ...prev.sessoes,
+                        {
+                          id: `sessao_${Date.now()}`,
+                          data: '',
+                          horaInicio: '19:00',
+                          horaFim: '22:00',
+                          capacidadeTotal: 100,
+                          capacidadeMesas: 0,
+                        },
+                      ],
+                    }))
+                  }
+                  className="text-[11px] font-bold text-[#D81B60] hover:underline"
+                >
+                  + Adicionar Sessão
+                </button>
+              </div>
+
+              {formEditEvento.sessoes.map((s, idx) => (
+                <div key={s.id || idx} className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Data</label>
+                    <input
+                      type="date"
+                      required
+                      value={s.data}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, data: val } : item)),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Início</label>
+                    <input
+                      type="time"
+                      value={s.horaInicio}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, horaInicio: val } : item)),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Fim</label>
+                    <input
+                      type="time"
+                      value={s.horaFim}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, horaFim: val } : item)),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Indiv.</label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={s.capacidadeTotal}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setFormEditEvento((prev) => ({
+                          ...prev,
+                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, capacidadeTotal: val } : item)),
+                        }));
+                      }}
+                      className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 font-bold"
+                    />
+                  </div>
+                  <div className="flex items-end gap-1">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Mesas</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={s.capacidadeMesas}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setFormEditEvento((prev) => ({
+                            ...prev,
+                            sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, capacidadeMesas: val } : item)),
+                          }));
+                        }}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 font-bold"
+                      />
+                    </div>
+                    {formEditEvento.sessoes.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setFormEditEvento((prev) => ({
+                            ...prev,
+                            sessoes: prev.sessoes.filter((_, i) => i !== idx),
+                          }))
+                        }
+                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Valor Inteira (R$)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formEditEvento.valorInteira}
+                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorInteira: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Valor Meia (R$)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formEditEvento.valorMeia}
+                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorMeia: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                  Valor Mesa (R$)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  value={formEditEvento.valorMesa}
+                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorMesa: e.target.value })}
+                  className="w-full rounded-xl border border-zinc-300 p-2"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                Descrição
+              </label>
+              <textarea
+                rows="2"
+                value={formEditEvento.descricao}
+                onChange={(e) => setFormEditEvento({ ...formEditEvento, descricao: e.target.value })}
+                className="w-full rounded-xl border border-zinc-300 p-2.5"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 sticky bottom-0 bg-white">
+              <button
+                type="button"
+                onClick={fecharModalEditarEvento}
+                className="rounded-xl border border-zinc-300 px-4 py-2.5 font-bold uppercase text-zinc-700"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={salvandoEditEvento}
+                className="rounded-xl bg-[#D81B60] hover:bg-[#AD1457] px-5 py-2.5 font-bold uppercase text-white disabled:opacity-50"
+              >
+                {salvandoEditEvento ? 'Salvando...' : 'Salvar Alterações'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
         </div>
       </div>
     </div>
