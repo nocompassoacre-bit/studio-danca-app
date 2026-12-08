@@ -283,6 +283,47 @@ function processarImagemCard(file, callback) {
   reader.readAsDataURL(file);
 }
 
+function calcularDistribuicaoTurma({
+  valorBase,
+  qtdProfessores,
+  qtdAlunos = 0,
+  modoRestante = 'professores',
+}) {
+  const base = Number(valorBase || 0);
+  const pctStudio = 50;
+  const pctRestante = 50;
+
+  const valorStudio = Number((base * 0.5).toFixed(2));
+  const valorRestanteTotal = Number((base * 0.5).toFixed(2));
+
+  const nProfs = Math.max(0, Number(qtdProfessores || 0));
+  const nAlunos = Math.max(0, Number(qtdAlunos || 0));
+
+  const divisor = modoRestante === 'alunos' ? nAlunos : nProfs;
+  const valorPorUnidadeRestante =
+    divisor > 0 ? Number((valorRestanteTotal / divisor).toFixed(2)) : 0;
+
+  const pctPorProfessor =
+    nProfs > 0 ? Number((pctRestante / nProfs).toFixed(2)) : 0;
+
+  const valorPorProfessor =
+    nProfs > 0 ? Number((valorRestanteTotal / nProfs).toFixed(2)) : 0;
+
+  return {
+    base,
+    pctStudio,
+    pctRestante,
+    valorStudio,
+    valorRestanteTotal,
+    nProfs,
+    nAlunos,
+    modoRestante,
+    pctPorProfessor,
+    valorPorProfessor,
+    valorPorUnidadeRestante,
+  };
+}
+
 export default function AdminGestao({
   aba,
   usuarios,
@@ -304,6 +345,9 @@ export default function AdminGestao({
   // Estados de Edição Completa de Curso / Turma
   const [cursoEditando, setCursoEditando] = useState(null);
   const [formEditCurso, setFormEditCurso] = useState(null);
+  const [profsIdsEditCurso, setProfsIdsEditCurso] = useState([]);
+  const [valorBaseRepasseEditCurso, setValorBaseRepasseEditCurso] = useState('');
+  const [modoRateioRestanteEditCurso, setModoRateioRestanteEditCurso] = useState('professores');
   const [dataInicioEditCurso, setDataInicioEditCurso] = useState('');
   const [resumoAutoEditCurso, setResumoAutoEditCurso] = useState('');
   const [novaDataEditCurso, setNovaDataEditCurso] = useState('');
@@ -384,13 +428,15 @@ export default function AdminGestao({
 
   const [salvandoUser, setSalvandoUser] = useState(false);
 
-  // Estados para Cadastro de Cursos
+  // Estados para Cadastro de Cursos & Escala de Múltiplos Professores
   const [frente, setFrente] = useState('Dança de Salão');
   const [tituloCurso, setTituloCurso] = useState('');
   const [tipoCurso, setTipoCurso] = useState('fixo');
   const [estilo, setEstilo] = useState('Forró');
   const [valorCurso, setValorCurso] = useState('');
   const [valorCasalCurso, setValorCasalCurso] = useState('');
+  const [valorBaseRepasseCurso, setValorBaseRepasseCurso] = useState('');
+  const [modoRateioRestante, setModoRateioRestante] = useState('professores');
   const [atividadeAcumulavel, setAtividadeAcumulavel] = useState(false);
   const [limiteCursosAcumulaveis, setLimiteCursosAcumulaveis] = useState('10');
   const [tetoDescontoPct, setTetoDescontoPct] = useState('50');
@@ -403,7 +449,7 @@ export default function AdminGestao({
   const [datasAulas, setDatasAulas] = useState([]);
   const [novaDataAula, setNovaDataAula] = useState('');
   const [resumoAutoCriarCurso, setResumoAutoCriarCurso] = useState('');
-  const [profIdSelecionado, setProfIdSelecionado] = useState('');
+  const [profsIdsSelecionados, setProfsIdsSelecionados] = useState([]);
   const [ementaInicial, setEmentaInicial] = useState('');
   const [cardCursoUrl, setCardCursoUrl] = useState('');
   const [cardPosicao, setCardPosicao] = useState('contain');
@@ -457,6 +503,18 @@ export default function AdminGestao({
     Array.isArray(u.roles) ? u.roles.includes('bolsista') : u.role === 'bolsista'
   );
 
+  const toggleProfCriarCurso = (profId) => {
+    setProfsIdsSelecionados((prev) =>
+      prev.includes(profId) ? prev.filter((id) => id !== profId) : [...prev, profId]
+    );
+  };
+
+  const toggleProfEditCurso = (profId) => {
+    setProfsIdsEditCurso((prev) =>
+      prev.includes(profId) ? prev.filter((id) => id !== profId) : [...prev, profId]
+    );
+  };
+
   const abrirModalEditarCurso = (curso) => {
     const modObj = MODALIDADES_CURSO.find((m) => m.id === curso.tipo);
     const datasDetalhadas = Array.isArray(curso.datasAulasDetalhadas) && curso.datasAulasDetalhadas.length > 0
@@ -470,7 +528,22 @@ export default function AdminGestao({
         }))
       : [];
 
+    const idsIniciais =
+      Array.isArray(curso.profsIds) && curso.profsIds.length > 0
+        ? curso.profsIds
+        : curso.profId
+        ? [curso.profId]
+        : [];
+
     setCursoEditando(curso);
+    setProfsIdsEditCurso(idsIniciais);
+    setValorBaseRepasseEditCurso(
+      curso.regraDivisao?.valorBaseReferencia !== undefined
+        ? String(curso.regraDivisao.valorBaseReferencia)
+        : ''
+    );
+    setModoRateioRestanteEditCurso(curso.regraDivisao?.modoRestante || 'professores');
+
     setFormEditCurso({
       frente: curso.frente || 'Dança de Salão',
       titulo: curso.titulo || '',
@@ -487,7 +560,6 @@ export default function AdminGestao({
       horarioFim: curso.horarioFim || '21:00',
       duracaoAula: curso.duracaoAula || '1h30',
       duracaoTotal: curso.duracaoTotal || 'Mensal',
-      profId: curso.profId || '',
       professoresNomes: curso.professoresNomes || '',
       bolsistasIds: Array.isArray(curso.bolsistasIds) ? curso.bolsistasIds : [],
       ementa: curso.ementa || '',
@@ -510,6 +582,9 @@ export default function AdminGestao({
     if (salvandoEditCurso) return;
     setCursoEditando(null);
     setFormEditCurso(null);
+    setProfsIdsEditCurso([]);
+    setValorBaseRepasseEditCurso('');
+    setModoRateioRestanteEditCurso('professores');
     setDataInicioEditCurso('');
     setResumoAutoEditCurso('');
   };
@@ -722,7 +797,7 @@ export default function AdminGestao({
 
     setSalvandoEditCurso(true);
     try {
-      const profObj = profs.find((p) => p.id === formEditCurso.profId);
+      const profsObjs = profs.filter((p) => profsIdsEditCurso.includes(p.id));
       const modObj = MODALIDADES_CURSO.find((m) => m.id === formEditCurso.tipo);
       const datasOrdenadasDetalhadas = [...(formEditCurso.datasDetalhadas || [])].sort((a, b) =>
         (a.data || '').localeCompare(b.data || '')
@@ -732,9 +807,30 @@ export default function AdminGestao({
         .map((d) => d.data)
         .filter(Boolean);
 
-      const nomeProfFinal = profObj
-        ? profObj.nome
-        : (formEditCurso.professoresNomes || '').trim() || 'Equipe No Compasso';
+      const nomeProfFinal =
+        profsObjs.length > 0
+          ? profsObjs.map((p) => p.nome).join(', ')
+          : (formEditCurso.professoresNomes || '').trim() || 'Equipe No Compasso';
+
+      const baseRefEdit =
+        valorBaseRepasseEditCurso !== ''
+          ? Number(valorBaseRepasseEditCurso)
+          : Number(formEditCurso.valor || 0);
+
+      const calcEdit = calcularDistribuicaoTurma({
+        valorBase: baseRefEdit,
+        qtdProfessores: profsObjs.length,
+        modoRestante: modoRateioRestanteEditCurso,
+      });
+
+      const profsEscaladosEdit = profsObjs.map((p) => ({
+        id: p.id,
+        nome: p.nome,
+        email: p.email || '',
+        percentualSobreTotal: calcEdit.pctPorProfessor,
+        percentualSobreMetade:
+          profsObjs.length > 0 ? Number((100 / profsObjs.length).toFixed(2)) : 0,
+      }));
 
       await updateDoc(doc(db, 'cursos', cursoEditando.id), {
         frente: formEditCurso.frente,
@@ -759,8 +855,19 @@ export default function AdminGestao({
         horarioFim: formEditCurso.horarioFim || '21:00',
         duracaoAula: (formEditCurso.duracaoAula || '').trim(),
         duracaoTotal: (formEditCurso.duracaoTotal || '').trim(),
-        profId: formEditCurso.profId || '',
+        profId: profsObjs[0]?.id || '',
+        profsIds: profsObjs.map((p) => p.id),
+        professoresEscalados: profsEscaladosEdit,
         professoresNomes: nomeProfFinal,
+        regraDivisao: {
+          pctStudio: 50,
+          pctRestante: 50,
+          modoRestante: modoRateioRestanteEditCurso,
+          valorBaseReferencia: baseRefEdit,
+          valorStudio: calcEdit.valorStudio,
+          valorRestante: calcEdit.valorRestanteTotal,
+          valorPorProfessor: calcEdit.valorPorProfessor,
+        },
         bolsistasIds: formEditCurso.bolsistasIds || [],
         ementa: (formEditCurso.ementa || '').trim(),
         cardUrl: (formEditCurso.cardUrl || '').trim(),
@@ -1249,7 +1356,7 @@ export default function AdminGestao({
 
   const handleCriarCurso = async (e) => {
     e.preventDefault();
-    const profObj = profs.find((p) => p.id === profIdSelecionado);
+    const profsObjs = profs.filter((p) => profsIdsSelecionados.includes(p.id));
     const modObj = MODALIDADES_CURSO.find((m) => m.id === tipoCurso);
     const datasOrdenadas = [...datasAulas].sort();
     const datasDetalhadasIniciais = datasOrdenadas.map((dt, idx) => ({
@@ -1257,6 +1364,29 @@ export default function AdminGestao({
       data: dt,
       status: 'agendada',
       nota: '',
+    }));
+
+    const nomesProfs =
+      profsObjs.length > 0
+        ? profsObjs.map((p) => p.nome).join(', ')
+        : 'Equipe No Compasso';
+
+    const baseRef =
+      valorBaseRepasseCurso !== '' ? Number(valorBaseRepasseCurso) : Number(valorCurso || 0);
+
+    const calc = calcularDistribuicaoTurma({
+      valorBase: baseRef,
+      qtdProfessores: profsObjs.length,
+      modoRestante: modoRateioRestante,
+    });
+
+    const profsEscalados = profsObjs.map((p) => ({
+      id: p.id,
+      nome: p.nome,
+      email: p.email || '',
+      percentualSobreTotal: calc.pctPorProfessor,
+      percentualSobreMetade:
+        profsObjs.length > 0 ? Number((100 / profsObjs.length).toFixed(2)) : 0,
     }));
 
     try {
@@ -1279,8 +1409,19 @@ export default function AdminGestao({
         horarioFim,
         duracaoAula,
         duracaoTotal,
-        profId: profIdSelecionado,
-        professoresNomes: profObj ? profObj.nome : 'Equipe No Compasso',
+        profId: profsObjs[0]?.id || '',
+        profsIds: profsObjs.map((p) => p.id),
+        professoresEscalados: profsEscalados,
+        professoresNomes: nomesProfs,
+        regraDivisao: {
+          pctStudio: 50,
+          pctRestante: 50,
+          modoRestante: modoRateioRestante,
+          valorBaseReferencia: baseRef,
+          valorStudio: calc.valorStudio,
+          valorRestante: calc.valorRestanteTotal,
+          valorPorProfessor: calc.valorPorProfessor,
+        },
         ementa: ementaInicial,
         cardUrl: cardCursoUrl,
         cardPosicao,
@@ -1291,6 +1432,9 @@ export default function AdminGestao({
       setTituloCurso('');
       setValorCurso('');
       setValorCasalCurso('');
+      setValorBaseRepasseCurso('');
+      setModoRateioRestante('professores');
+      setProfsIdsSelecionados([]);
       setAtividadeAcumulavel(false);
       setLimiteCursosAcumulaveis('10');
       setTetoDescontoPct('50');
@@ -2765,7 +2909,7 @@ export default function AdminGestao({
   }
 
   // =========================================================================
-  // ABA 2: CURSOS & TURMAS (ATIVOS NO TOPO, FINALIZADOS EMBAIXO + EDIÇÃO COMPLETA)
+  // ABA 2: CURSOS & TURMAS (MÚLTIPLOS PROFS + REGRA 50% STUDIO / 50% DIVIDIDO)
   // =========================================================================
   if (aba === 'cursos') {
     const cursoDetalhe = cursos.find((c) => c.id === cursoAbertoId);
@@ -2799,101 +2943,118 @@ export default function AdminGestao({
               : 'object-center'
           }`;
 
-    const renderCardCurso = (c, encerrado = false) => (
-      <div
-        key={c.id}
-        className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border transition ${
-          encerrado
-            ? 'border-zinc-200 bg-zinc-100/80 opacity-75 hover:opacity-100'
-            : 'border-zinc-200 bg-zinc-50 hover:border-[#4A041C]/40'
-        }`}
-      >
-        <div className="flex items-center gap-3.5">
-          {c.cardUrl ? (
-            <img
-              src={c.cardUrl}
-              alt={c.titulo}
-              className={`w-16 h-16 rounded-xl object-cover shadow-md shrink-0 ${
-                encerrado ? 'grayscale' : ''
-              }`}
-            />
-          ) : (
-            <div className="w-16 h-16 rounded-xl bg-pink-50 border border-pink-200 flex items-center justify-center text-[#D81B60] shrink-0">
-              <BookOpen size={20} />
-            </div>
-          )}
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
-                {c.frente || 'Dança de Salão'}
-              </span>
-              <span
-                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                  c.tipo === 'fixo' ? 'bg-zinc-800 text-white' : 'bg-[#D81B60] text-white'
+    const renderCardCurso = (c, encerrado = false) => {
+      const regra = c.regraDivisao;
+      return (
+        <div
+          key={c.id}
+          className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border transition ${
+            encerrado
+              ? 'border-zinc-200 bg-zinc-100/80 opacity-75 hover:opacity-100'
+              : 'border-zinc-200 bg-zinc-50 hover:border-[#4A041C]/40'
+          }`}
+        >
+          <div className="flex items-center gap-3.5">
+            {c.cardUrl ? (
+              <img
+                src={c.cardUrl}
+                alt={c.titulo}
+                className={`w-16 h-16 rounded-xl object-cover shadow-md shrink-0 ${
+                  encerrado ? 'grayscale' : ''
                 }`}
-              >
-                {c.tipoLabel || c.tipo}
-              </span>
-              {c.atividadeAcumulavel && (
-                <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
-                  Acumulável (até {c.tetoDescontoPct || 50}% OFF)
-                </span>
-              )}
-              <h4 className="font-bold text-zinc-900">{c.titulo}</h4>
-            </div>
-            <p className="text-xs text-zinc-600 mt-1">
-              {c.estilo} • Prof: <strong>{c.professoresNomes}</strong> • {c.dataInfo} (
-              {c.horaInicio || '19:00'} às {c.horarioFim || '21:00'}) •{' '}
-              <strong>R$ {c.valor}</strong>
-            </p>
-            {Array.isArray(c.datasAulas) && c.datasAulas.length > 0 && (
-              <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
-                📅 Encontros:{' '}
-                {c.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')}
-              </p>
+              />
+            ) : (
+              <div className="w-16 h-16 rounded-xl bg-pink-50 border border-pink-200 flex items-center justify-center text-[#D81B60] shrink-0">
+                <BookOpen size={20} />
+              </div>
             )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
+                  {c.frente || 'Dança de Salão'}
+                </span>
+                <span
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                    c.tipo === 'fixo' ? 'bg-zinc-800 text-white' : 'bg-[#D81B60] text-white'
+                  }`}
+                >
+                  {c.tipoLabel || c.tipo}
+                </span>
+                {c.atividadeAcumulavel && (
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
+                    Acumulável (até {c.tetoDescontoPct || 50}% OFF)
+                  </span>
+                )}
+                <h4 className="font-bold text-zinc-900">{c.titulo}</h4>
+              </div>
+              <p className="text-xs text-zinc-600 mt-1">
+                {c.estilo} • Profs: <strong>{c.professoresNomes}</strong> • {c.dataInfo} (
+                {c.horaInicio || '19:00'} às {c.horarioFim || '21:00'}) •{' '}
+                <strong>R$ {c.valor}</strong>
+              </p>
+              {regra && (
+                <p className="text-[11px] font-semibold text-zinc-700 mt-0.5">
+                  ⚖️ Base R$ {Number(regra.valorBaseReferencia || 0).toFixed(2)} →{' '}
+                  <strong>Studio 50%: R$ {Number(regra.valorStudio || 0).toFixed(2)}</strong> •{' '}
+                  <strong>
+                    Restante 50%: R$ {Number(regra.valorRestante || 0).toFixed(2)}
+                  </strong>
+                  {regra.modoRestante === 'professores' &&
+                  Array.isArray(c.professoresEscalados) &&
+                  c.professoresEscalados.length > 0
+                    ? ` (R$ ${Number(regra.valorPorProfessor || 0).toFixed(2)} por prof)`
+                    : ' (rateio por alunos)'}
+                </p>
+              )}
+              {Array.isArray(c.datasAulas) && c.datasAulas.length > 0 && (
+                <p className="text-[11px] font-semibold text-[#D81B60] mt-0.5">
+                  📅 Encontros:{' '}
+                  {c.datasAulas.map((d) => d.split('-').reverse().join('/')).join(', ')}
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => abrirModalEditarCurso(c)}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+            >
+              <Edit3 size={14} />
+              Editar
+            </button>
+
+            <button
+              onClick={() => setCursoAbertoId(c.id)}
+              className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2D0210] transition shadow-sm"
+            >
+              <FolderOpen size={14} />
+              Abrir Curso
+            </button>
+
+            <button
+              onClick={() => copiarLinkInscricao('curso', c.id)}
+              className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-2 text-xs font-bold text-[#D81B60] hover:bg-pink-100 transition"
+            >
+              {copiadoId === c.id ? <Check size={14} /> : <Link2 size={14} />}
+              {copiadoId === c.id ? 'Copiado!' : 'Link Form'}
+            </button>
+
+            <button
+              onClick={() => handleAlternarStatusCurso(c)}
+              className={`px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase ${
+                c.ativo
+                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                  : 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
+              }`}
+            >
+              {c.ativo ? 'Ativo' : 'Encerrado'}
+            </button>
           </div>
         </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => abrirModalEditarCurso(c)}
-            className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
-          >
-            <Edit3 size={14} />
-            Editar
-          </button>
-
-          <button
-            onClick={() => setCursoAbertoId(c.id)}
-            className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#2D0210] transition shadow-sm"
-          >
-            <FolderOpen size={14} />
-            Abrir Curso
-          </button>
-
-          <button
-            onClick={() => copiarLinkInscricao('curso', c.id)}
-            className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-2 text-xs font-bold text-[#D81B60] hover:bg-pink-100 transition"
-          >
-            {copiadoId === c.id ? <Check size={14} /> : <Link2 size={14} />}
-            {copiadoId === c.id ? 'Copiado!' : 'Link Form'}
-          </button>
-
-          <button
-            onClick={() => handleAlternarStatusCurso(c)}
-            className={`px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase ${
-              c.ativo
-                ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                : 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
-            }`}
-          >
-            {c.ativo ? 'Ativo' : 'Encerrado'}
-          </button>
-        </div>
-      </div>
-    );
+      );
+    };
 
     const estiloPreviewEditCard =
       formEditCurso?.cardPosicao === 'contain'
@@ -2905,6 +3066,15 @@ export default function AdminGestao({
               ? 'object-bottom'
               : 'object-center'
           }`;
+
+    const selecionadosCriar = profs.filter((p) => profsIdsSelecionados.includes(p.id));
+    const baseRefCriar =
+      valorBaseRepasseCurso !== '' ? Number(valorBaseRepasseCurso) : Number(valorCurso || 0);
+    const calcCriar = calcularDistribuicaoTurma({
+      valorBase: baseRefCriar,
+      qtdProfessores: selecionadosCriar.length,
+      modoRestante: modoRateioRestante,
+    });
 
     return (
       <div className="space-y-6">
@@ -3110,18 +3280,106 @@ export default function AdminGestao({
                 )}
               </div>
 
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">Professor Responsável</label>
-                <select
-                  value={profIdSelecionado}
-                  onChange={(e) => setProfIdSelecionado(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                >
-                  <option value="">Selecione um professor...</option>
-                  {profs.map((p) => (
-                    <option key={p.id} value={p.id}>{p.nome}</option>
-                  ))}
-                </select>
+              {/* ESCALA DE MÚLTIPLOS PROFESSORES + 50% STUDIO / 50% DIVIDIDO */}
+              <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <label className="text-xs font-bold uppercase text-[#4A041C]">
+                    Professores Escalados ({selecionadosCriar.length})
+                  </label>
+                  <span className="text-[10px] font-bold uppercase text-[#D81B60]">
+                    50% Studio • 50% Dividido
+                  </span>
+                </div>
+
+                <div className="max-h-36 overflow-y-auto space-y-1.5 pr-1">
+                  {profs.length === 0 ? (
+                    <p className="text-[11px] text-zinc-500">
+                      Nenhum professor cadastrado com o rótulo <strong>Professor(a)</strong>.
+                    </p>
+                  ) : (
+                    profs.map((p) => {
+                      const marcado = profsIdsSelecionados.includes(p.id);
+                      return (
+                        <label
+                          key={p.id}
+                          className={`flex items-center justify-between gap-2 p-2 rounded-lg border text-xs cursor-pointer transition ${
+                            marcado
+                              ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                              : 'bg-white text-zinc-800 border-zinc-200 hover:bg-zinc-50'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2 font-semibold">
+                            <input
+                              type="checkbox"
+                              checked={marcado}
+                              onChange={() => toggleProfCriarCurso(p.id)}
+                              className="accent-[#D81B60]"
+                            />
+                            {p.nome}
+                          </span>
+                          {marcado && selecionadosCriar.length > 0 && (
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15">
+                              {calcCriar.pctPorProfessor}% (R$ {calcCriar.valorPorProfessor.toFixed(2)})
+                            </span>
+                          )}
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-[#D81B60]/20 space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Base de Cálculo (R$)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        placeholder={valorCurso ? `Padrão: R$ ${valorCurso}` : 'Ex: 1000.00'}
+                        value={valorBaseRepasseCurso}
+                        onChange={(e) => setValorBaseRepasseCurso(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 text-xs text-zinc-900"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Dividir 50% Restante Por
+                      </label>
+                      <select
+                        value={modoRateioRestante}
+                        onChange={(e) => setModoRateioRestante(e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 text-xs font-bold text-zinc-900"
+                      >
+                        <option value="professores">Qtd. de Profs Escalados</option>
+                        <option value="alunos">Qtd. de Alunos da Turma</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-white border border-zinc-200 text-[11px] space-y-1">
+                    <div className="flex justify-between font-bold text-[#4A041C]">
+                      <span>Studio (50%):</span>
+                      <span>R$ {calcCriar.valorStudio.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-[#D81B60]">
+                      <span>Restante (50%):</span>
+                      <span>R$ {calcCriar.valorRestanteTotal.toFixed(2)}</span>
+                    </div>
+                    {modoRateioRestante === 'professores' ? (
+                      <p className="text-[10px] text-zinc-600 pt-0.5">
+                        {selecionadosCriar.length > 0
+                          ? `${selecionadosCriar.length} prof(s) escalado(s) → R$ ${calcCriar.valorPorProfessor.toFixed(2)} (${calcCriar.pctPorProfessor}%) para cada.`
+                          : 'Marque 1 ou mais professores para calcular a parte de cada um.'}
+                      </p>
+                    ) : (
+                      <p className="text-[10px] text-zinc-600 pt-0.5">
+                        Rateio proporcional à quantidade de alunos matriculados na turma/curso.
+                      </p>
+                    )}
+                  </div>
+                </div>
               </div>
 
               <div>
@@ -3498,77 +3756,143 @@ export default function AdminGestao({
                 )}
               </div>
 
-              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
-                <p className="font-bold uppercase text-[#4A041C]">
-                  Professor & Equipe de Bolsistas
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                      Professor Cadastrado
-                    </label>
-                    <select
-                      value={formEditCurso.profId}
-                      onChange={(e) => {
-                        const idSel = e.target.value;
-                        const profObj = profs.find((p) => p.id === idSel);
-                        setFormEditCurso((prev) => ({
-                          ...prev,
-                          profId: idSel,
-                          professoresNomes: profObj ? profObj.nome : prev.professoresNomes,
-                        }));
-                      }}
-                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 font-semibold"
-                    >
-                      <option value="">Selecione um professor...</option>
-                      {profs.map((p) => (
-                        <option key={p.id} value={p.id}>{p.nome}</option>
-                      ))}
-                    </select>
-                  </div>
+              {(() => {
+                const profsSelEdit = profs.filter((p) => profsIdsEditCurso.includes(p.id));
+                const baseEdit =
+                  valorBaseRepasseEditCurso !== ''
+                    ? Number(valorBaseRepasseEditCurso)
+                    : Number(formEditCurso.valor || 0);
+                const calcEdit = calcularDistribuicaoTurma({
+                  valorBase: baseEdit,
+                  qtdProfessores: profsSelEdit.length,
+                  modoRestante: modoRateioRestanteEditCurso,
+                });
 
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                      Nome Exibido do Professor
-                    </label>
-                    <input
-                      type="text"
-                      value={formEditCurso.professoresNomes}
-                      onChange={(e) =>
-                        setFormEditCurso({ ...formEditCurso, professoresNomes: e.target.value })
-                      }
-                      className="w-full rounded-xl border border-zinc-300 bg-white p-2"
-                    />
-                  </div>
-                </div>
+                return (
+                  <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <p className="font-bold uppercase text-[#4A041C]">
+                        Professores Escalados ({profsSelEdit.length}) & Divisão 50% / 50%
+                      </p>
+                      <span className="text-[10px] font-bold uppercase text-[#D81B60]">
+                        Studio 50% • Restante 50%
+                      </span>
+                    </div>
 
-                {listaBolsistasSistema.length > 0 && (
-                  <div className="pt-1">
-                    <span className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                      Bolsistas da Turma
-                    </span>
-                    <div className="flex flex-wrap gap-1.5">
-                      {listaBolsistasSistema.map((b) => {
-                        const marcado = (formEditCurso.bolsistasIds || []).includes(b.id);
+                    <div className="max-h-32 overflow-y-auto space-y-1.5">
+                      {profs.map((p) => {
+                        const marcado = profsIdsEditCurso.includes(p.id);
                         return (
-                          <button
-                            type="button"
-                            key={b.id}
-                            onClick={() => toggleBolsistaEditCurso(b.id)}
-                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          <label
+                            key={p.id}
+                            className={`flex items-center justify-between gap-2 p-2 rounded-lg border cursor-pointer ${
                               marcado
                                 ? 'bg-[#4A041C] text-white border-[#4A041C]'
-                                : 'bg-white text-zinc-700 border-zinc-300'
+                                : 'bg-white text-zinc-800 border-zinc-200'
                             }`}
                           >
-                            {b.nome}
-                          </button>
+                            <span className="flex items-center gap-2 font-semibold">
+                              <input
+                                type="checkbox"
+                                checked={marcado}
+                                onChange={() => toggleProfEditCurso(p.id)}
+                                className="accent-[#D81B60]"
+                              />
+                              {p.nome}
+                            </span>
+                            {marcado && profsSelEdit.length > 0 && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-white/15">
+                                {calcEdit.pctPorProfessor}% (R$ {calcEdit.valorPorProfessor.toFixed(2)})
+                              </span>
+                            )}
+                          </label>
                         );
                       })}
                     </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                          Base de Cálculo (R$)
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          value={valorBaseRepasseEditCurso}
+                          onChange={(e) => setValorBaseRepasseEditCurso(e.target.value)}
+                          placeholder={String(formEditCurso.valor || '0')}
+                          className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                          Rateio dos 50%
+                        </label>
+                        <select
+                          value={modoRateioRestanteEditCurso}
+                          onChange={(e) => setModoRateioRestanteEditCurso(e.target.value)}
+                          className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 font-bold"
+                        >
+                          <option value="professores">Profs Escalados</option>
+                          <option value="alunos">Alunos da Turma</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                          Texto Exibido
+                        </label>
+                        <input
+                          type="text"
+                          value={formEditCurso.professoresNomes}
+                          onChange={(e) =>
+                            setFormEditCurso({ ...formEditCurso, professoresNomes: e.target.value })
+                          }
+                          className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="p-2.5 rounded-lg bg-white border border-zinc-200 text-[11px] flex flex-wrap justify-between gap-2">
+                      <span>
+                        Studio (50%): <strong>R$ {calcEdit.valorStudio.toFixed(2)}</strong>
+                      </span>
+                      <span>
+                        Restante (50%): <strong>R$ {calcEdit.valorRestanteTotal.toFixed(2)}</strong>
+                      </span>
+                      <span>
+                        Por prof: <strong>R$ {calcEdit.valorPorProfessor.toFixed(2)}</strong>
+                      </span>
+                    </div>
+
+                    {listaBolsistasSistema.length > 0 && (
+                      <div className="pt-1">
+                        <span className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                          Bolsistas da Turma
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {listaBolsistasSistema.map((b) => {
+                            const marcado = (formEditCurso.bolsistasIds || []).includes(b.id);
+                            return (
+                              <button
+                                type="button"
+                                key={b.id}
+                                onClick={() => toggleBolsistaEditCurso(b.id)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                                  marcado
+                                    ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                                    : 'bg-white text-zinc-700 border-zinc-300'
+                                }`}
+                              >
+                                {b.nome}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                );
+              })()}
 
               <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-3">
                 <p className="font-bold uppercase text-[#4A041C]">
