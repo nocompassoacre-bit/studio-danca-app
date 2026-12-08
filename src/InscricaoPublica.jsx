@@ -44,6 +44,23 @@ const DADOS_PIX_STUDIO = {
   whatsappStudio: '5568999533619',
 };
 
+function verificarCursoEncerradoPorData(item) {
+  if (!item) return false;
+  if (item.ativo === false) return true;
+
+  const hojeIso = new Date().toISOString().split('T')[0];
+  const datas = Array.isArray(item.datasAulas)
+    ? [...item.datasAulas].filter(Boolean).sort()
+    : [];
+
+  if (datas.length > 0) {
+    const ultimaData = datas[datas.length - 1];
+    return ultimaData < hojeIso;
+  }
+
+  return false;
+}
+
 function gerarProtocoloPix() {
   const agora = new Date();
   const parteData = agora.toISOString().slice(2, 10).replace(/-/g, '');
@@ -907,11 +924,15 @@ export default function InscricaoPublica() {
     );
   }
 
-  if (!item || item.apenasEquipeBolsistas) {
+  const cursoEncerrado = tipo === 'curso' && verificarCursoEncerradoPorData(item);
+
+  if (!item || item.apenasEquipeBolsistas || cursoEncerrado) {
     return (
       <div className="min-h-screen bg-[#F4F4F6] flex flex-col items-center justify-center p-6 text-center">
         <p className="text-lg font-bold text-zinc-800">
-          Link inválido, interno ou bilheteria encerrada.
+          {cursoEncerrado
+            ? 'Este curso já foi encerrado e não aceita novas inscrições.'
+            : 'Link inválido, interno ou bilheteria encerrada.'}
         </p>
         <Link to="/" className="mt-4 text-sm font-bold text-[#D81B60] underline">
           Voltar para o site do Studio
