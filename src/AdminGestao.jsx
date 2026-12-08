@@ -6,7 +6,7 @@ import {
   UserPlus, Trash2, BookOpen, Calendar, Sparkles, Link2, Check,
   FolderOpen, Edit3, X, ShieldAlert, Search, Image as ImageIcon, Award, Lock,
   Clock, TrendingUp, CheckSquare, Star, Save, Eye, EyeOff, KeyRound, Mail, MapPin, Users, Plus,
-  Send, MessageCircle
+  Send, MessageCircle, RotateCcw
 } from 'lucide-react';
 import { auth, db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -566,6 +566,7 @@ export default function AdminGestao({
       cardUrl: curso.cardUrl || '',
       cardPosicao: curso.cardPosicao || 'contain',
       ativo: curso.ativo !== false,
+      visivelHome: curso.visivelHome !== false,
       inscricaoAberta: curso.inscricaoAberta !== false,
       datasDetalhadas,
     });
@@ -632,6 +633,8 @@ export default function AdminGestao({
       bolsistasIds: Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds : [],
       descricao: ev.descricao || '',
       cardUrl: ev.cardUrl || '',
+      ativo: ev.ativo !== false,
+      visivelHome: ev.visivelHome !== false,
       inscricaoAberta: ev.inscricaoAberta !== false,
     });
   };
@@ -673,6 +676,8 @@ export default function AdminGestao({
         0
       );
 
+      const eventoAtivo = Boolean(formEditEvento.ativo);
+
       await updateDoc(doc(db, 'eventos', eventoEditando.id), {
         titulo: formEditEvento.titulo.trim(),
         data: primeira.data || '',
@@ -699,7 +704,9 @@ export default function AdminGestao({
         valorIngresso: vendeIndiv ? Number(formEditEvento.valorInteira || 0) : 0,
         descricao: (formEditEvento.descricao || '').trim(),
         cardUrl: (formEditEvento.cardUrl || '').trim(),
-        inscricaoAberta: !interno && Boolean(formEditEvento.inscricaoAberta),
+        ativo: eventoAtivo,
+        visivelHome: eventoAtivo && Boolean(formEditEvento.visivelHome),
+        inscricaoAberta: eventoAtivo && !interno && Boolean(formEditEvento.inscricaoAberta),
         atualizadoEm: new Date().toISOString(),
       });
 
@@ -873,6 +880,7 @@ export default function AdminGestao({
         cardUrl: (formEditCurso.cardUrl || '').trim(),
         cardPosicao: formEditCurso.cardPosicao || 'contain',
         ativo: Boolean(formEditCurso.ativo),
+        visivelHome: Boolean(formEditCurso.visivelHome),
         inscricaoAberta: Boolean(formEditCurso.inscricaoAberta),
         atualizadoEm: new Date().toISOString(),
       });
@@ -1426,6 +1434,7 @@ export default function AdminGestao({
         cardUrl: cardCursoUrl,
         cardPosicao,
         inscricaoAberta: true,
+        visivelHome: true,
         ativo: true,
         criadoEm: new Date().toISOString(),
       });
@@ -1453,9 +1462,50 @@ export default function AdminGestao({
     }
   };
 
+  // Alterna se o curso está Ativo ou Encerrado (sincronizado com CourseCard, HomePublica e InscricaoPublica)
   const handleAlternarStatusCurso = async (curso) => {
-    await updateDoc(doc(db, 'cursos', curso.id), { ativo: !curso.ativo });
-    recarregar();
+    const proximoAtivo = curso.ativo === false;
+    try {
+      await updateDoc(doc(db, 'cursos', curso.id), {
+        ativo: proximoAtivo,
+        inscricaoAberta: proximoAtivo,
+        ...(proximoAtivo ? { visivelHome: true } : {}),
+        atualizadoEm: new Date().toISOString(),
+      });
+      recarregar();
+    } catch (err) {
+      alert('Erro ao alterar status do curso: ' + err.message);
+    }
+  };
+
+  // Alterna apenas a exibição do curso na vitrine da HomePublica (sem encerrar o link direto)
+  const handleAlternarVisibilidadeHomeCurso = async (curso) => {
+    const proximoVisivel = curso.visivelHome === false;
+    try {
+      await updateDoc(doc(db, 'cursos', curso.id), {
+        visivelHome: proximoVisivel,
+        atualizadoEm: new Date().toISOString(),
+      });
+      recarregar();
+    } catch (err) {
+      alert('Erro ao alterar visibilidade na Home: ' + err.message);
+    }
+  };
+
+  // Alterna Ocultar / Reativar Evento (sincronizado com HomePublica e InscricaoPublica)
+  const handleAlternarStatusEvento = async (evento) => {
+    const proximoAtivo = evento.ativo === false || evento.visivelHome === false;
+    try {
+      await updateDoc(doc(db, 'eventos', evento.id), {
+        ativo: proximoAtivo,
+        visivelHome: proximoAtivo,
+        inscricaoAberta: proximoAtivo && !evento.apenasEquipeBolsistas,
+        atualizadoEm: new Date().toISOString(),
+      });
+      recarregar();
+    } catch (err) {
+      alert('Erro ao alterar visibilidade do evento: ' + err.message);
+    }
   };
 
   const handleCriarEvento = async (e) => {
@@ -1510,6 +1560,8 @@ export default function AdminGestao({
         valorIngresso: vendeIndividuais ? Number(valorInteiraEvento || 0) : 0,
         descricao: descEvento,
         cardUrl: cardEventoUrl,
+        ativo: true,
+        visivelHome: true,
         inscricaoAberta: !apenasEquipeBolsistas,
         criadoEm: new Date().toISOString(),
       });
@@ -2945,12 +2997,16 @@ export default function AdminGestao({
 
     const renderCardCurso = (c, encerrado = false) => {
       const regra = c.regraDivisao;
+      const estaVisivelHome = c.visivelHome !== false;
+
       return (
         <div
           key={c.id}
           className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-xl border transition ${
             encerrado
-              ? 'border-zinc-200 bg-zinc-100/80 opacity-75 hover:opacity-100'
+              ? 'border-zinc-200 bg-zinc-100/80 opacity-80 hover:opacity-100'
+              : !estaVisivelHome
+              ? 'border-amber-300 bg-amber-50/40'
               : 'border-zinc-200 bg-zinc-50 hover:border-[#4A041C]/40'
           }`}
         >
@@ -2980,6 +3036,11 @@ export default function AdminGestao({
                 >
                   {c.tipoLabel || c.tipo}
                 </span>
+                {!estaVisivelHome && !encerrado && (
+                  <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-bold uppercase flex items-center gap-1">
+                    <EyeOff size={10} /> Oculto na Home
+                  </span>
+                )}
                 {c.atividadeAcumulavel && (
                   <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300 text-[10px] font-bold uppercase">
                     Acumulável (até {c.tetoDescontoPct || 50}% OFF)
@@ -3041,15 +3102,47 @@ export default function AdminGestao({
               {copiadoId === c.id ? 'Copiado!' : 'Link Form'}
             </button>
 
+            {!encerrado && (
+              <button
+                type="button"
+                onClick={() => handleAlternarVisibilidadeHomeCurso(c)}
+                title={
+                  estaVisivelHome
+                    ? 'Ocultar da página inicial (mantém link direto ativo)'
+                    : 'Reexibir na página inicial'
+                }
+                className={`flex items-center gap-1 px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase border transition ${
+                  estaVisivelHome
+                    ? 'bg-white text-zinc-700 border-zinc-300 hover:bg-amber-50 hover:text-amber-900'
+                    : 'bg-amber-200 text-amber-950 border-amber-400 hover:bg-amber-300'
+                }`}
+              >
+                {estaVisivelHome ? <EyeOff size={13} /> : <Eye size={13} />}
+                {estaVisivelHome ? 'Ocultar Home' : 'Exibir Home'}
+              </button>
+            )}
+
             <button
+              type="button"
               onClick={() => handleAlternarStatusCurso(c)}
-              className={`px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase ${
-                c.ativo
-                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
-                  : 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
+              title={
+                c.ativo !== false
+                  ? 'Encerrar / Ocultar curso e fechar inscrições'
+                  : 'Reativar curso e reabrir inscrições'
+              }
+              className={`flex items-center gap-1 px-2.5 py-2 rounded-lg text-[11px] font-bold uppercase transition ${
+                c.ativo !== false
+                  ? 'bg-emerald-100 text-emerald-800 hover:bg-red-100 hover:text-red-800'
+                  : 'bg-cyan-600 text-white hover:bg-cyan-700'
               }`}
             >
-              {c.ativo ? 'Ativo' : 'Encerrado'}
+              {c.ativo !== false ? (
+                'Ativo'
+              ) : (
+                <>
+                  <RotateCcw size={12} /> Reativar
+                </>
+              )}
             </button>
           </div>
         </div>
@@ -3574,7 +3667,7 @@ export default function AdminGestao({
               <div className="pt-5 border-t border-zinc-200 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-sm font-bold uppercase font-condensed text-zinc-500 tracking-wider">
-                    Finalizados / Encerrados ({cursosEncerrados.length})
+                    Finalizados / Ocultos ({cursosEncerrados.length})
                   </h4>
                 </div>
                 <div className="space-y-3">
@@ -4081,7 +4174,7 @@ export default function AdminGestao({
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200">
                 <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
                   <input
                     type="checkbox"
@@ -4090,6 +4183,18 @@ export default function AdminGestao({
                     className="rounded border-zinc-300 text-[#D81B60]"
                   />
                   Curso / Turma Ativo
+                </label>
+
+                <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formEditCurso.visivelHome}
+                    onChange={(e) =>
+                      setFormEditCurso({ ...formEditCurso, visivelHome: e.target.checked })
+                    }
+                    className="rounded border-zinc-300 text-[#D81B60]"
+                  />
+                  Visível na Página Inicial
                 </label>
 
                 <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
@@ -4132,6 +4237,510 @@ export default function AdminGestao({
   // ABA 3: EVENTOS, BILHETERIA MERCADO PAGO & ESCALA DE BOLSISTAS
   // =========================================================================
   const coordsDetectadas = extrairCoordsGoogleMaps(linkMapsEvento);
+  const eventosAtivos = eventos.filter((ev) => ev.ativo !== false && ev.visivelHome !== false);
+  const eventosOcultos = eventos.filter((ev) => ev.ativo === false || ev.visivelHome === false);
+
+  const renderCardEventoAdmin = (ev, oculto = false) => {
+    const sessoes =
+      Array.isArray(ev.sessoes) && ev.sessoes.length > 0
+        ? ev.sessoes
+        : [
+            {
+              id: 'sessao_1',
+              data: ev.data,
+              horaInicio: ev.horaInicio,
+              horaFim: ev.horaFim,
+              capacidadeTotal: ev.capacidadeGeral || 100,
+            },
+          ];
+
+    const vendasEvento = (financeiro || []).filter(
+      (f) => f.eventoId === ev.id || f.referenciaId === ev.id
+    );
+
+    const modVendaEv = ev.modalidadeVenda || 'individuais';
+    const temIndivEv =
+      !ev.apenasEquipeBolsistas &&
+      (modVendaEv === 'individuais' || modVendaEv === 'misto');
+    const temMesasEv =
+      !ev.apenasEquipeBolsistas &&
+      (modVendaEv === 'mesas' || modVendaEv === 'misto');
+
+    const totalCap = sessoes.reduce(
+      (acc, s) => acc + Number(s.capacidadeTotal || 0),
+      0
+    );
+    const totalCapMesas = sessoes.reduce(
+      (acc, s) => acc + Number(s.capacidadeMesas || 0),
+      0
+    );
+    const vendasAtivasEv = vendasEvento.filter(
+      (v) => v.status !== 'cancelado' && v.status !== 'estornado'
+    );
+    const totalInteiras = vendasAtivasEv.reduce(
+      (acc, v) =>
+        acc +
+        Number(
+          v.qtdInteira ??
+            (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+              ? 0
+              : v.tipoIngresso === 'meia'
+              ? 0
+              : 1)
+        ),
+      0
+    );
+    const totalMeias = vendasAtivasEv.reduce(
+      (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
+      0
+    );
+    const totalVendidos = totalInteiras + totalMeias;
+    const totalRestantes = Math.max(0, totalCap - totalVendidos);
+
+    const totalMesasVendidas = vendasAtivasEv.reduce(
+      (acc, v) =>
+        acc +
+        Number(
+          v.qtdMesas ?? (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+        ),
+      0
+    );
+    const totalMesasRestantes = Math.max(0, totalCapMesas - totalMesasVendidas);
+
+    const bilheteriaAberta = eventoBilheteriaAbertoId === ev.id;
+    const chamadaAberta = eventoChamadaAbertoId === ev.id;
+    const mapaAberto = eventoMapaAbertoId === ev.id;
+    const fotosMapaAtuais = Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [];
+
+    const bolsistasEscalados = listaBolsistasSistema.filter((b) =>
+      Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds.includes(b.id) : false
+    );
+
+    return (
+      <div
+        key={ev.id}
+        className={`p-4 rounded-xl border space-y-3 transition ${
+          oculto
+            ? 'border-zinc-200 bg-zinc-100/80 opacity-80 hover:opacity-100'
+            : 'border-zinc-200 bg-zinc-50'
+        }`}
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3.5">
+            {ev.cardUrl && (
+              <img
+                src={ev.cardUrl}
+                alt={ev.titulo}
+                className={`w-16 h-16 rounded-xl object-cover shadow-md shrink-0 ${
+                  oculto ? 'grayscale' : ''
+                }`}
+              />
+            )}
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h4 className="font-bold text-zinc-900 flex items-center gap-1.5">
+                  <Calendar size={16} className="text-[#D81B60]" /> {ev.titulo}
+                </h4>
+                {oculto ? (
+                  <span className="px-2 py-0.5 rounded bg-zinc-700 text-white text-[10px] font-bold uppercase flex items-center gap-1">
+                    <EyeOff size={10} /> Oculto / Encerrado
+                  </span>
+                ) : ev.apenasEquipeBolsistas ? (
+                  <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-bold uppercase">
+                    Equipe / Bolsistas
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
+                    Bilheteria Ativa ({sessoes.length} dia(s))
+                  </span>
+                )}
+              </div>
+
+              <p className="text-xs text-zinc-600 mt-1">
+                📍 <strong>{ev.local}</strong>
+                {temIndivEv &&
+                  ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso}${
+                    ev.habilitarMeia !== false && Number(ev.valorMeia ?? 0) > 0
+                      ? ` | Meia: R$ ${ev.valorMeia}`
+                      : ' | Sem Meia'
+                  }${
+                    ev.permiteCasal && Number(ev.valorCasal || 0) > 0
+                      ? ` | Casal: R$ ${Number(ev.valorCasal).toFixed(2)}`
+                      : ''
+                  }`}
+                {temMesasEv &&
+                  ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
+                    ev.valorMesa || 0
+                  ).toFixed(2)}`}
+              </p>
+
+              {!ev.apenasEquipeBolsistas && (
+                <div className="flex flex-wrap gap-2 mt-1.5 text-[11px] font-bold">
+                  {temIndivEv && (
+                    <>
+                      <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
+                        🎟️ Indiv.: {totalVendidos}/{totalCap} ({totalInteiras} Int. • {totalMeias} Meia)
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
+                        Disp. Indiv.: {totalRestantes}
+                      </span>
+                    </>
+                  )}
+                  {temMesasEv && (
+                    <>
+                      <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-950">
+                        🪑 Mesas: {totalMesasVendidas}/{totalCapMesas}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900">
+                        Disp. Mesas: {totalMesasRestantes}
+                      </span>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => abrirModalEditarEvento(ev)}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+            >
+              <Edit3 size={14} />
+              Editar
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleAlternarStatusEvento(ev)}
+              title={
+                oculto
+                  ? 'Reativar evento na página inicial e reabrir bilheteria'
+                  : 'Ocultar evento da página inicial e encerrar bilheteria'
+              }
+              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+                oculto
+                  ? 'bg-cyan-600 text-white hover:bg-cyan-700'
+                  : 'border border-zinc-300 bg-white text-zinc-700 hover:bg-amber-50 hover:text-amber-900'
+              }`}
+            >
+              {oculto ? (
+                <>
+                  <RotateCcw size={14} /> Reativar Evento
+                </>
+              ) : (
+                <>
+                  <EyeOff size={14} /> Ocultar
+                </>
+              )}
+            </button>
+
+            {!ev.apenasEquipeBolsistas && (
+              <button
+                type="button"
+                onClick={() =>
+                  setEventoBilheteriaAbertoId(bilheteriaAberta ? null : ev.id)
+                }
+                className="flex items-center gap-1.5 rounded-lg bg-[#D81B60] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#AD1457]"
+              >
+                {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
+              </button>
+            )}
+
+            {temMesasEv && (
+              <button
+                type="button"
+                onClick={() => setEventoMapaAbertoId(mapaAberto ? null : ev.id)}
+                className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+              >
+                <ImageIcon size={14} />
+                {mapaAberto ? 'Fechar Mapa' : `Mapa Mesas (${fotosMapaAtuais.length})`}
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setEventoChamadaAbertoId(chamadaAberta ? null : ev.id)}
+              className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2D0210]"
+            >
+              <CheckSquare size={14} />
+              {chamadaAberta ? 'Fechar Lista' : `Bolsistas (${bolsistasEscalados.length})`}
+            </button>
+
+            {!ev.apenasEquipeBolsistas && !oculto && (
+              <button
+                onClick={() => copiarLinkInscricao('evento', ev.id)}
+                className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-1.5 text-xs font-bold text-[#D81B60] hover:bg-pink-100"
+              >
+                {copiadoId === ev.id ? <Check size={14} /> : <Link2 size={14} />}
+                {copiadoId === ev.id ? 'Copiado!' : 'Link Compra'}
+              </button>
+            )}
+
+            <button
+              onClick={async () => {
+                if (!window.confirm(`Deseja excluir permanentemente o evento "${ev.titulo}"?`)) return;
+                await deleteDoc(doc(db, 'eventos', ev.id));
+                recarregar();
+              }}
+              className="text-zinc-400 hover:text-red-600 p-2"
+              title="Excluir evento"
+            >
+              <Trash2 size={18} />
+            </button>
+          </div>
+        </div>
+
+        {bilheteriaAberta && (
+          <div className="p-4 rounded-xl bg-white border border-zinc-200 space-y-3">
+            <h5 className="text-xs font-bold uppercase text-[#4A041C]">
+              Resumo de Ingressos por Dia / Sessão
+            </h5>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {sessoes.map((s, idx) => {
+                const vendasDia = vendasAtivasEv.filter(
+                  (v) => v.sessaoId === s.id || v.dataSessao === s.data
+                );
+                const intDia = vendasDia.reduce(
+                  (acc, v) =>
+                    acc +
+                    Number(
+                      v.qtdInteira ??
+                        (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+                          ? 0
+                          : v.tipoIngresso === 'meia'
+                          ? 0
+                          : 1)
+                    ),
+                  0
+                );
+                const meiaDia = vendasDia.reduce(
+                  (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
+                  0
+                );
+                const vendidosDia = intDia + meiaDia;
+                const capDia = Number(s.capacidadeTotal || 0);
+                const restDia = Math.max(0, capDia - vendidosDia);
+
+                const mesasDia = vendasDia.reduce(
+                  (acc, v) =>
+                    acc +
+                    Number(
+                      v.qtdMesas ??
+                        (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+                    ),
+                  0
+                );
+                const capMesasDia = Number(s.capacidadeMesas || 0);
+                const restMesasDia = Math.max(0, capMesasDia - mesasDia);
+
+                const receitaDia = vendasDia.reduce(
+                  (acc, v) => acc + Number(v.valor || 0),
+                  0
+                );
+
+                return (
+                  <div
+                    key={s.id || idx}
+                    className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-2"
+                  >
+                    <div className="flex justify-between font-bold text-[#4A041C]">
+                      <span>
+                        Dia {idx + 1}: {s.data?.split('-').reverse().join('/')} ({s.horaInicio} às {s.horaFim})
+                      </span>
+                      <span>R$ {receitaDia.toFixed(2)}</span>
+                    </div>
+                    {temIndivEv && (
+                      <div className="grid grid-cols-3 gap-1 text-center pt-1">
+                        <div className="p-1.5 rounded bg-white border border-zinc-200">
+                          <span className="block text-[10px] text-zinc-500">Inteiras</span>
+                          <strong>{intDia}</strong>
+                        </div>
+                        <div className="p-1.5 rounded bg-white border border-zinc-200">
+                          <span className="block text-[10px] text-zinc-500">Meias</span>
+                          <strong>{meiaDia}</strong>
+                        </div>
+                        <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                          <span className="block text-[10px]">Disp. Indiv.</span>
+                          <strong>{restDia} / {capDia}</strong>
+                        </div>
+                      </div>
+                    )}
+                    {temMesasEv && (
+                      <div className="grid grid-cols-2 gap-1 text-center pt-1">
+                        <div className="p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-950">
+                          <span className="block text-[10px]">Mesas Vendidas</span>
+                          <strong>{mesasDia}</strong>
+                        </div>
+                        <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                          <span className="block text-[10px]">Mesas Disp.</span>
+                          <strong>{restMesasDia} / {capMesasDia}</strong>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-zinc-200">
+              <p className="text-[11px] font-bold uppercase text-zinc-600 mb-2">
+                Lista de Compradores ({vendasEvento.length})
+              </p>
+              {vendasEvento.length === 0 ? (
+                <p className="text-xs text-zinc-400">Nenhum ingresso vendido ainda.</p>
+              ) : (
+                <div className="max-h-48 overflow-y-auto divide-y divide-zinc-100 text-xs">
+                  {vendasEvento.map((v) => (
+                    <div key={v.id} className="py-2 flex items-center justify-between">
+                      <div>
+                        <strong className="text-zinc-900">{v.alunoNomeAvulso || v.alunoNome || v.compradorNome}</strong>
+                        <span className="block text-[11px] text-zinc-500">
+                          Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'}
+                          {Number(v.qtdInteira || 0) > 0 || Number(v.qtdMeia || 0) > 0
+                            ? ` • ${v.qtdInteira ?? 0} Inteira(s), ${v.qtdMeia ?? 0} Meia(s)`
+                            : ''}
+                          {Array.isArray(v.numerosMesas) && v.numerosMesas.length > 0
+                            ? ` • Mesa(s) nº ${v.numerosMesas
+                                .map((n) => String(n).padStart(2, '0'))
+                                .join(', ')}`
+                            : Number(v.qtdMesas || 0) > 0
+                            ? ` • ${v.qtdMesas} Mesa(s)`
+                            : ''}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <strong className="text-zinc-900 block">
+                          R$ {Number(v.valor || 0).toFixed(2)}
+                        </strong>
+                        <span
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
+                            v.status === 'pago'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {v.status === 'pago' ? 'Pago' : 'Aguardando Conf.'}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {mapaAberto && temMesasEv && (
+          <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h5 className="text-xs font-bold uppercase text-amber-950">
+                  Fotos do Mapa de Mesas ({fotosMapaAtuais.length})
+                </h5>
+                <p className="text-[11px] text-zinc-500">
+                  Adicione ou remova fotos do layout das mesas para os compradores visualizarem.
+                </p>
+              </div>
+              <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white cursor-pointer transition shrink-0">
+                <ImageIcon size={14} /> + Adicionar Foto do Mapa
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    handleAdicionarFotoMapaEventoExistente(ev, e.target.files[0])
+                  }
+                />
+              </label>
+            </div>
+
+            {fotosMapaAtuais.length === 0 ? (
+              <p className="text-xs text-zinc-400">
+                Nenhuma foto do mapa cadastrada ainda. Os clientes já podem escolher os números das mesas mesmo sem foto.
+              </p>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {fotosMapaAtuais.map((url, idx) => (
+                  <div
+                    key={idx}
+                    className="relative rounded-xl overflow-hidden shadow-md bg-zinc-950"
+                  >
+                    <img
+                      src={url}
+                      alt={`Mapa Mesa ${idx + 1}`}
+                      className="w-full h-28 object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleRemoverFotoMapaEventoExistente(ev, idx)}
+                      className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-red-600 text-white p-1 rounded-full transition"
+                      title="Remover foto"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {chamadaAberta && (
+          <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-2">
+            <p className="text-xs font-bold uppercase text-[#4A041C]">
+              Chamada dos Bolsistas ({ev.local})
+            </p>
+            {bolsistasEscalados.length === 0 ? (
+              <p className="text-xs text-zinc-500">Nenhum bolsista escalado.</p>
+            ) : (
+              <div className="divide-y divide-zinc-100">
+                {bolsistasEscalados.map((b) => {
+                  const dataIsoEv = ev.data?.includes('/')
+                    ? ev.data.split('/').reverse().join('-')
+                    : ev.data || '';
+                  const chaveAtiv = `${dataIsoEv}_evento_${ev.id}`;
+                  const reg = presencasBolsistas.find(
+                    (p) => p.atividadeChave === chaveAtiv && p.bolsistaId === b.id
+                  );
+                  return (
+                    <div
+                      key={b.id}
+                      className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    >
+                      <strong className="text-zinc-900">{b.nome}</strong>
+                      <div className="flex gap-1.5">
+                        {[
+                          { id: 'presente', label: '✅ Presente', cor: 'bg-emerald-600 text-white' },
+                          { id: 'falta', label: '❌ Falta', cor: 'bg-red-600 text-white' },
+                          { id: 'justificada', label: '⚠️ Justificada', cor: 'bg-amber-500 text-white' },
+                        ].map((st) => (
+                          <button
+                            key={st.id}
+                            type="button"
+                            onClick={() => handleMarcarPresencaEventoAdmin(ev, b, st.id)}
+                            className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition ${
+                              reg?.status === st.id
+                                ? st.cor
+                                : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                            }`}
+                          >
+                            {st.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -4607,473 +5216,32 @@ export default function AdminGestao({
           </form>
         </div>
 
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-          <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
-            Eventos, Bilheteria & Escalas ({eventos.length})
-          </h3>
-          <div className="space-y-4">
-            {eventos.map((ev) => {
-              const sessoes =
-                Array.isArray(ev.sessoes) && ev.sessoes.length > 0
-                  ? ev.sessoes
-                  : [
-                      {
-                        id: 'sessao_1',
-                        data: ev.data,
-                        horaInicio: ev.horaInicio,
-                        horaFim: ev.horaFim,
-                        capacidadeTotal: ev.capacidadeGeral || 100,
-                      },
-                    ];
-
-              const vendasEvento = (financeiro || []).filter(
-                (f) => f.eventoId === ev.id || f.referenciaId === ev.id
-              );
-
-              const modVendaEv = ev.modalidadeVenda || 'individuais';
-              const temIndivEv =
-                !ev.apenasEquipeBolsistas &&
-                (modVendaEv === 'individuais' || modVendaEv === 'misto');
-              const temMesasEv =
-                !ev.apenasEquipeBolsistas &&
-                (modVendaEv === 'mesas' || modVendaEv === 'misto');
-
-              const totalCap = sessoes.reduce(
-                (acc, s) => acc + Number(s.capacidadeTotal || 0),
-                0
-              );
-              const totalCapMesas = sessoes.reduce(
-                (acc, s) => acc + Number(s.capacidadeMesas || 0),
-                0
-              );
-              const vendasAtivasEv = vendasEvento.filter(
-                (v) => v.status !== 'cancelado' && v.status !== 'estornado'
-              );
-              const totalInteiras = vendasAtivasEv.reduce(
-                (acc, v) =>
-                  acc +
-                  Number(
-                    v.qtdInteira ??
-                      (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
-                        ? 0
-                        : v.tipoIngresso === 'meia'
-                        ? 0
-                        : 1)
-                  ),
-                0
-              );
-              const totalMeias = vendasAtivasEv.reduce(
-                (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
-                0
-              );
-              const totalVendidos = totalInteiras + totalMeias;
-              const totalRestantes = Math.max(0, totalCap - totalVendidos);
-
-              const totalMesasVendidas = vendasAtivasEv.reduce(
-                (acc, v) =>
-                  acc +
-                  Number(
-                    v.qtdMesas ?? (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
-                  ),
-                0
-              );
-              const totalMesasRestantes = Math.max(0, totalCapMesas - totalMesasVendidas);
-
-              const bilheteriaAberta = eventoBilheteriaAbertoId === ev.id;
-              const chamadaAberta = eventoChamadaAbertoId === ev.id;
-              const mapaAberto = eventoMapaAbertoId === ev.id;
-              const fotosMapaAtuais = Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [];
-
-              const bolsistasEscalados = listaBolsistasSistema.filter((b) =>
-                Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds.includes(b.id) : false
-              );
-
-              return (
-                <div key={ev.id} className="p-4 rounded-xl border border-zinc-200 bg-zinc-50 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="flex items-center gap-3.5">
-                      {ev.cardUrl && (
-                        <img
-                          src={ev.cardUrl}
-                          alt={ev.titulo}
-                          className="w-16 h-16 rounded-xl object-cover shadow-md shrink-0"
-                        />
-                      )}
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h4 className="font-bold text-zinc-900 flex items-center gap-1.5">
-                            <Calendar size={16} className="text-[#D81B60]" /> {ev.titulo}
-                          </h4>
-                          {ev.apenasEquipeBolsistas ? (
-                            <span className="px-2 py-0.5 rounded bg-amber-200 text-amber-950 text-[10px] font-bold uppercase">
-                              Equipe / Bolsistas
-                            </span>
-                          ) : (
-                            <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[10px] font-bold uppercase">
-                              Bilheteria Ativa ({sessoes.length} dia(s))
-                            </span>
-                          )}
-                        </div>
-
-                        <p className="text-xs text-zinc-600 mt-1">
-                          📍 <strong>{ev.local}</strong>
-                          {temIndivEv &&
-                            ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso}${
-                              ev.habilitarMeia !== false && Number(ev.valorMeia ?? 0) > 0
-                                ? ` | Meia: R$ ${ev.valorMeia}`
-                                : ' | Sem Meia'
-                            }${
-                              ev.permiteCasal && Number(ev.valorCasal || 0) > 0
-                                ? ` | Casal: R$ ${Number(ev.valorCasal).toFixed(2)}`
-                                : ''
-                            }`}
-                          {temMesasEv &&
-                            ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
-                              ev.valorMesa || 0
-                            ).toFixed(2)}`}
-                        </p>
-
-                        {!ev.apenasEquipeBolsistas && (
-                          <div className="flex flex-wrap gap-2 mt-1.5 text-[11px] font-bold">
-                            {temIndivEv && (
-                              <>
-                                <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
-                                  🎟️ Indiv.: {totalVendidos}/{totalCap} ({totalInteiras} Int. • {totalMeias} Meia)
-                                </span>
-                                <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
-                                  Disp. Indiv.: {totalRestantes}
-                                </span>
-                              </>
-                            )}
-                            {temMesasEv && (
-                              <>
-                                <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-950">
-                                  🪑 Mesas: {totalMesasVendidas}/{totalCapMesas}
-                                </span>
-                                <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900">
-                                  Disp. Mesas: {totalMesasRestantes}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => abrirModalEditarEvento(ev)}
-                        className="flex items-center gap-1.5 rounded-lg border border-amber-400 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
-                      >
-                        <Edit3 size={14} />
-                        Editar
-                      </button>
-
-                      {!ev.apenasEquipeBolsistas && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setEventoBilheteriaAbertoId(bilheteriaAberta ? null : ev.id)
-                          }
-                          className="flex items-center gap-1.5 rounded-lg bg-[#D81B60] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#AD1457]"
-                        >
-                          {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
-                        </button>
-                      )}
-
-                      {temMesasEv && (
-                        <button
-                          type="button"
-                          onClick={() => setEventoMapaAbertoId(mapaAberto ? null : ev.id)}
-                          className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
-                        >
-                          <ImageIcon size={14} />
-                          {mapaAberto ? 'Fechar Mapa' : `Mapa Mesas (${fotosMapaAtuais.length})`}
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => setEventoChamadaAbertoId(chamadaAberta ? null : ev.id)}
-                        className="flex items-center gap-1.5 rounded-lg bg-[#4A041C] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#2D0210]"
-                      >
-                        <CheckSquare size={14} />
-                        {chamadaAberta ? 'Fechar Lista' : `Bolsistas (${bolsistasEscalados.length})`}
-                      </button>
-
-                      {!ev.apenasEquipeBolsistas && (
-                        <button
-                          onClick={() => copiarLinkInscricao('evento', ev.id)}
-                          className="flex items-center gap-1.5 rounded-lg border border-[#D81B60]/40 bg-pink-50 px-3 py-1.5 text-xs font-bold text-[#D81B60] hover:bg-pink-100"
-                        >
-                          {copiadoId === ev.id ? <Check size={14} /> : <Link2 size={14} />}
-                          {copiadoId === ev.id ? 'Copiado!' : 'Link Compra'}
-                        </button>
-                      )}
-
-                      <button
-                        onClick={async () => {
-                          await deleteDoc(doc(db, 'eventos', ev.id));
-                          recarregar();
-                        }}
-                        className="text-zinc-400 hover:text-red-600 p-2"
-                      >
-                        <Trash2 size={18} />
-                      </button>
-                    </div>
-                  </div>
-
-                  {bilheteriaAberta && (
-                    <div className="p-4 rounded-xl bg-white border border-zinc-200 space-y-3">
-                      <h5 className="text-xs font-bold uppercase text-[#4A041C]">
-                        Resumo de Ingressos por Dia / Sessão
-                      </h5>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {sessoes.map((s, idx) => {
-                          const vendasDia = vendasAtivasEv.filter(
-                            (v) => v.sessaoId === s.id || v.dataSessao === s.data
-                          );
-                          const intDia = vendasDia.reduce(
-                            (acc, v) =>
-                              acc +
-                              Number(
-                                v.qtdInteira ??
-                                  (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
-                                    ? 0
-                                    : v.tipoIngresso === 'meia'
-                                    ? 0
-                                    : 1)
-                              ),
-                            0
-                          );
-                          const meiaDia = vendasDia.reduce(
-                            (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
-                            0
-                          );
-                          const vendidosDia = intDia + meiaDia;
-                          const capDia = Number(s.capacidadeTotal || 0);
-                          const restDia = Math.max(0, capDia - vendidosDia);
-
-                          const mesasDia = vendasDia.reduce(
-                            (acc, v) =>
-                              acc +
-                              Number(
-                                v.qtdMesas ??
-                                  (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
-                              ),
-                            0
-                          );
-                          const capMesasDia = Number(s.capacidadeMesas || 0);
-                          const restMesasDia = Math.max(0, capMesasDia - mesasDia);
-
-                          const receitaDia = vendasDia.reduce(
-                            (acc, v) => acc + Number(v.valor || 0),
-                            0
-                          );
-
-                          return (
-                            <div
-                              key={s.id || idx}
-                              className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-2"
-                            >
-                              <div className="flex justify-between font-bold text-[#4A041C]">
-                                <span>
-                                  Dia {idx + 1}: {s.data?.split('-').reverse().join('/')} ({s.horaInicio} às {s.horaFim})
-                                </span>
-                                <span>R$ {receitaDia.toFixed(2)}</span>
-                              </div>
-                              {temIndivEv && (
-                                <div className="grid grid-cols-3 gap-1 text-center pt-1">
-                                  <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                    <span className="block text-[10px] text-zinc-500">Inteiras</span>
-                                    <strong>{intDia}</strong>
-                                  </div>
-                                  <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                    <span className="block text-[10px] text-zinc-500">Meias</span>
-                                    <strong>{meiaDia}</strong>
-                                  </div>
-                                  <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                    <span className="block text-[10px]">Disp. Indiv.</span>
-                                    <strong>{restDia} / {capDia}</strong>
-                                  </div>
-                                </div>
-                              )}
-                              {temMesasEv && (
-                                <div className="grid grid-cols-2 gap-1 text-center pt-1">
-                                  <div className="p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-950">
-                                    <span className="block text-[10px]">Mesas Vendidas</span>
-                                    <strong>{mesasDia}</strong>
-                                  </div>
-                                  <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                    <span className="block text-[10px]">Mesas Disp.</span>
-                                    <strong>{restMesasDia} / {capMesasDia}</strong>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-
-                      <div className="pt-2 border-t border-zinc-200">
-                        <p className="text-[11px] font-bold uppercase text-zinc-600 mb-2">
-                          Lista de Compradores ({vendasEvento.length})
-                        </p>
-                        {vendasEvento.length === 0 ? (
-                          <p className="text-xs text-zinc-400">Nenhum ingresso vendido ainda.</p>
-                        ) : (
-                          <div className="max-h-48 overflow-y-auto divide-y divide-zinc-100 text-xs">
-                            {vendasEvento.map((v) => (
-                              <div key={v.id} className="py-2 flex items-center justify-between">
-                                <div>
-                                  <strong className="text-zinc-900">{v.alunoNomeAvulso || v.alunoNome || v.compradorNome}</strong>
-                                  <span className="block text-[11px] text-zinc-500">
-                                    Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'}
-                                    {Number(v.qtdInteira || 0) > 0 || Number(v.qtdMeia || 0) > 0
-                                      ? ` • ${v.qtdInteira ?? 0} Inteira(s), ${v.qtdMeia ?? 0} Meia(s)`
-                                      : ''}
-                                    {Array.isArray(v.numerosMesas) && v.numerosMesas.length > 0
-                                      ? ` • Mesa(s) nº ${v.numerosMesas
-                                          .map((n) => String(n).padStart(2, '0'))
-                                          .join(', ')}`
-                                      : Number(v.qtdMesas || 0) > 0
-                                      ? ` • ${v.qtdMesas} Mesa(s)`
-                                      : ''}
-                                  </span>
-                                </div>
-                                <div className="text-right">
-                                  <strong className="text-zinc-900 block">
-                                    R$ {Number(v.valor || 0).toFixed(2)}
-                                  </strong>
-                                  <span
-                                    className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
-                                      v.status === 'pago'
-                                        ? 'bg-emerald-100 text-emerald-800'
-                                        : 'bg-amber-100 text-amber-800'
-                                    }`}
-                                  >
-                                    {v.status === 'pago' ? 'Pago' : 'Aguardando MP'}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {mapaAberto && temMesasEv && (
-                    <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div>
-                          <h5 className="text-xs font-bold uppercase text-amber-950">
-                            Fotos do Mapa de Mesas ({fotosMapaAtuais.length})
-                          </h5>
-                          <p className="text-[11px] text-zinc-500">
-                            Adicione ou remova fotos do layout das mesas para os compradores visualizarem.
-                          </p>
-                        </div>
-                        <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white cursor-pointer transition shrink-0">
-                          <ImageIcon size={14} /> + Adicionar Foto do Mapa
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={(e) =>
-                              handleAdicionarFotoMapaEventoExistente(ev, e.target.files[0])
-                            }
-                          />
-                        </label>
-                      </div>
-
-                      {fotosMapaAtuais.length === 0 ? (
-                        <p className="text-xs text-zinc-400">
-                          Nenhuma foto do mapa cadastrada ainda. Os clientes já podem escolher os números das mesas mesmo sem foto.
-                        </p>
-                      ) : (
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                          {fotosMapaAtuais.map((url, idx) => (
-                            <div
-                              key={idx}
-                              className="relative rounded-xl overflow-hidden shadow-md bg-zinc-950"
-                            >
-                              <img
-                                src={url}
-                                alt={`Mapa Mesa ${idx + 1}`}
-                                className="w-full h-28 object-cover"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => handleRemoverFotoMapaEventoExistente(ev, idx)}
-                                className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-red-600 text-white p-1 rounded-full transition"
-                                title="Remover foto"
-                              >
-                                <X size={13} />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {chamadaAberta && (
-                    <div className="p-3.5 rounded-xl bg-white border border-zinc-200 space-y-2">
-                      <p className="text-xs font-bold uppercase text-[#4A041C]">
-                        Chamada dos Bolsistas ({ev.local})
-                      </p>
-                      {bolsistasEscalados.length === 0 ? (
-                        <p className="text-xs text-zinc-500">Nenhum bolsista escalado.</p>
-                      ) : (
-                        <div className="divide-y divide-zinc-100">
-                          {bolsistasEscalados.map((b) => {
-                            const dataIsoEv = ev.data?.includes('/')
-                              ? ev.data.split('/').reverse().join('-')
-                              : ev.data || '';
-                            const chaveAtiv = `${dataIsoEv}_evento_${ev.id}`;
-                            const reg = presencasBolsistas.find(
-                              (p) => p.atividadeChave === chaveAtiv && p.bolsistaId === b.id
-                            );
-                            return (
-                              <div
-                                key={b.id}
-                                className="py-2 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
-                              >
-                                <strong className="text-zinc-900">{b.nome}</strong>
-                                <div className="flex gap-1.5">
-                                  {[
-                                    { id: 'presente', label: '✅ Presente', cor: 'bg-emerald-600 text-white' },
-                                    { id: 'falta', label: '❌ Falta', cor: 'bg-red-600 text-white' },
-                                    { id: 'justificada', label: '⚠️ Justificada', cor: 'bg-amber-500 text-white' },
-                                  ].map((st) => (
-                                    <button
-                                      key={st.id}
-                                      type="button"
-                                      onClick={() => handleMarcarPresencaEventoAdmin(ev, b, st.id)}
-                                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase transition ${
-                                        reg?.status === st.id
-                                          ? st.cor
-                                          : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                                      }`}
-                                    >
-                                      {st.label}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-6">
+          <div>
+            <h3 className="text-lg font-bold uppercase font-condensed text-zinc-900 mb-4">
+              Eventos Ativos, Bilheteria & Escalas ({eventosAtivos.length})
+            </h3>
+            {eventosAtivos.length === 0 ? (
+              <p className="text-sm text-zinc-400 py-6 text-center">
+                Nenhum evento ativo no momento.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {eventosAtivos.map((ev) => renderCardEventoAdmin(ev, false))}
+              </div>
+            )}
           </div>
+
+          {eventosOcultos.length > 0 && (
+            <div className="pt-5 border-t border-zinc-200 space-y-3">
+              <h4 className="text-sm font-bold uppercase font-condensed text-zinc-500 tracking-wider">
+                Eventos Ocultos / Encerrados ({eventosOcultos.length})
+              </h4>
+              <div className="space-y-4">
+                {eventosOcultos.map((ev) => renderCardEventoAdmin(ev, true))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
@@ -5388,6 +5556,24 @@ export default function AdminGestao({
                 onChange={(e) => setFormEditEvento({ ...formEditEvento, descricao: e.target.value })}
                 className="w-full rounded-xl border border-zinc-300 p-2.5"
               />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 p-3 rounded-xl bg-zinc-50 border border-zinc-200">
+              <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={formEditEvento.ativo}
+                  onChange={(e) =>
+                    setFormEditEvento({
+                      ...formEditEvento,
+                      ativo: e.target.checked,
+                      visivelHome: e.target.checked,
+                    })
+                  }
+                  className="rounded border-zinc-300 text-[#D81B60]"
+                />
+                Evento Ativo & Visível na Home
+              </label>
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 sticky bottom-0 bg-white">
