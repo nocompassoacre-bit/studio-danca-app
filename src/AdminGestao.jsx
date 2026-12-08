@@ -403,11 +403,22 @@ export default function AdminGestao({
   const [cardCursoUrl, setCardCursoUrl] = useState('');
   const [cardPosicao, setCardPosicao] = useState('contain');
 
-  // Estados para Cadastro de Eventos, Bilheteria Multi-Dias e Escala de Bolsistas
+  // Estados para Cadastro de Eventos, Bilheteria Multi-Dias, Mesas e Escala de Bolsistas
   const [tituloEvento, setTituloEvento] = useState('');
   const [sessoesEvento, setSessoesEvento] = useState([
-    { id: 'sessao_1', data: '', horaInicio: '19:00', horaFim: '22:00', capacidadeTotal: 100 },
+    {
+      id: 'sessao_1',
+      data: '',
+      horaInicio: '19:00',
+      horaFim: '22:00',
+      capacidadeTotal: 100,
+      capacidadeMesas: 0,
+    },
   ]);
+  const [modalidadeVendaEvento, setModalidadeVendaEvento] = useState('individuais'); // 'individuais' | 'mesas' | 'misto'
+  const [valorMesaEvento, setValorMesaEvento] = useState('');
+  const [lugaresPorMesaEvento, setLugaresPorMesaEvento] = useState('4');
+  const [fotosMapaMesasEvento, setFotosMapaMesasEvento] = useState([]);
   const [localEvento, setLocalEvento] = useState('No Compasso Studio de Dança');
   const [linkMapsEvento, setLinkMapsEvento] = useState('');
   const [apenasEquipeBolsistas, setApenasEquipeBolsistas] = useState(false);
@@ -418,6 +429,7 @@ export default function AdminGestao({
   const [cardEventoUrl, setCardEventoUrl] = useState('');
   const [eventoChamadaAbertoId, setEventoChamadaAbertoId] = useState(null);
   const [eventoBilheteriaAbertoId, setEventoBilheteriaAbertoId] = useState(null);
+  const [eventoMapaAbertoId, setEventoMapaAbertoId] = useState(null);
 
   const idadeCalculada = calcularIdade(dataNascimento);
   const isMenorDe15 = idadeCalculada !== null && idadeCalculada < 15;
@@ -795,8 +807,47 @@ export default function AdminGestao({
         horaInicio: '19:00',
         horaFim: '22:00',
         capacidadeTotal: 100,
+        capacidadeMesas: 0,
       },
     ]);
+  };
+
+  const handleAdicionarFotoMapaEvento = (file) => {
+    if (!file) return;
+    processarImagemCard(file, (urlGerada) => {
+      if (urlGerada) {
+        setFotosMapaMesasEvento((prev) => [...prev, urlGerada]);
+      }
+    });
+  };
+
+  const handleAdicionarFotoMapaEventoExistente = (evento, file) => {
+    if (!file) return;
+    processarImagemCard(file, async (urlGerada) => {
+      if (!urlGerada) return;
+      try {
+        const atuais = Array.isArray(evento.fotosMapaMesas) ? evento.fotosMapaMesas : [];
+        await updateDoc(doc(db, 'eventos', evento.id), {
+          fotosMapaMesas: [...atuais, urlGerada],
+        });
+        recarregar();
+      } catch (err) {
+        alert('Erro ao salvar foto do mapa: ' + err.message);
+      }
+    });
+  };
+
+  const handleRemoverFotoMapaEventoExistente = async (evento, idxRemover) => {
+    try {
+      const atuais = Array.isArray(evento.fotosMapaMesas) ? evento.fotosMapaMesas : [];
+      const novas = atuais.filter((_, idx) => idx !== idxRemover);
+      await updateDoc(doc(db, 'eventos', evento.id), {
+        fotosMapaMesas: novas,
+      });
+      recarregar();
+    } catch (err) {
+      alert('Erro ao remover foto do mapa: ' + err.message);
+    }
   };
 
   const atualizarSessaoEvento = (idx, campo, valor) => {
@@ -1138,13 +1189,25 @@ export default function AdminGestao({
   const handleCriarEvento = async (e) => {
     e.preventDefault();
     const coordsExtraidas = extrairCoordsGoogleMaps(linkMapsEvento) || STUDIO_COORDS;
+    const vendeIndividuais =
+      !apenasEquipeBolsistas &&
+      (modalidadeVendaEvento === 'individuais' || modalidadeVendaEvento === 'misto');
+    const vendeMesas =
+      !apenasEquipeBolsistas &&
+      (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto');
+
     const sessoesTratadas = sessoesEvento.map((s) => ({
       ...s,
-      capacidadeTotal: Number(s.capacidadeTotal || 0),
+      capacidadeTotal: vendeIndividuais ? Number(s.capacidadeTotal || 0) : 0,
+      capacidadeMesas: vendeMesas ? Number(s.capacidadeMesas || 0) : 0,
     }));
     const primeiraSessao = sessoesTratadas[0] || {};
     const capacidadeGeral = sessoesTratadas.reduce(
       (acc, s) => acc + Number(s.capacidadeTotal || 0),
+      0
+    );
+    const capacidadeMesasGeral = sessoesTratadas.reduce(
+      (acc, s) => acc + Number(s.capacidadeMesas || 0),
       0
     );
 
@@ -1156,15 +1219,20 @@ export default function AdminGestao({
         horaFim: primeiraSessao.horaFim || '22:00',
         sessoes: sessoesTratadas,
         capacidadeGeral,
+        capacidadeMesasGeral,
+        modalidadeVenda: apenasEquipeBolsistas ? 'interno' : modalidadeVendaEvento,
+        lugaresPorMesa: vendeMesas ? Math.max(1, Number(lugaresPorMesaEvento || 4)) : 0,
+        valorMesa: vendeMesas ? Number(valorMesaEvento || 0) : 0,
+        fotosMapaMesas: vendeMesas ? fotosMapaMesasEvento : [],
         local: localEvento,
         linkMaps: linkMapsEvento.trim(),
         lat: coordsExtraidas.lat,
         lng: coordsExtraidas.lng,
         apenasEquipeBolsistas,
         bolsistasIds: bolsistasEventoIds,
-        valorInteira: apenasEquipeBolsistas ? 0 : Number(valorInteiraEvento || 0),
-        valorMeia: apenasEquipeBolsistas ? 0 : Number(valorMeiaEvento || 0),
-        valorIngresso: apenasEquipeBolsistas ? 0 : Number(valorInteiraEvento || 0),
+        valorInteira: vendeIndividuais ? Number(valorInteiraEvento || 0) : 0,
+        valorMeia: vendeIndividuais ? Number(valorMeiaEvento || 0) : 0,
+        valorIngresso: vendeIndividuais ? Number(valorInteiraEvento || 0) : 0,
         descricao: descEvento,
         cardUrl: cardEventoUrl,
         inscricaoAberta: !apenasEquipeBolsistas,
@@ -1173,8 +1241,19 @@ export default function AdminGestao({
 
       setTituloEvento('');
       setSessoesEvento([
-        { id: 'sessao_1', data: '', horaInicio: '19:00', horaFim: '22:00', capacidadeTotal: 100 },
+        {
+          id: 'sessao_1',
+          data: '',
+          horaInicio: '19:00',
+          horaFim: '22:00',
+          capacidadeTotal: 100,
+          capacidadeMesas: 0,
+        },
       ]);
+      setModalidadeVendaEvento('individuais');
+      setValorMesaEvento('');
+      setLugaresPorMesaEvento('4');
+      setFotosMapaMesasEvento([]);
       setLinkMapsEvento('');
       setApenasEquipeBolsistas(false);
       setBolsistasEventoIds([]);
@@ -3639,6 +3718,34 @@ export default function AdminGestao({
             </span>
           </label>
 
+          {!apenasEquipeBolsistas && (
+            <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <label className="block text-xs font-bold uppercase text-zinc-700">
+                Formato de Venda / Bilheteria
+              </label>
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'individuais', label: 'Só Individuais' },
+                  { id: 'mesas', label: 'Só Mesas' },
+                  { id: 'misto', label: 'Mesas + Indiv.' },
+                ].map((op) => (
+                  <button
+                    key={op.id}
+                    type="button"
+                    onClick={() => setModalidadeVendaEvento(op.id)}
+                    className={`py-2 px-2 rounded-lg text-[11px] font-bold uppercase border transition ${
+                      modalidadeVendaEvento === op.id
+                        ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                        : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {op.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="p-3.5 rounded-xl bg-pink-50/60 border border-[#D81B60]/30 space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="text-xs font-bold uppercase text-[#4A041C]">
@@ -3653,24 +3760,32 @@ export default function AdminGestao({
               </button>
             </div>
 
-            {sessoesEvento.map((sessao, idx) => (
-              <div key={sessao.id} className="p-2.5 rounded-lg bg-white border border-zinc-200 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold uppercase text-zinc-500">
-                    Dia / Sessão {idx + 1}
-                  </span>
-                  {sessoesEvento.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removerSessaoEvento(idx)}
-                      className="text-red-500 hover:text-red-700 text-[10px] font-bold"
-                    >
-                      Remover
-                    </button>
-                  )}
-                </div>
+            {sessoesEvento.map((sessao, idx) => {
+              const mostraIndiv =
+                apenasEquipeBolsistas ||
+                modalidadeVendaEvento === 'individuais' ||
+                modalidadeVendaEvento === 'misto';
+              const mostraMesas =
+                !apenasEquipeBolsistas &&
+                (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto');
 
-                <div className="grid grid-cols-2 gap-2">
+              return (
+                <div key={sessao.id} className="p-2.5 rounded-lg bg-white border border-zinc-200 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-zinc-500">
+                      Dia / Sessão {idx + 1}
+                    </span>
+                    {sessoesEvento.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removerSessaoEvento(idx)}
+                        className="text-red-500 hover:text-red-700 text-[10px] font-bold"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
+
                   <div>
                     <label className="block text-[10px] font-bold uppercase text-zinc-500">Data</label>
                     <input
@@ -3681,85 +3796,190 @@ export default function AdminGestao({
                       className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
                     />
                   </div>
+
+                  <div className={`grid ${mostraIndiv && mostraMesas ? 'grid-cols-2' : 'grid-cols-1'} gap-2`}>
+                    {mostraIndiv && (
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-zinc-500">
+                          {apenasEquipeBolsistas ? 'Qtd. Vagas' : 'Ingressos Individuais'}
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          value={sessao.capacidadeTotal}
+                          onChange={(e) =>
+                            atualizarSessaoEvento(idx, 'capacidadeTotal', e.target.value)
+                          }
+                          className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs font-bold"
+                        />
+                      </div>
+                    )}
+
+                    {mostraMesas && (
+                      <div>
+                        <label className="block text-[10px] font-bold uppercase text-amber-800">
+                          Qtd. de Mesas
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          required
+                          value={sessao.capacidadeMesas}
+                          onChange={(e) =>
+                            atualizarSessaoEvento(idx, 'capacidadeMesas', e.target.value)
+                          }
+                          className="w-full rounded-lg border border-amber-300 bg-amber-50/40 p-1.5 text-xs font-bold"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Início</label>
+                      <input
+                        type="time"
+                        required
+                        value={sessao.horaInicio}
+                        onChange={(e) => atualizarSessaoEvento(idx, 'horaInicio', e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-500">Término</label>
+                      <input
+                        type="time"
+                        required
+                        value={sessao.horaFim}
+                        onChange={(e) => atualizarSessaoEvento(idx, 'horaFim', e.target.value)}
+                        className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {!apenasEquipeBolsistas &&
+            (modalidadeVendaEvento === 'individuais' || modalidadeVendaEvento === 'misto') && (
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Valor Inteira (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="40.00"
+                    value={valorInteiraEvento}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setValorInteiraEvento(val);
+                      if (val) setValorMeiaEvento((Number(val) / 2).toFixed(2));
+                    }}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
+                    Valor Meia (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    required
+                    placeholder="20.00"
+                    value={valorMeiaEvento}
+                    onChange={(e) => setValorMeiaEvento(e.target.value)}
+                    className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
+                  />
+                </div>
+              </div>
+            )}
+
+          {!apenasEquipeBolsistas &&
+            (modalidadeVendaEvento === 'mesas' || modalidadeVendaEvento === 'misto') && (
+              <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 space-y-2.5">
+                <p className="text-xs font-bold uppercase text-amber-950">
+                  Configuração de Mesas
+                </p>
+                <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500">
-                      Qtd. Ingressos
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                      Valor por Mesa (R$)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      required
+                      placeholder="200.00"
+                      value={valorMesaEvento}
+                      onChange={(e) => setValorMesaEvento(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                      Lugares por Mesa
                     </label>
                     <input
                       type="number"
                       min="1"
                       required
-                      value={sessao.capacidadeTotal}
-                      onChange={(e) =>
-                        atualizarSessaoEvento(idx, 'capacidadeTotal', e.target.value)
-                      }
-                      className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs font-bold"
+                      value={lugaresPorMesaEvento}
+                      onChange={(e) => setLugaresPorMesaEvento(e.target.value)}
+                      className="w-full rounded-xl border border-zinc-300 bg-white p-2 text-sm text-zinc-900"
                     />
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Início</label>
+                <div>
+                  <label className="block text-[11px] font-bold uppercase text-zinc-600 mb-1">
+                    Fotos do Mapa de Mesas (Opcional — pode adicionar depois)
+                  </label>
+                  <label className="flex items-center justify-center gap-2 w-full p-2.5 border border-dashed border-amber-400 rounded-xl cursor-pointer bg-white hover:bg-amber-50 text-xs font-bold text-amber-900 transition">
+                    <ImageIcon size={15} />
+                    <span>+ Adicionar Foto do Mapa</span>
                     <input
-                      type="time"
-                      required
-                      value={sessao.horaInicio}
-                      onChange={(e) => atualizarSessaoEvento(idx, 'horaInicio', e.target.value)}
-                      className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => handleAdicionarFotoMapaEvento(e.target.files[0])}
                     />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-zinc-500">Término</label>
-                    <input
-                      type="time"
-                      required
-                      value={sessao.horaFim}
-                      onChange={(e) => atualizarSessaoEvento(idx, 'horaFim', e.target.value)}
-                      className="w-full rounded-lg border border-zinc-300 p-1.5 text-xs"
-                    />
-                  </div>
+                  </label>
+                  {fotosMapaMesasEvento.length > 0 && (
+                    <div className="grid grid-cols-3 gap-2 mt-2">
+                      {fotosMapaMesasEvento.map((url, idx) => (
+                        <div
+                          key={idx}
+                          className="relative rounded-lg overflow-hidden shadow-md bg-zinc-950"
+                        >
+                          <img
+                            src={url}
+                            alt={`Mapa ${idx + 1}`}
+                            className="w-full h-16 object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setFotosMapaMesasEvento((prev) =>
+                                prev.filter((_, i) => i !== idx)
+                              )
+                            }
+                            className="absolute top-1 right-1 bg-black/75 text-white p-0.5 rounded-full"
+                          >
+                            <X size={12} />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               </div>
-            ))}
-          </div>
-
-          {!apenasEquipeBolsistas && (
-            <div className="grid grid-cols-2 gap-2">
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                  Valor Inteira (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  placeholder="40.00"
-                  value={valorInteiraEvento}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setValorInteiraEvento(val);
-                    if (val) setValorMeiaEvento((Number(val) / 2).toFixed(2));
-                  }}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
-                  Valor Meia (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  required
-                  placeholder="20.00"
-                  value={valorMeiaEvento}
-                  onChange={(e) => setValorMeiaEvento(e.target.value)}
-                  className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm text-zinc-900"
-                />
-              </div>
-            </div>
-          )}
+            )}
 
           <div>
             <label className="block text-xs font-bold uppercase text-zinc-600 mb-1">
@@ -3778,8 +3998,8 @@ export default function AdminGestao({
               />
             </label>
             {cardEventoUrl && (
-              <div className="relative mt-2 rounded-xl overflow-hidden border border-zinc-200">
-                <img src={cardEventoUrl} alt="Prévia" className="w-full h-32 object-cover" />
+              <div className="relative mt-2 aspect-[16/10] w-full rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] bg-zinc-950">
+                <img src={cardEventoUrl} alt="Prévia" className="w-full h-full object-cover object-center" />
                 <button
                   type="button"
                   onClick={() => setCardEventoUrl('')}
@@ -3891,23 +4111,59 @@ export default function AdminGestao({
               (f) => f.eventoId === ev.id || f.referenciaId === ev.id
             );
 
+            const modVendaEv = ev.modalidadeVenda || 'individuais';
+            const temIndivEv =
+              !ev.apenasEquipeBolsistas &&
+              (modVendaEv === 'individuais' || modVendaEv === 'misto');
+            const temMesasEv =
+              !ev.apenasEquipeBolsistas &&
+              (modVendaEv === 'mesas' || modVendaEv === 'misto');
+
             const totalCap = sessoes.reduce(
               (acc, s) => acc + Number(s.capacidadeTotal || 0),
               0
             );
-            const totalInteiras = vendasEvento.reduce(
-              (acc, v) => acc + Number(v.qtdInteira ?? (v.tipoIngresso === 'meia' ? 0 : 1)),
+            const totalCapMesas = sessoes.reduce(
+              (acc, s) => acc + Number(s.capacidadeMesas || 0),
               0
             );
-            const totalMeias = vendasEvento.reduce(
+            const vendasAtivasEv = vendasEvento.filter(
+              (v) => v.status !== 'cancelado' && v.status !== 'estornado'
+            );
+            const totalInteiras = vendasAtivasEv.reduce(
+              (acc, v) =>
+                acc +
+                Number(
+                  v.qtdInteira ??
+                    (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+                      ? 0
+                      : v.tipoIngresso === 'meia'
+                      ? 0
+                      : 1)
+                ),
+              0
+            );
+            const totalMeias = vendasAtivasEv.reduce(
               (acc, v) => acc + Number(v.qtdMeia ?? (v.tipoIngresso === 'meia' ? 1 : 0)),
               0
             );
             const totalVendidos = totalInteiras + totalMeias;
             const totalRestantes = Math.max(0, totalCap - totalVendidos);
 
+            const totalMesasVendidas = vendasAtivasEv.reduce(
+              (acc, v) =>
+                acc +
+                Number(
+                  v.qtdMesas ?? (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+                ),
+              0
+            );
+            const totalMesasRestantes = Math.max(0, totalCapMesas - totalMesasVendidas);
+
             const bilheteriaAberta = eventoBilheteriaAbertoId === ev.id;
             const chamadaAberta = eventoChamadaAbertoId === ev.id;
+            const mapaAberto = eventoMapaAbertoId === ev.id;
+            const fotosMapaAtuais = Array.isArray(ev.fotosMapaMesas) ? ev.fotosMapaMesas : [];
 
             const bolsistasEscalados = listaBolsistasSistema.filter((b) =>
               Array.isArray(ev.bolsistasIds) ? ev.bolsistasIds.includes(b.id) : false
@@ -3921,7 +4177,7 @@ export default function AdminGestao({
                       <img
                         src={ev.cardUrl}
                         alt={ev.titulo}
-                        className="w-16 h-16 rounded-xl object-cover border border-zinc-300 shrink-0"
+                        className="w-16 h-16 rounded-xl object-cover shadow-md shrink-0"
                       />
                     )}
                     <div>
@@ -3942,18 +4198,38 @@ export default function AdminGestao({
 
                       <p className="text-xs text-zinc-600 mt-1">
                         📍 <strong>{ev.local}</strong>
-                        {!ev.apenasEquipeBolsistas &&
-                          ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso} | Meia: R$ ${ev.valorMeia ?? (Number(ev.valorIngresso || 0) / 2).toFixed(2)}`}
+                        {temIndivEv &&
+                          ` • Inteira: R$ ${ev.valorInteira ?? ev.valorIngresso} | Meia: R$ ${
+                            ev.valorMeia ?? (Number(ev.valorIngresso || 0) / 2).toFixed(2)
+                          }`}
+                        {temMesasEv &&
+                          ` • Mesa (${ev.lugaresPorMesa || 4} lug.): R$ ${Number(
+                            ev.valorMesa || 0
+                          ).toFixed(2)}`}
                       </p>
 
                       {!ev.apenasEquipeBolsistas && (
                         <div className="flex flex-wrap gap-2 mt-1.5 text-[11px] font-bold">
-                          <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
-                            🎟️ Vendidos: {totalVendidos}/{totalCap} ({totalInteiras} Inteira • {totalMeias} Meia)
-                          </span>
-                          <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
-                            Disponíveis: {totalRestantes}
-                          </span>
+                          {temIndivEv && (
+                            <>
+                              <span className="px-2 py-0.5 rounded bg-white border border-zinc-300 text-zinc-800">
+                                🎟️ Indiv.: {totalVendidos}/{totalCap} ({totalInteiras} Int. • {totalMeias} Meia)
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-cyan-50 border border-cyan-300 text-cyan-900">
+                                Disp. Indiv.: {totalRestantes}
+                              </span>
+                            </>
+                          )}
+                          {temMesasEv && (
+                            <>
+                              <span className="px-2 py-0.5 rounded bg-amber-50 border border-amber-300 text-amber-950">
+                                🪑 Mesas: {totalMesasVendidas}/{totalCapMesas}
+                              </span>
+                              <span className="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-300 text-emerald-900">
+                                Disp. Mesas: {totalMesasRestantes}
+                              </span>
+                            </>
+                          )}
                         </div>
                       )}
                     </div>
@@ -3969,6 +4245,17 @@ export default function AdminGestao({
                         className="flex items-center gap-1.5 rounded-lg bg-[#D81B60] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#AD1457]"
                       >
                         {bilheteriaAberta ? 'Ocultar Bilheteria' : 'Relatório Bilheteria'}
+                      </button>
+                    )}
+
+                    {temMesasEv && (
+                      <button
+                        type="button"
+                        onClick={() => setEventoMapaAbertoId(mapaAberto ? null : ev.id)}
+                        className="flex items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-amber-700"
+                      >
+                        <ImageIcon size={14} />
+                        {mapaAberto ? 'Fechar Mapa' : `Mapa Mesas (${fotosMapaAtuais.length})`}
                       </button>
                     )}
 
@@ -4011,11 +4298,20 @@ export default function AdminGestao({
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       {sessoes.map((s, idx) => {
-                        const vendasDia = vendasEvento.filter(
+                        const vendasDia = vendasAtivasEv.filter(
                           (v) => v.sessaoId === s.id || v.dataSessao === s.data
                         );
                         const intDia = vendasDia.reduce(
-                          (acc, v) => acc + Number(v.qtdInteira ?? (v.tipoIngresso === 'meia' ? 0 : 1)),
+                          (acc, v) =>
+                            acc +
+                            Number(
+                              v.qtdInteira ??
+                                (v.qtdMesas > 0 && !v.qtdInteira && !v.qtdMeia
+                                  ? 0
+                                  : v.tipoIngresso === 'meia'
+                                  ? 0
+                                  : 1)
+                            ),
                           0
                         );
                         const meiaDia = vendasDia.reduce(
@@ -4025,6 +4321,19 @@ export default function AdminGestao({
                         const vendidosDia = intDia + meiaDia;
                         const capDia = Number(s.capacidadeTotal || 0);
                         const restDia = Math.max(0, capDia - vendidosDia);
+
+                        const mesasDia = vendasDia.reduce(
+                          (acc, v) =>
+                            acc +
+                            Number(
+                              v.qtdMesas ??
+                                (Array.isArray(v.numerosMesas) ? v.numerosMesas.length : 0)
+                            ),
+                          0
+                        );
+                        const capMesasDia = Number(s.capacidadeMesas || 0);
+                        const restMesasDia = Math.max(0, capMesasDia - mesasDia);
+
                         const receitaDia = vendasDia.reduce(
                           (acc, v) => acc + Number(v.valor || 0),
                           0
@@ -4033,7 +4342,7 @@ export default function AdminGestao({
                         return (
                           <div
                             key={s.id || idx}
-                            className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-1.5"
+                            className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 text-xs space-y-2"
                           >
                             <div className="flex justify-between font-bold text-[#4A041C]">
                               <span>
@@ -4041,20 +4350,34 @@ export default function AdminGestao({
                               </span>
                               <span>R$ {receitaDia.toFixed(2)}</span>
                             </div>
-                            <div className="grid grid-cols-3 gap-1 text-center pt-1">
-                              <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                <span className="block text-[10px] text-zinc-500">Inteiras</span>
-                                <strong>{intDia}</strong>
+                            {temIndivEv && (
+                              <div className="grid grid-cols-3 gap-1 text-center pt-1">
+                                <div className="p-1.5 rounded bg-white border border-zinc-200">
+                                  <span className="block text-[10px] text-zinc-500">Inteiras</span>
+                                  <strong>{intDia}</strong>
+                                </div>
+                                <div className="p-1.5 rounded bg-white border border-zinc-200">
+                                  <span className="block text-[10px] text-zinc-500">Meias</span>
+                                  <strong>{meiaDia}</strong>
+                                </div>
+                                <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                                  <span className="block text-[10px]">Disp. Indiv.</span>
+                                  <strong>{restDia} / {capDia}</strong>
+                                </div>
                               </div>
-                              <div className="p-1.5 rounded bg-white border border-zinc-200">
-                                <span className="block text-[10px] text-zinc-500">Meias</span>
-                                <strong>{meiaDia}</strong>
+                            )}
+                            {temMesasEv && (
+                              <div className="grid grid-cols-2 gap-1 text-center pt-1">
+                                <div className="p-1.5 rounded bg-amber-50 border border-amber-200 text-amber-950">
+                                  <span className="block text-[10px]">Mesas Vendidas</span>
+                                  <strong>{mesasDia}</strong>
+                                </div>
+                                <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
+                                  <span className="block text-[10px]">Mesas Disp.</span>
+                                  <strong>{restMesasDia} / {capMesasDia}</strong>
+                                </div>
                               </div>
-                              <div className="p-1.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-900">
-                                <span className="block text-[10px]">Disponíveis</span>
-                                <strong>{restDia} / {capDia}</strong>
-                              </div>
-                            </div>
+                            )}
                           </div>
                         );
                       })}
@@ -4073,8 +4396,17 @@ export default function AdminGestao({
                               <div>
                                 <strong className="text-zinc-900">{v.alunoNomeAvulso || v.alunoNome || v.compradorNome}</strong>
                                 <span className="block text-[11px] text-zinc-500">
-                                  Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'} •{' '}
-                                  {v.qtdInteira ?? 1} Inteira(s), {v.qtdMeia ?? 0} Meia(s)
+                                  Sessão: {v.dataSessao?.split('-').reverse().join('/') || 'Única'}
+                                  {Number(v.qtdInteira || 0) > 0 || Number(v.qtdMeia || 0) > 0
+                                    ? ` • ${v.qtdInteira ?? 0} Inteira(s), ${v.qtdMeia ?? 0} Meia(s)`
+                                    : ''}
+                                  {Array.isArray(v.numerosMesas) && v.numerosMesas.length > 0
+                                    ? ` • Mesa(s) nº ${v.numerosMesas
+                                        .map((n) => String(n).padStart(2, '0'))
+                                        .join(', ')}`
+                                    : Number(v.qtdMesas || 0) > 0
+                                    ? ` • ${v.qtdMesas} Mesa(s)`
+                                    : ''}
                                 </span>
                               </div>
                               <div className="text-right">
@@ -4096,6 +4428,61 @@ export default function AdminGestao({
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {mapaAberto && temMesasEv && (
+                  <div className="p-4 rounded-xl bg-white border border-amber-300 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div>
+                        <h5 className="text-xs font-bold uppercase text-amber-950">
+                          Fotos do Mapa de Mesas ({fotosMapaAtuais.length})
+                        </h5>
+                        <p className="text-[11px] text-zinc-500">
+                          Adicione ou remova fotos do layout das mesas para os compradores visualizarem.
+                        </p>
+                      </div>
+                      <label className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 px-3 py-2 text-xs font-bold text-white cursor-pointer transition shrink-0">
+                        <ImageIcon size={14} /> + Adicionar Foto do Mapa
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) =>
+                            handleAdicionarFotoMapaEventoExistente(ev, e.target.files[0])
+                          }
+                        />
+                      </label>
+                    </div>
+
+                    {fotosMapaAtuais.length === 0 ? (
+                      <p className="text-xs text-zinc-400">
+                        Nenhuma foto do mapa cadastrada ainda. Os clientes já podem escolher os números das mesas mesmo sem foto.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                        {fotosMapaAtuais.map((url, idx) => (
+                          <div
+                            key={idx}
+                            className="relative rounded-xl overflow-hidden shadow-md bg-zinc-950"
+                          >
+                            <img
+                              src={url}
+                              alt={`Mapa Mesa ${idx + 1}`}
+                              className="w-full h-28 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => handleRemoverFotoMapaEventoExistente(ev, idx)}
+                              className="absolute top-1.5 right-1.5 bg-black/75 hover:bg-red-600 text-white p-1 rounded-full transition"
+                              title="Remover foto"
+                            >
+                              <X size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
