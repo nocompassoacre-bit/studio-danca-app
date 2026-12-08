@@ -314,7 +314,11 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
           m.destinatarioId === u.id
       );
       const naoLidas = msgsDoContato.filter(
-        (m) => m.remetenteId === u.id && !m.lida && !m.resposta
+        (m) =>
+          m.remetenteId === u.id &&
+          m.remetenteTipo !== 'coordenacao' &&
+          !m.lida &&
+          !m.resposta
       ).length;
       const ultimaMsg = msgsDoContato[msgsDoContato.length - 1] || null;
       return {
@@ -335,6 +339,34 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
     contatosOrdenados.find((c) => c.id === contatoSelecionadoId) ||
     usuarios.find((u) => u.id === contatoSelecionadoId) ||
     null;
+
+  const obterEtiquetaPerfil = (usuarioObj) => {
+    const papeis =
+      Array.isArray(usuarioObj?.roles) && usuarioObj.roles.length > 0
+        ? usuarioObj.roles
+        : [usuarioObj?.role || 'aluno'];
+
+    const badges = [];
+    if (papeis.includes('prof')) {
+      badges.push({
+        label: 'Professor(a)',
+        classe: 'bg-pink-100 text-[#D81B60] border-pink-200',
+      });
+    }
+    if (papeis.includes('bolsista')) {
+      badges.push({
+        label: 'Bolsista',
+        classe: 'bg-cyan-100 text-cyan-800 border-cyan-200',
+      });
+    }
+    if (papeis.includes('aluno') || badges.length === 0) {
+      badges.push({
+        label: 'Aluno(a)',
+        classe: 'bg-zinc-200 text-zinc-800 border-zinc-300',
+      });
+    }
+    return badges;
+  };
 
   // Histórico cronológico individualizado do contato selecionado
   const historicoChatAtivo = contatoAtivo
@@ -582,8 +614,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
               ) : (
                 contatosOrdenados.map((c) => {
                   const selecionado = contatoAtivo?.id === c.id;
-                  const papeis =
-                    Array.isArray(c.roles) && c.roles.length > 0 ? c.roles : [c.role || 'aluno'];
+                  const badgesPerfil = obterEtiquetaPerfil(c);
 
                   return (
                     <button
@@ -601,23 +632,14 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
                           <strong className="text-xs font-bold text-zinc-900 truncate">
                             {c.nome}
                           </strong>
-                          {papeis.includes('prof') && (
-                            <span className="px-1.5 py-0.2 rounded bg-pink-100 text-[#D81B60] text-[9px] font-bold uppercase">
-                              Prof
+                          {badgesPerfil.map((b) => (
+                            <span
+                              key={b.label}
+                              className={`px-1.5 py-0.5 rounded border text-[9px] font-bold uppercase ${b.classe}`}
+                            >
+                              {b.label}
                             </span>
-                          )}
-                          {papeis.includes('bolsista') && (
-                            <span className="px-1.5 py-0.2 rounded bg-cyan-100 text-cyan-800 text-[9px] font-bold uppercase">
-                              Bolsista
-                            </span>
-                          )}
-                          {papeis.includes('aluno') &&
-                            !papeis.includes('prof') &&
-                            !papeis.includes('bolsista') && (
-                              <span className="px-1.5 py-0.2 rounded bg-zinc-200 text-zinc-700 text-[9px] font-bold uppercase">
-                                Aluno
-                              </span>
-                            )}
+                          ))}
                         </div>
                         <p className="text-[11px] text-zinc-500 truncate mt-0.5">
                           {c.ultimaPrevia || 'Clique para iniciar conversa individual...'}
@@ -656,9 +678,19 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
                       {(contatoAtivo.nome || 'U').slice(0, 2).toUpperCase()}
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-zinc-900">
-                        {contatoAtivo.nome}
-                      </h4>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <h4 className="text-sm font-bold text-zinc-900">
+                          {contatoAtivo.nome}
+                        </h4>
+                        {obterEtiquetaPerfil(contatoAtivo).map((b) => (
+                          <span
+                            key={b.label}
+                            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold uppercase ${b.classe}`}
+                          >
+                            {b.label}
+                          </span>
+                        ))}
+                      </div>
                       <span className="text-[11px] text-zinc-500">
                         {contatoAtivo.email}
                         {contatoAtivo.telefone ? ` • ${contatoAtivo.telefone}` : ''}
