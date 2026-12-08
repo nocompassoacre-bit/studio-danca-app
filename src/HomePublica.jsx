@@ -33,9 +33,16 @@ import {
 } from 'lucide-react';
 import { db } from './firebase';
 import LoginModal from './LoginModal';
-import CourseCard from './CourseCard';
+import CourseCard, { analisarCronogramaCurso } from './CourseCard';
 
 const WHATSAPP_STUDIO = '5568999533619';
+
+function obterDataLocalISO(date = new Date()) {
+  const ano = date.getFullYear();
+  const mes = String(date.getMonth() + 1).padStart(2, '0');
+  const dia = String(date.getDate()).padStart(2, '0');
+  return `${ano}-${mes}-${dia}`;
+}
 
 function formatarDataEventoBr(dataStr) {
   if (!dataStr) return 'Data a definir';
@@ -77,13 +84,25 @@ function verificarCursoFinalizado(curso, hojeIso) {
   return false;
 }
 
-function obterTimestampCriacao(item) {
-  if (item?.criadoEm) return String(item.criadoEm);
-  if (item?.dataInicioCurso) return String(item.dataInicioCurso);
-  if (Array.isArray(item?.datasAulas) && item.datasAulas.length > 0) {
-    return [...item.datasAulas].filter(Boolean).sort()[0] || '9999-12-31';
+function ordenarCursosPorExecucao(a, b) {
+  const infoA = analisarCronogramaCurso(a);
+  const infoB = analisarCronogramaCurso(b);
+
+  if (infoA.prioridade !== infoB.prioridade) {
+    return infoA.prioridade - infoB.prioridade;
   }
-  return '9999-12-31';
+
+  if (infoA.dataReferencia !== infoB.dataReferencia) {
+    return infoA.dataReferencia.localeCompare(infoB.dataReferencia);
+  }
+
+  const horaA = String(a.horaInicio || '99:99');
+  const horaB = String(b.horaInicio || '99:99');
+  if (horaA !== horaB) {
+    return horaA.localeCompare(horaB);
+  }
+
+  return String(a.titulo || '').localeCompare(String(b.titulo || ''));
 }
 
 export default function HomePublica() {
@@ -144,9 +163,7 @@ export default function HomePublica() {
             ...d.data(),
           }))
           .filter((c) => c.visivelHome !== false)
-          .sort((a, b) =>
-            obterTimestampCriacao(a).localeCompare(obterTimestampCriacao(b))
-          );
+          .sort(ordenarCursosPorExecucao);
 
         const listaEventos = snapEventos.docs
           .map((d) => ({ id: d.id, ...d.data() }))
@@ -158,7 +175,7 @@ export default function HomePublica() {
           )
           .sort((a, b) => (a.data || '').localeCompare(b.data || ''));
 
-        const hojeIso = new Date().toISOString().split('T')[0];
+        const hojeIso = obterDataLocalISO();
         const listaEditais = (snapEditais.docs || [])
           .map((d) => ({ id: d.id, ...d.data() }))
           .filter((ed) => {
@@ -190,7 +207,7 @@ export default function HomePublica() {
     }
   };
 
-  const hojeIso = new Date().toISOString().split('T')[0];
+  const hojeIso = obterDataLocalISO();
 
   const cursosFiltrados = cursos.filter((c) => {
     if (filtro === 'todos') return true;
@@ -198,12 +215,21 @@ export default function HomePublica() {
     return (c.frente || 'Dança de Salão') === filtro;
   });
 
-  const cursosAtivosHome = cursosFiltrados.filter(
-    (c) => !verificarCursoFinalizado(c, hojeIso)
-  );
-  const cursosArquivadosHome = cursosFiltrados.filter((c) =>
-    verificarCursoFinalizado(c, hojeIso)
-  );
+  const cursosAtivosHome = cursosFiltrados
+    .filter((c) => !verificarCursoFinalizado(c, hojeIso))
+    .sort(ordenarCursosPorExecucao);
+
+  const cursosArquivadosHome = cursosFiltrados
+    .filter((c) => verificarCursoFinalizado(c, hojeIso))
+    .sort((a, b) => {
+      const ultimaA = Array.isArray(a.datasAulas)
+        ? [...a.datasAulas].filter(Boolean).sort().pop() || ''
+        : '';
+      const ultimaB = Array.isArray(b.datasAulas)
+        ? [...b.datasAulas].filter(Boolean).sort().pop() || ''
+        : '';
+      return ultimaB.localeCompare(ultimaA);
+    });
 
   const categoriasProdutosDisponiveis = Array.from(
     new Set(produtos.map((p) => p.categoria).filter(Boolean))
