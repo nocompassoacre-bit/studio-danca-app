@@ -1,36 +1,24 @@
 import { useState, useEffect, useMemo } from 'react';
-import {
-  collection,
-  getDocs,
-  updateDoc,
-  doc,
-} from 'firebase/firestore';
+import { collection, getDocs } from 'firebase/firestore';
 import {
   Users,
   BookOpen,
   Calendar,
   DollarSign,
   Award,
-  BarChart3,
   MessageSquare,
   LogOut,
   ShoppingBag,
   Sparkles,
-  CheckCircle2,
   Clock,
   FileText,
   UserPlus,
-  Building2,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
 
-import AdminUsuarios from './AdminUsuarios';
-import AdminCursos from './AdminCursos';
-import AdminEventos from './AdminEventos';
+import AdminGestao from './AdminGestao';
 import AdminFinanceiro from './AdminFinanceiro';
-import AdminBolsistas from './AdminBolsistas';
-import AdminRelatorios from './AdminRelatorios';
 import AdminSolicitacoesBolsa from './AdminSolicitacoesBolsa';
 import AdminCalendario from './AdminCalendario';
 import AdminProdutos from './AdminProdutos';
@@ -54,6 +42,8 @@ export default function PainelAdmin() {
   const [produtos, setProdutos] = useState([]);
   const [mensagensCoord, setMensagensCoord] = useState([]);
   const [atividadesCalendario, setAtividadesCalendario] = useState([]);
+  const [avaliacoesBolsistas, setAvaliacoesBolsistas] = useState([]);
+  const [presencasBolsistas, setPresencasBolsistas] = useState([]);
 
   const [caixaMensagensAberta, setCaixaMensagensAberta] = useState(false);
   const [modalConvitesAberto, setModalConvitesAberto] = useState(false);
@@ -71,6 +61,8 @@ export default function PainelAdmin() {
         getDocs(collection(db, 'produtos')),
         getDocs(collection(db, 'mensagens')),
         getDocs(collection(db, 'atividades_calendario')),
+        getDocs(collection(db, 'avaliacoes_bolsistas')),
+        getDocs(collection(db, 'presencas_bolsistas')),
       ]);
 
       const extrair = (res) =>
@@ -100,6 +92,8 @@ export default function PainelAdmin() {
       setMensagensCoord(msgsParaCoord);
 
       setAtividadesCalendario(extrair(resultados[8]));
+      setAvaliacoesBolsistas(extrair(resultados[9]));
+      setPresencasBolsistas(extrair(resultados[10]));
     } catch (err) {
       console.error('Erro ao carregar painel administrativo:', err);
     } finally {
@@ -128,8 +122,7 @@ export default function PainelAdmin() {
   );
 
   const solicitacoesPendentesCount = useMemo(
-    () =>
-      (solicitacoesBolsa || []).filter((s) => s.status === 'pendente').length,
+    () => (solicitacoesBolsa || []).filter((s) => s.status === 'pendente').length,
     [solicitacoesBolsa]
   );
 
@@ -138,9 +131,7 @@ export default function PainelAdmin() {
     setAbaAtiva('cursos');
   };
 
-  const msgsNaoLidasCoord = mensagensCoord.filter(
-    (m) => !m.lida && !m.resposta
-  ).length;
+  const msgsNaoLidasCoord = mensagensCoord.filter((m) => !m.lida && !m.resposta).length;
 
   const metricas = useMemo(() => {
     const alunosAtivos = usuarios.filter((u) => {
@@ -152,21 +143,15 @@ export default function PainelAdmin() {
     const turmasAtivas = cursos.filter((c) => c.ativo !== false).length;
     const eventosAtivos = eventos.filter((e) => e.ativo !== false).length;
 
-    const receitasPagas = financeiro
-      .filter((f) => f.tipo === 'receita' && f.status === 'pago')
-      .reduce((acc, f) => acc + Number(f.valor || 0), 0);
-
     return {
       alunosAtivos,
       turmasAtivas,
       eventosAtivos,
-      receitasPagas,
     };
-  }, [usuarios, cursos, eventos, financeiro]);
+  }, [usuarios, cursos, eventos]);
 
   return (
     <div className="min-h-screen bg-[#F4F4F6] text-zinc-900 pb-14">
-      {/* Cabeçalho Superior */}
       <header className="bg-white border-b border-zinc-200 sticky top-0 z-30 shadow-xs">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -227,7 +212,6 @@ export default function PainelAdmin() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* Central de Chats Individuais & Avisos Gerais (Expansível no topo) */}
         {!carregando && caixaMensagensAberta && (
           <div className="space-y-2">
             <div className="flex justify-end">
@@ -243,7 +227,6 @@ export default function PainelAdmin() {
           </div>
         )}
 
-        {/* Gerador de Convites Rápidos (Expansível no topo) */}
         {!carregando && modalConvitesAberto && (
           <div className="space-y-2">
             <div className="flex justify-end">
@@ -265,7 +248,6 @@ export default function PainelAdmin() {
           </div>
         ) : (
           <>
-            {/* Resumo Executivo */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
                 <div>
@@ -316,7 +298,6 @@ export default function PainelAdmin() {
               </div>
             </div>
 
-            {/* Navegação Principal por Abas */}
             <div className="bg-white p-2 rounded-2xl border border-zinc-200 shadow-xs flex flex-wrap gap-1.5">
               <button
                 type="button"
@@ -368,9 +349,9 @@ export default function PainelAdmin() {
 
               <button
                 type="button"
-                onClick={() => setAbaAtiva('bolsistas')}
+                onClick={() => setAbaAtiva('bolsistas_admin')}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
-                  abaAtiva === 'bolsistas'
+                  abaAtiva === 'bolsistas_admin'
                     ? 'bg-[#4A041C] text-white shadow'
                     : 'text-zinc-600 hover:bg-zinc-100'
                 }`}
@@ -427,48 +408,21 @@ export default function PainelAdmin() {
                   )}
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={() => setAbaAtiva('relatorios')}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold uppercase transition ${
-                  abaAtiva === 'relatorios'
-                    ? 'bg-[#4A041C] text-white shadow'
-                    : 'text-zinc-600 hover:bg-zinc-100'
-                }`}
-              >
-                <BarChart3 size={15} /> Relatórios
-              </button>
             </div>
 
-            {/* Conteúdo da Aba Selecionada */}
             <div>
-              {abaAtiva === 'cursos' && (
-                <AdminCursos
-                  cursos={cursos}
-                  usuarios={usuarios}
-                  matriculas={matriculas}
-                  cursoInicialId={cursoInicialId}
-                  onLimparCursoInicial={() => setCursoInicialId('')}
-                  onAtualizar={carregarTudo}
-                />
-              )}
-
-              {abaAtiva === 'usuarios' && (
-                <AdminUsuarios
+              {['cursos', 'usuarios', 'eventos', 'bolsistas_admin'].includes(abaAtiva) && (
+                <AdminGestao
+                  aba={abaAtiva}
                   usuarios={usuarios}
                   cursos={cursos}
-                  matriculas={matriculas}
-                  onAtualizar={carregarTudo}
-                />
-              )}
-
-              {abaAtiva === 'eventos' && (
-                <AdminEventos
                   eventos={eventos}
-                  usuarios={usuarios}
                   financeiro={financeiro}
-                  onAtualizar={carregarTudo}
+                  avaliacoesBolsistas={avaliacoesBolsistas}
+                  presencasBolsistas={presencasBolsistas}
+                  cursoInicialId={cursoInicialId}
+                  limparCursoInicial={() => setCursoInicialId('')}
+                  recarregar={carregarTudo}
                 />
               )}
 
@@ -478,15 +432,6 @@ export default function PainelAdmin() {
                   eventos={eventos}
                   atividadesCalendario={atividadesCalendario}
                   onAbrirCurso={handleAbrirCursoDoCalendario}
-                  onAtualizar={carregarTudo}
-                />
-              )}
-
-              {abaAtiva === 'bolsistas' && (
-                <AdminBolsistas
-                  usuarios={usuarios}
-                  cursos={cursos}
-                  matriculas={matriculas}
                   onAtualizar={carregarTudo}
                 />
               )}
@@ -515,16 +460,6 @@ export default function PainelAdmin() {
                   eventos={eventos}
                   matriculas={matriculas}
                   onAtualizar={carregarTudo}
-                />
-              )}
-
-              {abaAtiva === 'relatorios' && (
-                <AdminRelatorios
-                  usuarios={usuarios}
-                  cursos={cursos}
-                  eventos={eventos}
-                  matriculas={matriculas}
-                  financeiro={financeiro}
                 />
               )}
             </div>
