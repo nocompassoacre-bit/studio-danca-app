@@ -882,3 +882,5 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
     </div>
   );
 }
+
+export const GeradorLinkCadastroUnico = GeradorConvitesCadastro;
