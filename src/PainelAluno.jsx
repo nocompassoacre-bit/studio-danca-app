@@ -37,6 +37,7 @@ import {
   CalendarPlus,
   ShoppingBag,
   Layers,
+  Hourglass,
 } from 'lucide-react';
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
@@ -328,7 +329,7 @@ export default function PainelAluno() {
 
       const mats = matSnap.docs
         .map((d) => ({ id: d.id, ...d.data() }))
-        .filter((m) => m.status !== 'cancelada');
+        .filter((m) => m.status !== 'cancelada' && m.status !== 'recusada');
 
       const cursosLista = cursosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const eventosLista = eventosSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
@@ -366,8 +367,9 @@ export default function PainelAluno() {
       setMinhasMensagens(msgsLista);
       setAvisosGerais(avisosFiltrados);
 
-      if (mats.length > 0 && !cursoMensagemId) {
-        setCursoMensagemId(mats[0].cursoId);
+      const matsAtivas = mats.filter((m) => m.status !== 'aguardando_pagamento');
+      if (matsAtivas.length > 0 && !cursoMensagemId) {
+        setCursoMensagemId(matsAtivas[0].cursoId);
       }
     } catch (err) {
       console.error('Erro ao carregar área do aluno:', err);
@@ -395,40 +397,53 @@ export default function PainelAluno() {
 
   const buscarParceiroNoSistema = async (cpfVal, emailVal) => {
     const cpfLimpo = limparCpf(cpfVal);
+    const cpfFormat = formatarCpf(cpfVal);
     const emailLimpo = (emailVal || '').trim().toLowerCase();
 
-    if (cpfLimpo.length === 11) {
-      const snap = await getDocs(collection(db, 'users'));
-      const achado = snap.docs
-        .map((d) => ({ id: d.id, ...d.data() }))
-        .find((u) => limparCpf(u.cpf) === cpfLimpo);
-      if (achado) {
-        setParceiroEncontradoModal(achado);
-        setNomeDupla(achado.nome || '');
-        setEmailDupla(achado.email || '');
-        setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
-        setNascDupla(achado.dataNascimento || '');
-        return;
+    try {
+      if (cpfLimpo.length === 11) {
+        const [snapFormatado, snapLimpo] = await Promise.all([
+          getDocs(query(collection(db, 'users'), where('cpf', '==', cpfFormat))),
+          getDocs(query(collection(db, 'users'), where('cpf', '==', cpfLimpo))),
+        ]);
+        const docAchado = snapFormatado.docs[0] || snapLimpo.docs[0];
+        if (docAchado) {
+          const achado = { id: docAchado.id, ...docAchado.data() };
+          setParceiroEncontradoModal(achado);
+          setNomeDupla(achado.nome || '');
+          setEmailDupla(achado.email || '');
+          setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
+          setNascDupla(achado.dataNascimento || '');
+          return;
+        }
       }
-    }
 
-    if (emailLimpo && emailLimpo.includes('@')) {
-      const q = query(collection(db, 'users'), where('email', '==', emailLimpo));
-      const snap = await getDocs(q);
-      if (!snap.empty) {
-        const d = snap.docs[0];
-        const achado = { id: d.id, ...d.data() };
-        setParceiroEncontradoModal(achado);
-        setNomeDupla(achado.nome || '');
-        setEmailDupla(achado.email || '');
-        setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
-        setNascDupla(achado.dataNascimento || '');
-        return;
+      if (emailLimpo && emailLimpo.includes('@')) {
+        const snapEmail = await getDocs(
+          query(collection(db, 'users'), where('email', '==', emailLimpo))
+        );
+        if (!snapEmail.empty) {
+          const d = snapEmail.docs[0];
+          const achado = { id: d.id, ...d.data() };
+          setParceiroEncontradoModal(achado);
+          setNomeDupla(achado.nome || '');
+          setEmailDupla(achado.email || '');
+          setWhatsDupla(formatarWhatsapp(achado.telefoneRaw || achado.telefone || ''));
+          setNascDupla(achado.dataNascimento || '');
+          return;
+        }
       }
+    } catch (err) {
+      console.error('Erro ao buscar dupla no sistema:', err);
     }
 
     setParceiroEncontradoModal(null);
   };
+
+  const matriculasConfirmadas = useMemo(
+    () => minhasMatriculas.filter((m) => m.status !== 'aguardando_pagamento'),
+    [minhasMatriculas]
+  );
 
   const infoDescontoModal = useMemo(() => {
     if (!cursoModalInscricao) {
@@ -453,10 +468,10 @@ export default function PainelAluno() {
     return calcularDescontoAtividadeAcumulavel({
       curso: cursoModalInscricao,
       valorBaseAtual: valorBase,
-      matriculasAtivasAluno: minhasMatriculas,
+      matriculasAtivasAluno: matriculasConfirmadas,
       todosCursos,
     });
-  }, [cursoModalInscricao, modalidadeRapida, minhasMatriculas, todosCursos]);
+  }, [cursoModalInscricao, modalidadeRapida, matriculasConfirmadas, todosCursos]);
 
   const valorModalCalculado = infoDescontoModal.valorFinalCobrado;
 
@@ -465,12 +480,12 @@ export default function PainelAluno() {
     if (parceiroEncontradoModal?.id) return parceiroEncontradoModal.id;
 
     const refParc = await addDoc(collection(db, 'users'), {
-      nome: nomeDupla,
+      nome: nomeDupla.trim(),
       email: emailDupla.trim().toLowerCase(),
       telefone: whatsDupla,
       telefoneRaw: whatsDupla.replace(/\D/g, ''),
       dataNascimento: nascDupla,
-      cpf: cpfDupla,
+      cpf: formatarCpf(cpfDupla),
       endereco: userData?.endereco || '',
       role: 'aluno',
       roles: ['aluno'],
@@ -715,6 +730,7 @@ export default function PainelAluno() {
         const cursoObj = todosCursos.find((c) => c.id === mat.cursoId);
         if (!cursoObj) return null;
 
+        const aguardandoConfirmacao = mat.status === 'aguardando_pagamento';
         const diaVenc = Number(cursoObj.diaVencimento) || 5;
         const proxVenc = calcularProximoVencimento(diaVenc);
 
@@ -740,6 +756,9 @@ export default function PainelAluno() {
         return {
           ...cursoObj,
           matriculaId: mat.id,
+          statusMatricula: mat.status || 'ativa',
+          aguardandoConfirmacao,
+          protocoloMatricula: mat.protocolo || mat.codigoComprovante || '',
           dataMatricula: mat.dataMatricula,
           parceiroNome: mat.parceiroNome || '',
           diaVencimento: diaVenc,
@@ -748,7 +767,7 @@ export default function PainelAluno() {
           qtdPendentes: pendentesList.length,
           qtdPertoVencer: emAlerta.length,
           isBolsistaNaTurma,
-          alertaHoje: verificarAulaProximaHoje(cursoObj, agora),
+          alertaHoje: aguardandoConfirmacao ? null : verificarAulaProximaHoje(cursoObj, agora),
         };
       })
       .filter(Boolean);
@@ -775,6 +794,7 @@ export default function PainelAluno() {
 
     const turmasPagantesProximas = turmasMatriculadas.filter(
       (t) =>
+        !t.aguardandoConfirmacao &&
         !t.isBolsistaNaTurma &&
         Number(t.valor || 0) > 0 &&
         t.qtdPendentes === 0 &&
@@ -886,6 +906,36 @@ export default function PainelAluno() {
     }
     return novasAtividades;
   }, [novasAtividades, filtroAtividade]);
+
+  const mensagensNaoLidasAluno = useMemo(() => {
+    return minhasMensagens.filter(
+      (m) =>
+        (m.iniciadoPorCoordenacao || m.remetenteTipo === 'coordenacao') &&
+        m.lida === false
+    ).length;
+  }, [minhasMensagens]);
+
+  const marcarMensagensRecebidasComoLidas = async () => {
+    const pendentes = minhasMensagens.filter(
+      (m) =>
+        (m.iniciadoPorCoordenacao || m.remetenteTipo === 'coordenacao') &&
+        m.lida === false
+    );
+    if (pendentes.length === 0) return;
+
+    try {
+      await Promise.all(
+        pendentes.map((m) => updateDoc(doc(db, 'mensagens', m.id), { lida: true }))
+      );
+      setMinhasMensagens((prev) =>
+        prev.map((m) =>
+          pendentes.some((p) => p.id === m.id) ? { ...m, lida: true } : m
+        )
+      );
+    } catch (err) {
+      console.error('Erro ao marcar mensagens como lidas:', err);
+    }
+  };
 
   const ativarNotificacoesNavegador = async () => {
     if (typeof Notification === 'undefined') {
@@ -1180,7 +1230,10 @@ export default function PainelAluno() {
 
               <button
                 type="button"
-                onClick={() => setAbaAtiva('fale_conosco')}
+                onClick={() => {
+                  setAbaAtiva('fale_conosco');
+                  marcarMensagensRecebidasComoLidas();
+                }}
                 className={`flex-1 min-w-[140px] flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-xs font-bold uppercase transition ${
                   abaAtiva === 'fale_conosco'
                     ? 'bg-[#4A041C] text-white shadow'
@@ -1189,6 +1242,11 @@ export default function PainelAluno() {
               >
                 <MessageSquare size={16} />
                 Fale Conosco ({minhasMensagens.length})
+                {mensagensNaoLidasAluno > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-amber-400 text-zinc-950 text-[10px] font-extrabold">
+                    {mensagensNaoLidasAluno} nova(s)
+                  </span>
+                )}
               </button>
             </div>
 
@@ -1237,14 +1295,35 @@ export default function PainelAluno() {
                               <span className="px-2.5 py-0.5 rounded bg-[#4A041C] text-white text-[10px] font-bold uppercase">
                                 {turma.frente || 'Dança de Salão'} • {turma.estilo}
                               </span>
-                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                                <CheckCircle2 size={12} /> Matriculado
-                              </span>
+                              {turma.aguardandoConfirmacao ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
+                                  <Hourglass size={12} /> Aguardando Confirmação PIX
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                                  <CheckCircle2 size={12} /> Matriculado
+                                </span>
+                              )}
                             </div>
 
                             <h3 className="text-xl font-bold font-condensed uppercase text-zinc-900">
                               {turma.titulo}
                             </h3>
+
+                            {turma.aguardandoConfirmacao && (
+                              <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs text-amber-950 space-y-1">
+                                <p className="font-bold">
+                                  Solicitação em análise pela secretaria
+                                  {turma.protocoloMatricula
+                                    ? ` (Protocolo ${turma.protocoloMatricula})`
+                                    : ''}
+                                  .
+                                </p>
+                                <p className="text-[11px] text-amber-900">
+                                  Assim que a coordenação conferir seu comprovante PIX no Banco do Brasil, sua vaga será ativada.
+                                </p>
+                              </div>
+                            )}
 
                             {turma.parceiroNome && (
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-pink-50 border border-pink-200 text-[11px] font-bold text-[#D81B60]">
@@ -1283,27 +1362,29 @@ export default function PainelAluno() {
                               )}
                             </div>
 
-                            {!turma.isBolsistaNaTurma && Number(turma.valor || 0) > 0 && (
-                              <div className="p-3 rounded-xl bg-pink-50/60 border border-pink-200 text-xs flex items-center justify-between">
-                                <div>
-                                  <span className="block font-bold text-[#4A041C]">
-                                    Vencimento: Todo dia {String(turma.diaVencimento).padStart(2, '0')}
-                                  </span>
-                                  <span className="text-[11px] text-zinc-600">
-                                    {turma.qtdPagas} mensalidade(s) paga(s)
+                            {!turma.aguardandoConfirmacao &&
+                              !turma.isBolsistaNaTurma &&
+                              Number(turma.valor || 0) > 0 && (
+                                <div className="p-3 rounded-xl bg-pink-50/60 border border-pink-200 text-xs flex items-center justify-between">
+                                  <div>
+                                    <span className="block font-bold text-[#4A041C]">
+                                      Vencimento: Todo dia {String(turma.diaVencimento).padStart(2, '0')}
+                                    </span>
+                                    <span className="text-[11px] text-zinc-600">
+                                      {turma.qtdPagas} mensalidade(s) paga(s)
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${
+                                      turma.qtdPertoVencer > 0 || turma.proximoVencimento.diffDias <= 7
+                                        ? 'bg-amber-200 text-amber-950'
+                                        : 'bg-emerald-100 text-emerald-800'
+                                    }`}
+                                  >
+                                    Próx: {turma.proximoVencimento.dataBr}
                                   </span>
                                 </div>
-                                <span
-                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${
-                                    turma.qtdPertoVencer > 0 || turma.proximoVencimento.diffDias <= 7
-                                      ? 'bg-amber-200 text-amber-950'
-                                      : 'bg-emerald-100 text-emerald-800'
-                                  }`}
-                                >
-                                  Próx: {turma.proximoVencimento.dataBr}
-                                </span>
-                              </div>
-                            )}
+                              )}
 
                             {turma.alertaHoje && (
                               <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-300 text-xs font-bold text-amber-900 flex items-center gap-2">
