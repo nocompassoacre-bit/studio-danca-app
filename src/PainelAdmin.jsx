@@ -248,57 +248,8 @@ export default function PainelAdmin() {
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">
-                    Alunos & Bolsistas
-                  </span>
-                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
-                    {metricas.alunosAtivos}
-                  </strong>
-                </div>
-                <Users size={24} className="text-[#D81B60] opacity-80" />
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">
-                    Turmas & Cursos
-                  </span>
-                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
-                    {metricas.turmasAtivas}
-                  </strong>
-                </div>
-                <BookOpen size={24} className="text-[#D81B60] opacity-80" />
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">
-                    Eventos & Espetáculos
-                  </span>
-                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
-                    {metricas.eventosAtivos}
-                  </strong>
-                </div>
-                <Sparkles size={24} className="text-[#D81B60] opacity-80" />
-              </div>
-
-              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-bold uppercase text-zinc-400">
-                    PIX Aguardando Conf.
-                  </span>
-                  <strong className="block text-2xl font-bold font-condensed text-amber-600">
-                    {pixPendentesConferencia}
-                  </strong>
-                </div>
-                <Clock size={24} className="text-amber-500 opacity-80" />
-              </div>
-            </div>
-
-            <div className="bg-white p-2 rounded-2xl border border-zinc-200 shadow-xs flex flex-wrap gap-1.5">
+            {/* BARRA DE ABAS FIXA NO TOPO (ACIMA DOS CARTÕES DE MÉTRICAS) */}
+            <div className="sticky top-16 z-20 bg-white/95 backdrop-blur-xs p-2 rounded-2xl border border-zinc-200 shadow-sm flex flex-wrap gap-1.5">
               <button
                 type="button"
                 onClick={() => setAbaAtiva('cursos')}
@@ -408,6 +359,57 @@ export default function PainelAdmin() {
                   )}
                 </button>
               )}
+            </div>
+
+            {/* CARTÕES DE MÉTRICAS (ABAIXO DO MENU FIXO) */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Alunos & Bolsistas
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.alunosAtivos}
+                  </strong>
+                </div>
+                <Users size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Turmas & Cursos
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.turmasAtivas}
+                  </strong>
+                </div>
+                <BookOpen size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    Eventos & Espetáculos
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-[#4A041C]">
+                    {metricas.eventosAtivos}
+                  </strong>
+                </div>
+                <Sparkles size={24} className="text-[#D81B60] opacity-80" />
+              </div>
+
+              <div className="bg-white p-4 rounded-2xl border border-zinc-200 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-bold uppercase text-zinc-400">
+                    PIX Aguardando Conf.
+                  </span>
+                  <strong className="block text-2xl font-bold font-condensed text-amber-600">
+                    {pixPendentesConferencia}
+                  </strong>
+                </div>
+                <Clock size={24} className="text-amber-500 opacity-80" />
+              </div>
             </div>
 
             <div>
