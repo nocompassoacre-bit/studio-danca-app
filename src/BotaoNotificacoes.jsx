@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { getToken } from 'firebase/messaging';
 import { doc, setDoc } from 'firebase/firestore';
-import { Bell, BellRing, CheckCircle2, Smartphone } from 'lucide-react';
+import { BellRing, CheckCircle2, Smartphone } from 'lucide-react';
 import { db, initMessaging } from './firebase';
 import { useAuth } from './AuthContext';
 
@@ -12,7 +12,9 @@ export default function BotaoNotificacoes({ compacto = false }) {
 
   useEffect(() => {
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
-    const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+    const isStandalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone;
 
     if (isIos && !isStandalone) {
       setStatus('ios_instalar');
@@ -44,7 +46,9 @@ export default function BotaoNotificacoes({ compacto = false }) {
       const permissao = await Notification.requestPermission();
       if (permissao !== 'granted') {
         setStatus('bloqueado');
-        alert('As notificações estão bloqueadas no seu navegador. Libere nas configurações do site para receber alertas.');
+        alert(
+          'As notificações estão bloqueadas no seu navegador. Libere nas configurações do site para receber alertas.'
+        );
         return;
       }
 
@@ -55,7 +59,10 @@ export default function BotaoNotificacoes({ compacto = false }) {
         return;
       }
 
-      const registration = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
+      const registration = await navigator.serviceWorker.register('/api/sw', {
+        scope: '/',
+      });
+
       const token = await getToken(messaging, {
         vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
         serviceWorkerRegistration: registration,
@@ -107,7 +114,11 @@ export default function BotaoNotificacoes({ compacto = false }) {
         disabled={status === 'ativando'}
         className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] text-white text-xs font-bold uppercase shadow-sm transition cursor-pointer"
       >
-        {status === 'ios_instalar' ? <Smartphone size={15} /> : <BellRing size={15} />}
+        {status === 'ios_instalar' ? (
+          <Smartphone size={15} />
+        ) : (
+          <BellRing size={15} />
+        )}
         <span>
           {status === 'ativando'
             ? 'Ativando...'
@@ -121,11 +132,20 @@ export default function BotaoNotificacoes({ compacto = false }) {
 
       {mostrarDicaIos && (
         <div className="mt-2 p-3 rounded-xl bg-white border border-zinc-200 shadow-lg text-xs text-zinc-700 max-w-xs z-50">
-          <p className="font-bold text-[#4A041C] mb-1">Para ativar no iPhone / iPad:</p>
+          <p className="font-bold text-[#4A041C] mb-1">
+            Para ativar no iPhone / iPad:
+          </p>
           <ol className="list-decimal pl-4 space-y-1">
-            <li>Toque no ícone <strong>Compartilhar</strong> (quadrado com seta para cima) no Safari.</li>
-            <li>Escolha <strong>Adicionar à Tela de Início</strong>.</li>
-            <li>Abra o app pela tela inicial e toque neste botão novamente.</li>
+            <li>
+              Toque no ícone <strong>Compartilhar</strong> (quadrado com seta
+              para cima) no Safari.
+            </li>
+            <li>
+              Escolha <strong>Adicionar à Tela de Início</strong>.
+            </li>
+            <li>
+              Abra o app pela tela inicial e toque neste botão novamente.
+            </li>
           </ol>
         </div>
       )}
