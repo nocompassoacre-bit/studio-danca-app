@@ -3,6 +3,7 @@ import {
   collection,
   getDocs,
   addDoc,
+  setDoc,
   updateDoc,
   deleteDoc,
   doc,
@@ -73,12 +74,15 @@ export function GeradorConvitesCadastro() {
         .toString(36)
         .toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-      await addDoc(collection(db, 'convites_cadastro'), {
+      await setDoc(doc(db, 'convites_cadastro', token), {
         token,
+        modalidade: roleDestino,
         roleDestino,
         descricao: descricaoConvite.trim() || `Convite ${roleDestino}`,
+        nomeSugerido: descricaoConvite.trim() || '',
         usado: false,
         ativo: true,
+        status: 'ativo',
         criadoPor: userData?.nome || user?.email || 'Coordenação',
         criadoEm: new Date().toISOString(),
       });
