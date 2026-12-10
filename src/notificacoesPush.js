@@ -3,7 +3,7 @@ import { doc, setDoc } from 'firebase/firestore';
 import { db, initMessaging } from './firebase';
 
 export async function ativarNotificacoesPush({ user = null, userData = null } = {}) {
-  if (!('Notification' in window) || !('serviceWorker' in navigator)) {
+  if (typeof window === 'undefined' || !('Notification' in window) || !('serviceWorker' in navigator)) {
     throw new Error('Este navegador não suporta notificações push.');
   }
 
@@ -27,14 +27,25 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
     throw new Error('Não foi possível gerar o token do aparelho.');
   }
 
-  // Mapeia o papel do usuário para o formato esperado por api/enviar-push.js
+  // Mapeia os papéis do usuário para os grupos que api/enviar-push.js verifica
   const mapaPapeis = {
     aluno: 'alunos',
     bolsista: 'bolsistas',
     prof: 'professores',
     admin: 'coordenacao',
   };
-  const papelFormatado = userData?.role ? mapaPapeis[userData.role] || userData.role : 'visitante';
+
+  const rolesBrutos =
+    Array.isArray(userData?.roles) && userData.roles.length > 0
+      ? userData.roles
+      : userData?.role
+        ? [userData.role]
+        : [];
+
+  const papeisFormatados =
+    rolesBrutos.length > 0
+      ? rolesBrutos.map((r) => mapaPapeis[r] || r)
+      : ['visitante'];
 
   await setDoc(
     doc(db, 'tokens_notificacao', token),
@@ -42,7 +53,7 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
       token,
       userId: user?.uid || null,
       nome: userData?.nome || 'Visitante',
-      papeis: [papelFormatado],
+      papeis: papeisFormatados,
       ativo: true,
       atualizadoEm: new Date().toISOString(),
     },
