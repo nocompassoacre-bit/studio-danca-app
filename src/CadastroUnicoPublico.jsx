@@ -152,7 +152,7 @@ export default function CadastroUnicoPublico() {
     validarToken();
   }, [token]);
 
-  const modalidade = convite?.modalidade || 'aluno';
+  const modalidade = convite?.modalidade || convite?.roleDestino || 'aluno';
   const infoMod = ROTULOS_MODALIDADE[modalidade] || ROTULOS_MODALIDADE.aluno;
   const isAlunoOuBolsista = modalidade === 'aluno' || modalidade === 'bolsista';
   const isBolsista = modalidade === 'bolsista';
@@ -186,7 +186,9 @@ export default function CadastroUnicoPublico() {
     setEnviando(true);
     try {
       const checkSnap = await getDoc(doc(db, 'convites_cadastro', token));
-      if (!checkSnap.exists() || checkSnap.data().usado || checkSnap.data().status !== 'ativo') {
+      const checkData = checkSnap.data();
+      const conviteAtivo = checkData?.status === 'ativo' || checkData?.ativo === true;
+      if (!checkSnap.exists() || checkData.usado || !conviteAtivo) {
         setStatusConvite('expirado');
         setEnviando(false);
         return;
@@ -244,6 +246,7 @@ export default function CadastroUnicoPublico() {
 
       await updateDoc(doc(db, 'convites_cadastro', token), {
         usado: true,
+        ativo: false,
         status: 'expirado',
         usadoPorUid: cred.user.uid,
         usadoPorNome: nome.trim(),
