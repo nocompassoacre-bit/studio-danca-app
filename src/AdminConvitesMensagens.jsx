@@ -28,6 +28,19 @@ import {
 import { db } from './firebase';
 import { useAuth } from './AuthContext';
 
+// Função auxiliar para disparar notificação Push na barra do celular
+async function dispararNotificacaoCelular({ titulo, corpo, url = '/', userIdDestino = null, publicoAlvo = 'todos' }) {
+  try {
+    await fetch('/api/enviar-push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ titulo, corpo, url, userIdDestino, publicoAlvo }),
+    });
+  } catch (err) {
+    console.error('Falha silenciosa ao disparar push:', err);
+  }
+}
+
 export function GeradorConvitesCadastro() {
   const { user, userData } = useAuth();
   const [convites, setConvites] = useState([]);
@@ -440,6 +453,12 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
           ? contatoAtivo.roles
           : [contatoAtivo.role || 'aluno'];
 
+      const rotaDestino = papeisContato.includes('prof')
+        ? '/professor'
+        : papeisContato.includes('bolsista')
+        ? '/bolsista'
+        : '/aluno';
+
       await addDoc(collection(db, 'mensagens'), {
         chatUserId: contatoAtivo.id,
         remetenteId: user?.uid || 'coordenacao',
@@ -462,6 +481,14 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
         dataEnvio: agoraIso,
       });
 
+      // Dispara notificação push na barra do celular do destinatário
+      await dispararNotificacaoCelular({
+        titulo: 'Mensagem da Coordenação • No Compasso',
+        corpo: texto,
+        url: rotaDestino,
+        userIdDestino: contatoAtivo.id,
+      });
+
       setTextoNovaMensagemChat('');
       await carregarDadosCentral();
     } catch (err) {
@@ -477,20 +504,31 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
 
     setPublicandoAviso(true);
     try {
+      const tituloLimpo = tituloAviso.trim();
+      const mensagemLimpa = mensagemAviso.trim();
+
       await addDoc(collection(db, 'avisos_gerais'), {
-        titulo: tituloAviso.trim(),
-        mensagem: mensagemAviso.trim(),
+        titulo: tituloLimpo,
+        mensagem: mensagemLimpa,
         publicoAlvo: publicoAviso,
         autorNome: userData?.nome || 'Coordenação Geral',
         ativo: true,
         criadoEm: new Date().toISOString(),
       });
 
+      // Dispara notificação push na barra do celular do público-alvo selecionado
+      await dispararNotificacaoCelular({
+        titulo: `📢 ${tituloLimpo}`,
+        corpo: mensagemLimpa,
+        url: '/',
+        publicoAlvo: publicoAviso,
+      });
+
       setTituloAviso('');
       setMensagemAviso('');
       setPublicoAviso('todos');
       await carregarDadosCentral();
-      alert('✅ Aviso geral publicado com sucesso!');
+      alert('✅ Aviso geral publicado e enviado para os celulares!');
     } catch (err) {
       alert('Erro ao publicar aviso geral: ' + err.message);
     } finally {
@@ -784,7 +822,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
                 onChange={(e) => setPublicoAviso(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs font-bold text-zinc-900"
               >
-                <option value="todos">Todos (Alunos, Bolsistas e Professores)</option>
+                <option value="todos">Todos (Alunos, Bolsistas, Professores e Visitantes)</option>
                 <option value="aluno">Somente Alunos(as)</option>
                 <option value="bolsista">Somente Bolsistas</option>
                 <option value="prof">Somente Professores(as)</option>
@@ -798,7 +836,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
               <input
                 type="text"
                 required
-                placeholder="Ex: Recesso de Feriado / Ensaio Geral"
+                placeholder="Ex: Novo Curso de Forró / Seleção de Bolsistas"
                 value={tituloAviso}
                 onChange={(e) => setTituloAviso(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
@@ -812,7 +850,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
               <textarea
                 rows="4"
                 required
-                placeholder="Digite o comunicado que aparecerá no painel dos integrantes..."
+                placeholder="Digite o comunicado que aparecerá no mural e na barra de notificações do celular..."
                 value={mensagemAviso}
                 onChange={(e) => setMensagemAviso(e.target.value)}
                 className="w-full rounded-xl border border-zinc-300 bg-white p-2.5 text-xs"
@@ -825,7 +863,7 @@ export function CentralMensagensCoordenacao({ usuariosProp = [] }) {
               className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#4A041C] hover:bg-[#D81B60] py-2.5 text-xs font-bold uppercase text-white transition"
             >
               <Megaphone size={14} />
-              {publicandoAviso ? 'Publicando...' : 'Publicar Aviso Geral'}
+              {publicandoAviso ? 'Publicando...' : 'Publicar Aviso & Notificar Celulares'}
             </button>
           </form>
 
