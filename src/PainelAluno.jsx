@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ativarNotificacoesPush } from './notificacoesPush';
 import {
   collection,
   query,
@@ -938,19 +939,17 @@ export default function PainelAluno() {
   };
 
   const ativarNotificacoesNavegador = async () => {
-    if (typeof Notification === 'undefined') {
-      alert('Seu navegador não suporta notificações push locais.');
-      return;
-    }
-    const perm = await Notification.requestPermission();
-    setPermissaoNotif(perm);
-    if (perm === 'granted') {
-      new Notification('No Compasso Studio de Dança', {
-        body: 'Lembretes ativados! Avisaremos quando sua aula estiver prestes a começar.',
-      });
-    }
-  };
-
+  try {
+    await ativarNotificacoesPush({ user, userData });
+    setPermissaoNotif('granted');
+    new Notification('No Compasso Studio de Dança', {
+      body: 'Notificações ativadas! Você receberá avisos da coordenação e lembretes de aula.',
+      icon: '/logo-studio.png',
+    });
+  } catch (err) {
+    alert(err.message || 'Não foi possível ativar as notificações.');
+  }
+};
   const handleEnviarMensagem = async (e) => {
     e.preventDefault();
     if (!textoMensagem.trim()) return;
