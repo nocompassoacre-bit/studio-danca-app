@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useState } from 'react';
 import { signInWithEmailAndPassword, signOut, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { ativarNotificacoesPush } from './notificacoesPush';
 
 const AuthContext = createContext();
 
@@ -17,7 +18,13 @@ export function AuthProvider({ children }) {
         const docRef = doc(db, 'users', currentUser.uid);
         const docSnap = await getDoc(docRef);
         if (docSnap.exists()) {
-          setUserData(docSnap.data());
+          const dados = docSnap.data();
+          setUserData(dados);
+
+          // Se o navegador já deu permissão antes, sincroniza o token com este usuário
+          if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+            ativarNotificacoesPush({ user: currentUser, userData: dados }).catch(() => {});
+          }
         }
       } else {
         setUserData(null);
@@ -51,6 +58,11 @@ export function AuthProvider({ children }) {
     }
 
     setUserData(dados);
+
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+      ativarNotificacoesPush({ user: cred.user, userData: dados }).catch(() => {});
+    }
+
     return dados;
   };
 
