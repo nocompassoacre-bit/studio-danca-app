@@ -17,7 +17,18 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
     throw new Error('Firebase Messaging não suportado neste dispositivo.');
   }
 
-  const registration = await navigator.serviceWorker.register('/sw.js');
+  // Passa as chaves do Vite/Vercel via URL para o public/sw.js ler automaticamente
+  const swParams = new URLSearchParams({
+    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+    appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  });
+
+  const registration = await navigator.serviceWorker.register(`/sw.js?${swParams.toString()}`);
+
   const token = await getToken(messaging, {
     vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
     serviceWorkerRegistration: registration,
@@ -27,7 +38,6 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
     throw new Error('Não foi possível gerar o token do aparelho.');
   }
 
-  // Mapeia os papéis do usuário para os grupos que api/enviar-push.js verifica
   const mapaPapeis = {
     aluno: 'alunos',
     bolsista: 'bolsistas',
