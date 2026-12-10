@@ -18,6 +18,7 @@ export default function App() {
           <Route path="/" element={<HomePublica />} />
           <Route path="/inscricao/:tipo/:id" element={<InscricaoPublica />} />
           <Route path="/cadastro-unico/:token" element={<CadastroUnicoPublico />} />
+          <Route path="/convite/:token" element={<CadastroUnicoPublico />} />
           <Route path="/selecao-bolsa/:editalId" element={<InscricaoBolsaPublica />} />
 
           <Route
