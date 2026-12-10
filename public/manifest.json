@@ -1,0 +1,20 @@
+{
+  "name": "No Compasso Studio de Dança",
+  "short_name": "No Compasso",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#4A041C",
+  "theme_color": "#4A041C",
+  "icons": [
+    {
+      "src": "/logo-studio.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo-studio.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
