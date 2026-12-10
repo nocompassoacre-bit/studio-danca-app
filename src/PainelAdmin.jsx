@@ -172,6 +172,22 @@ export default function PainelAdmin() {
 
           <div className="flex items-center gap-2 sm:gap-3">
             <button
+  type="button"
+  onClick={async () => {
+    try {
+      await ativarNotificacoesPush({ user, userData });
+      alert('✅ Notificações da coordenação ativadas neste aparelho!');
+    } catch (err) {
+      alert(err.message);
+    }
+  }}
+  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold uppercase transition"
+  title="Ativar notificações push neste dispositivo"
+>
+  <Bell size={15} className="text-[#D81B60]" />
+  <span className="hidden md:inline">Alertas</span>
+</button>
+            <button
               type="button"
               onClick={() => setModalConvitesAberto((prev) => !prev)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-bold uppercase transition"
