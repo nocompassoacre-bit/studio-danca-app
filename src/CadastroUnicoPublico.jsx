@@ -1,7 +1,19 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+} from 'firebase/auth';
+import {
+  doc,
+  getDoc,
+  setDoc,
+  updateDoc,
+  collection,
+  query,
+  where,
+  getDocs,
+} from 'firebase/firestore';
 import {
   UserPlus,
   ShieldAlert,
@@ -42,8 +54,12 @@ const ROTULOS_MODALIDADE = {
   },
 };
 
+function limparDigitos(valor) {
+  return (valor || '').replace(/\D/g, '');
+}
+
 function aplicarMascaraCpf(valor) {
-  const nums = (valor || '').replace(/\D/g, '').slice(0, 11);
+  const nums = limparDigitos(valor).slice(0, 11);
   return nums
     .replace(/(\d{3})(\d)/, '$1.$2')
     .replace(/(\d{3})(\d)/, '$1.$2')
@@ -51,7 +67,7 @@ function aplicarMascaraCpf(valor) {
 }
 
 function aplicarMascaraTelefone(valor) {
-  const nums = (valor || '').replace(/\D/g, '').slice(0, 11);
+  const nums = limparDigitos(valor).slice(0, 11);
   if (nums.length <= 10) {
     return nums
       .replace(/(\d{2})(\d)/, '($1) $2')
@@ -158,7 +174,8 @@ export default function CadastroUnicoPublico() {
   const isBolsista = modalidade === 'bolsista';
 
   const idadeCalculada = calcularIdade(dataNascimento);
-  const isMenorDe15 = isAlunoOuBolsista && idadeCalculada !== null && idadeCalculada < 15;
+  const isMenorDe15 =
+    isAlunoOuBolsista && idadeCalculada !== null && idadeCalculada < 15;
 
   const toggleFrenteAluno = (itemFrente) => {
     setFrentesAluno((prev) =>
@@ -174,6 +191,18 @@ export default function CadastroUnicoPublico() {
     e.preventDefault();
     setErroForm('');
 
+    const emailLimpo = email.trim().toLowerCase();
+    const cpfDigitos = limparDigitos(cpf);
+    const telDigitos = limparDigitos(telefone);
+
+    if (cpfDigitos.length !== 11) {
+      setErroForm('Informe um CPF válido com 11 números.');
+      return;
+    }
+    if (telDigitos.length < 10) {
+      setErroForm('Informe um WhatsApp válido com DDD.');
+      return;
+    }
     if (senha.length < 6) {
       setErroForm('A senha precisa ter pelo menos 6 caracteres.');
       return;
@@ -184,80 +213,163 @@ export default function CadastroUnicoPublico() {
     }
 
     setEnviando(true);
+    let cred = null;
+    let contaCriadaAgora = false;
+
     try {
+      // 1. Revalida se o convite continua disponível
       const checkSnap = await getDoc(doc(db, 'convites_cadastro', token));
       const checkData = checkSnap.data();
-      const conviteAtivo = checkData?.status === 'ativo' || checkData?.ativo === true;
+      const conviteAtivo =
+        checkData?.status === 'ativo' || checkData?.ativo === true;
       if (!checkSnap.exists() || checkData.usado || !conviteAtivo) {
         setStatusConvite('expirado');
         setEnviando(false);
         return;
       }
 
-      const cred = await createUserWithEmailAndPassword(auth, email.trim(), senha);
+      // 2. Cria a conta no Firebase Authentication ou recupera caso tenha ficado órfã
+      try {
+        cred = await createUserWithEmailAndPassword(auth, emailLimpo, senha);
+        contaCriadaAgora = true;
+      } catch (authErr) {
+        if (authErr.code === 'auth/email-already-in-use') {
+          cred = await signInWithEmailAndPassword(auth, emailLimpo, senha);
+          const perfilExistenteSnap = await getDoc(
+            doc(db, 'users', cred.user.uid)
+          );
+          if (perfilExistenteSnap.exists()) {
+            setErroForm(
+              'Este e-mail já possui cadastro ativo no portal. Faça login na página inicial.'
+            );
+            setEnviando(false);
+            return;
+          }
+        } else {
+          throw authErr;
+        }
+      }
 
-      const rotuloResp = `${tipoResponsavel}${nomeResponsavel ? ` - ${nomeResponsavel}` : ''}`;
+      // 3. Verifica se já existe registro avulso (sem Auth) com este e-mail para herdar histórico
+      let registroAvulsoPrevio = null;
+      try {
+        const qAvulso = query(
+          collection(db, 'users'),
+          where('email', '==', emailLimpo)
+        );
+        const snapAvulso = await getDocs(qAvulso);
+        const docPrevio = snapAvulso.docs.find((d) => d.id !== cred.user.uid);
+        if (docPrevio) {
+          registroAvulsoPrevio = { id: docPrevio.id, ...docPrevio.data() };
+        }
+      } catch {
+        // Ignora falha na busca prévia e segue com criação limpa
+      }
+
+      const rotuloResp = `${tipoResponsavel}${
+        nomeResponsavel ? ` - ${nomeResponsavel}` : ''
+      }`;
       const telefoneFormatado = isMenorDe15
-        ? `${telefone} (${rotuloResp})${telefoneSecundarioAluno ? ` | ${telefoneSecundarioAluno} (Aluno)` : ''}`
+        ? `${telefone} (${rotuloResp})${
+            telefoneSecundarioAluno
+              ? ` | ${telefoneSecundarioAluno} (Aluno)`
+              : ''
+          }`
         : telefone;
 
       const emailFormatadoExibicao = isMenorDe15
-        ? `${email.trim()} (${rotuloResp})${emailSecundarioAluno ? ` | ${emailSecundarioAluno} (Aluno)` : ''}`
-        : email.trim();
+        ? `${emailLimpo} (${rotuloResp})${
+            emailSecundarioAluno ? ` | ${emailSecundarioAluno} (Aluno)` : ''
+          }`
+        : emailLimpo;
 
       const vigenciaCalc = isBolsista
         ? calcularVigenciaBolsa(
-            convite?.dataEntradaBolsa || new Date().toISOString().split('T')[0],
+            convite?.dataEntradaBolsa ||
+              new Date().toISOString().split('T')[0],
             convite?.vigenciaBolsaMeses || 6,
             convite?.dataFimBolsa || ''
           )
         : null;
 
-      await setDoc(doc(db, 'users', cred.user.uid), {
-        uid: cred.user.uid,
-        nome: nome.trim(),
-        email: email.trim(),
-        emailExibicao: emailFormatadoExibicao,
-        telefone: telefoneFormatado,
-        telefoneRaw: telefone,
-        dataNascimento: isAlunoOuBolsista ? dataNascimento : '',
-        isMenorDe15: isAlunoOuBolsista ? isMenorDe15 : false,
-        tipoResponsavel: isMenorDe15 ? tipoResponsavel : '',
-        nomeResponsavel: isMenorDe15 ? nomeResponsavel : '',
-        telefoneSecundarioAluno: isMenorDe15 ? telefoneSecundarioAluno : '',
-        emailSecundarioAluno: isMenorDe15 ? emailSecundarioAluno : '',
-        cpf: cpf.trim(),
-        endereco: isAlunoOuBolsista ? endereco.trim() : '',
-        contatoEmergencia: isAlunoOuBolsista ? contatoEmergencia.trim() : '',
-        frentes: isAlunoOuBolsista ? frentesAluno : [],
-        role: modalidade,
-        roles: [modalidade],
-        podeAvaliarBolsistas: modalidade === 'prof' ? Boolean(convite?.podeAvaliarBolsistas) : false,
-        dataEntradaBolsa: isBolsista
-          ? convite?.dataEntradaBolsa || new Date().toISOString().split('T')[0]
-          : '',
-        vigenciaBolsaMeses: isBolsista ? Number(convite?.vigenciaBolsaMeses || 6) : 0,
-        dataFimBolsa: vigenciaCalc ? vigenciaCalc.dataFimIso : '',
-        status: 'ativo',
-        origemCadastro: 'link_unico',
-        conviteId: token,
-        criadoEm: new Date().toISOString(),
-      });
+      // 4. Salva o perfil completo no Firestore vinculado ao UID
+      await setDoc(
+        doc(db, 'users', cred.user.uid),
+        {
+          uid: cred.user.uid,
+          nome: nome.trim(),
+          email: emailLimpo,
+          emailExibicao: emailFormatadoExibicao,
+          telefone: telefoneFormatado,
+          telefoneRaw: telDigitos,
+          dataNascimento: isAlunoOuBolsista
+            ? dataNascimento
+            : registroAvulsoPrevio?.dataNascimento || '',
+          isMenorDe15: isAlunoOuBolsista ? isMenorDe15 : false,
+          tipoResponsavel: isMenorDe15 ? tipoResponsavel : '',
+          nomeResponsavel: isMenorDe15 ? nomeResponsavel : '',
+          telefoneSecundarioAluno: isMenorDe15 ? telefoneSecundarioAluno : '',
+          emailSecundarioAluno: isMenorDe15 ? emailSecundarioAluno : '',
+          cpf: cpf.trim(),
+          endereco: isAlunoOuBolsista
+            ? endereco.trim()
+            : registroAvulsoPrevio?.endereco || '',
+          contatoEmergencia: isAlunoOuBolsista
+            ? contatoEmergencia.trim()
+            : '',
+          frentes: isAlunoOuBolsista ? frentesAluno : [],
+          role: modalidade,
+          roles: [modalidade],
+          podeAvaliarBolsistas:
+            modalidade === 'prof'
+              ? Boolean(convite?.podeAvaliarBolsistas)
+              : false,
+          dataEntradaBolsa: isBolsista
+            ? convite?.dataEntradaBolsa ||
+              new Date().toISOString().split('T')[0]
+            : '',
+          vigenciaBolsaMeses: isBolsista
+            ? Number(convite?.vigenciaBolsaMeses || 6)
+            : 0,
+          dataFimBolsa: vigenciaCalc ? vigenciaCalc.dataFimIso : '',
+          status: 'ativo',
+          origemCadastro: 'link_unico',
+          conviteId: token,
+          registroAvulsoVinculadoId: registroAvulsoPrevio?.id || '',
+          criadoEm: new Date().toISOString(),
+        },
+        { merge: true }
+      );
 
+      // 5. Marca o link de convite como utilizado e expirado
       await updateDoc(doc(db, 'convites_cadastro', token), {
         usado: true,
         ativo: false,
         status: 'expirado',
         usadoPorUid: cred.user.uid,
         usadoPorNome: nome.trim(),
-        usadoPorEmail: email.trim(),
+        usadoPorEmail: emailLimpo,
         usadoEm: new Date().toISOString(),
       });
 
       setStatusConvite('concluido');
     } catch (err) {
-      if (err.code === 'auth/email-already-in-use') {
-        setErroForm('Este e-mail já possui cadastro no portal. Faça login na página inicial.');
+      // Rollback automático: apaga a conta do Authentication se o Firestore recusar a gravação
+      if (contaCriadaAgora && cred?.user) {
+        await cred.user.delete().catch(() => {});
+      }
+
+      if (
+        err.code === 'auth/wrong-password' ||
+        err.code === 'auth/invalid-credential'
+      ) {
+        setErroForm(
+          'Este e-mail já possui cadastro com outra senha. Faça login na página inicial ou redefina sua senha.'
+        );
+      } else if (err.code === 'permission-denied') {
+        setErroForm(
+          'Permissão negada ao gravar no banco de dados. Contate a coordenação para verificar as regras de segurança.'
+        );
       } else {
         setErroForm('Erro ao concluir cadastro: ' + err.message);
       }
@@ -273,7 +385,11 @@ export default function CadastroUnicoPublico() {
       <header className="bg-white border-b border-zinc-200 py-4 px-4">
         <div className="max-w-2xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <img src="/logo-studio.png" alt="No Compasso" className="h-11 object-contain" />
+            <img
+              src="/logo-studio.png"
+              alt="No Compasso"
+              className="h-11 object-contain"
+            />
             <div>
               <span className="text-[10px] font-bold uppercase tracking-widest text-[#D81B60] block">
                 Convite Exclusivo • Uso Único
@@ -323,14 +439,17 @@ export default function CadastroUnicoPublico() {
             <div className="w-16 h-16 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center mx-auto">
               <CheckCircle2 size={34} />
             </div>
-            <span className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase ${infoMod.corBadge}`}>
+            <span
+              className={`inline-block px-3 py-1 rounded-full text-[11px] font-bold uppercase ${infoMod.corBadge}`}
+            >
               {infoMod.badge}
             </span>
             <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C]">
               Cadastro Concluído com Sucesso!
             </h2>
             <p className="text-sm text-zinc-600 max-w-md mx-auto">
-              Seu acesso já está ativo no portal e este link de convite foi encerrado automaticamente.
+              Seu acesso já está ativo no portal e este link de convite foi
+              encerrado automaticamente.
             </p>
             <button
               type="button"
@@ -346,7 +465,9 @@ export default function CadastroUnicoPublico() {
           <div className="bg-white p-6 sm:p-8 rounded-3xl border border-zinc-200 shadow-sm space-y-5">
             <div className="border-b border-zinc-200 pb-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase ${infoMod.corBadge}`}>
+                <span
+                  className={`px-3 py-1 rounded-full text-[11px] font-bold uppercase ${infoMod.corBadge}`}
+                >
                   {infoMod.badge}
                 </span>
                 <span className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-lg">
@@ -355,18 +476,23 @@ export default function CadastroUnicoPublico() {
               </div>
 
               <h2 className="text-2xl font-bold uppercase font-condensed text-[#4A041C] flex items-center gap-2 pt-1">
-                <UserPlus size={22} className="text-[#D81B60]" /> {infoMod.titulo}
+                <UserPlus size={22} className="text-[#D81B60]" />{' '}
+                {infoMod.titulo}
               </h2>
               <p className="text-xs text-zinc-500">
-                Preencha seus dados abaixo e defina sua senha para liberar seu acesso imediato ao portal.
+                Preencha seus dados abaixo e defina sua senha para liberar seu
+                acesso imediato ao portal.
               </p>
 
               {isBolsista && convite?.vigenciaBolsaMeses && (
                 <div className="p-3 rounded-xl bg-cyan-50 border border-cyan-200 text-xs text-cyan-950 flex items-center gap-2">
                   <Clock size={15} className="text-cyan-700 shrink-0" />
                   <span>
-                    Vigência definida pela coordenação: <strong>{convite.vigenciaBolsaMeses} mês(es)</strong>{' '}
-                    (Início: {convite.dataEntradaBolsa?.split('-').reverse().join('/')}).
+                    Vigência definida pela coordenação:{' '}
+                    <strong>{convite.vigenciaBolsaMeses} mês(es)</strong>{' '}
+                    (Início:{' '}
+                    {convite.dataEntradaBolsa?.split('-').reverse().join('/')}
+                    ).
                   </span>
                 </div>
               )}
@@ -379,10 +505,23 @@ export default function CadastroUnicoPublico() {
               </div>
             )}
 
-            <form onSubmit={handleConcluirCadastro} autoComplete="off" className="space-y-4">
-              {/* Campos ocultos para impedir autopreenchimento do Chrome */}
-              <input type="text" name="fake_user_trap" style={{ display: 'none' }} tabIndex={-1} />
-              <input type="password" name="fake_pass_trap" style={{ display: 'none' }} tabIndex={-1} />
+            <form
+              onSubmit={handleConcluirCadastro}
+              autoComplete="off"
+              className="space-y-4"
+            >
+              <input
+                type="text"
+                name="fake_user_trap"
+                style={{ display: 'none' }}
+                tabIndex={-1}
+              />
+              <input
+                type="password"
+                name="fake_pass_trap"
+                style={{ display: 'none' }}
+                tabIndex={-1}
+              />
 
               {isAlunoOuBolsista && (
                 <div>
@@ -465,7 +604,9 @@ export default function CadastroUnicoPublico() {
                       }`}
                     >
                       Idade: {idadeCalculada} anos{' '}
-                      {isMenorDe15 ? '— Preencha os dados do responsável abaixo' : ''}
+                      {isMenorDe15
+                        ? '— Preencha os dados do responsável abaixo'
+                        : ''}
                     </span>
                   )}
                 </div>
@@ -474,7 +615,8 @@ export default function CadastroUnicoPublico() {
               {isMenorDe15 ? (
                 <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 space-y-3">
                   <p className="text-xs font-bold uppercase text-amber-900 flex items-center gap-1.5">
-                    <ShieldAlert size={15} /> Dados do Responsável Legal (Menor de 15 anos)
+                    <ShieldAlert size={15} /> Dados do Responsável Legal (Menor
+                    de 15 anos)
                   </p>
 
                   <div className="grid grid-cols-3 gap-2">
@@ -517,7 +659,9 @@ export default function CadastroUnicoPublico() {
                         required
                         maxLength={15}
                         value={telefone}
-                        onChange={(e) => setTelefone(aplicarMascaraTelefone(e.target.value))}
+                        onChange={(e) =>
+                          setTelefone(aplicarMascaraTelefone(e.target.value))
+                        }
                         placeholder="(00) 00000-0000"
                         className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                       />
@@ -551,7 +695,9 @@ export default function CadastroUnicoPublico() {
                         maxLength={15}
                         value={telefoneSecundarioAluno}
                         onChange={(e) =>
-                          setTelefoneSecundarioAluno(aplicarMascaraTelefone(e.target.value))
+                          setTelefoneSecundarioAluno(
+                            aplicarMascaraTelefone(e.target.value)
+                          )
                         }
                         placeholder="(00) 00000-0000"
                         className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
@@ -565,7 +711,9 @@ export default function CadastroUnicoPublico() {
                         type="email"
                         autoComplete="off"
                         value={emailSecundarioAluno}
-                        onChange={(e) => setEmailSecundarioAluno(e.target.value)}
+                        onChange={(e) =>
+                          setEmailSecundarioAluno(e.target.value)
+                        }
                         placeholder="aluno@email.com"
                         className="w-full rounded-lg border border-zinc-300 bg-white p-2 text-xs"
                       />
@@ -586,7 +734,9 @@ export default function CadastroUnicoPublico() {
                       maxLength={15}
                       placeholder="(00) 00000-0000"
                       value={telefone}
-                      onChange={(e) => setTelefone(aplicarMascaraTelefone(e.target.value))}
+                      onChange={(e) =>
+                        setTelefone(aplicarMascaraTelefone(e.target.value))
+                      }
                       className="w-full rounded-xl border border-zinc-300 p-2.5 text-sm"
                     />
                   </div>
