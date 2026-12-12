@@ -697,7 +697,8 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
   const primeiroInscritoPreview = inscritosCompletos[0]?.saudacaoPersonalizada || 'Nome do Aluno ou Responsável';
 
   return (
-    <div className="space-y-6">
+  <div className="space-y-6">
+    <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
   <button
     onClick={onVoltar}
