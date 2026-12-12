@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
-import { addDoc, collection, deleteDoc, doc, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import {
   UserPlus, Trash2, BookOpen, Calendar, Sparkles, Link2, Check,
   FolderOpen, Edit3, X, ShieldAlert, Search, Image as ImageIcon, Award, Lock,
@@ -1493,6 +1493,31 @@ export default function AdminGestao({
       alert('Erro ao alterar visibilidade na Home: ' + err.message);
     }
   };
+
+  const handleExcluirCursoLista = async (curso) => {
+  try {
+    const snapMatriculas = await getDocs(
+      query(collection(db, 'matriculas'), where('cursoId', '==', curso.id))
+    );
+
+    if (!snapMatriculas.empty) {
+      alert(
+        `Exclusão bloqueada! O curso "${curso.titulo}" possui ${snapMatriculas.size} aluno(s) matriculado(s). Abra o curso e remova os inscritos antes de excluir.`
+      );
+      return;
+    }
+
+    if (!window.confirm(`Deseja realmente excluir permanentemente o curso "${curso.titulo}"?`)) {
+      return;
+    }
+
+    await deleteDoc(doc(db, 'cursos', curso.id));
+    alert('Curso excluído com sucesso!');
+    recarregar();
+  } catch (err) {
+    alert('Erro ao verificar/excluir curso: ' + err.message);
+  }
+};
 
   // Alterna Ocultar / Reativar Evento (sincronizado com HomePublica e InscricaoPublica)
   const handleAlternarStatusEvento = async (evento) => {
@@ -3087,6 +3112,15 @@ export default function AdminGestao({
               <Edit3 size={14} />
               Editar
             </button>
+
+            <button
+  type="button"
+  onClick={() => handleExcluirCursoLista(c)}
+  className="text-zinc-400 hover:text-red-600 p-2 rounded-lg hover:bg-red-50 transition"
+  title="Excluir curso (apenas sem alunos matriculados)"
+>
+  <Trash2 size={16} />
+</button>
 
             <button
               onClick={() => setCursoAbertoId(c.id)}
