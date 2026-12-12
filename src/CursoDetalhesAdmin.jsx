@@ -34,6 +34,7 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
   const [novaDataEdit, setNovaDataEdit] = useState('');
   const [salvandoEmenta, setSalvandoEmenta] = useState(false);
   const [excluindoEmenta, setExcluindoEmenta] = useState(false);
+  const [excluindoCurso, setExcluindoCurso] = useState(false);
 
   const [tipoPlano, setTipoPlano] = useState('turma');
   const [tituloPlano, setTituloPlano] = useState('');
@@ -566,6 +567,44 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
     }
   };
 
+  const handleExcluirCurso = async () => {
+  if (matriculas.length > 0) {
+    alert(
+      `Não é possível excluir este curso porque existem ${matriculas.length} aluno(s) matriculado(s). Remova todas as matrículas antes de excluir.`
+    );
+    return;
+  }
+
+  const confirmou = window.confirm(
+    `Tem certeza de que deseja excluir permanentemente o curso "${curso.titulo}"? Esta ação não pode ser desfeita.`
+  );
+  if (!confirmou) return;
+
+  setExcluindoCurso(true);
+  try {
+    // Revalidação direta no Firestore antes de deletar
+    const matCheck = await getDocs(
+      query(collection(db, 'matriculas'), where('cursoId', '==', curso.id))
+    );
+    if (!matCheck.empty) {
+      alert(
+        `Exclusão bloqueada: foram encontradas ${matCheck.size} matrícula(s) vinculada(s) a este curso.`
+      );
+      setExcluindoCurso(false);
+      return;
+    }
+
+    await deleteDoc(doc(db, 'cursos', curso.id));
+    alert('Curso excluído com sucesso!');
+    recarregarGeral();
+    onVoltar();
+  } catch (err) {
+    alert('Erro ao excluir curso: ' + err.message);
+  } finally {
+    setExcluindoCurso(false);
+  }
+};
+
   const handleCriarPlano = async (e) => {
     e.preventDefault();
     try {
@@ -659,13 +698,39 @@ export default function CursoDetalhesAdmin({ curso, usuarios, financeiro, onVolt
 
   return (
     <div className="space-y-6">
-      <div className="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm">
-        <button
-          onClick={onVoltar}
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-zinc-500 hover:text-[#4A041C] mb-4"
-        >
-          <ArrowLeft size={15} /> Voltar para lista de cursos
-        </button>
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+  <button
+    onClick={onVoltar}
+    className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-zinc-500 hover:text-[#4A041C]"
+  >
+    <ArrowLeft size={15} /> Voltar para lista de cursos
+  </button>
+
+  {!carregando && (
+    <button
+      type="button"
+      onClick={handleExcluirCurso}
+      disabled={matriculas.length > 0 || excluindoCurso}
+      title={
+        matriculas.length > 0
+          ? `Exclusão bloqueada: ${matriculas.length} aluno(s) matriculado(s)`
+          : 'Excluir curso permanentemente'
+      }
+      className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold uppercase transition ${
+        matriculas.length > 0
+          ? 'bg-zinc-100 text-zinc-400 border border-zinc-200 cursor-not-allowed'
+          : 'bg-red-50 text-red-700 border border-red-200 hover:bg-red-100'
+      }`}
+    >
+      <Trash2 size={14} />
+      {excluindoCurso
+        ? 'Excluindo...'
+        : matriculas.length > 0
+        ? `Exclusão Bloqueada (${matriculas.length} inscrito${matriculas.length > 1 ? 's' : ''})`
+        : 'Excluir Curso'}
+    </button>
+  )}
+</div>
 
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
