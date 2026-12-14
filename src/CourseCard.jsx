@@ -316,12 +316,21 @@ export default function CourseCard({
                 <img
                   src={curso.cardUrl}
                   alt={tituloExibicao}
-                  className={`w-full h-full object-cover ${
-                    curso?.cardPosicao === 'top'
-                      ? 'object-top'
-                      : curso?.cardPosicao === 'bottom'
-                      ? 'object-bottom'
-                      : 'object-center'
+                  style={
+                    curso?.cardPosicao === 'contain'
+                      ? undefined
+                      : {
+                          objectPosition: curso?.cardPosicaoXY
+                            ? `${curso.cardPosicaoXY.x}% ${curso.cardPosicaoXY.y}%`
+                            : curso?.cardPosicao === 'top'
+                            ? '50% 0%'
+                            : curso?.cardPosicao === 'bottom'
+                            ? '50% 100%'
+                            : '50% 50%',
+                        }
+                  }
+                  className={`w-full h-full ${
+                    curso?.cardPosicao === 'contain' ? 'object-contain' : 'object-cover'
                   } ${
                     isEncerrado
                       ? 'grayscale opacity-75'
