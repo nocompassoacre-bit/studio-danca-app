@@ -17,7 +17,6 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
     throw new Error('Firebase Messaging não suportado neste dispositivo.');
   }
 
-  // Passa as chaves do Vite/Vercel via URL para o public/sw.js ler automaticamente
   const swParams = new URLSearchParams({
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
     authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
@@ -27,11 +26,16 @@ export async function ativarNotificacoesPush({ user = null, userData = null } = 
     appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
   });
 
-  const registration = await navigator.serviceWorker.register(`/sw.js?${swParams.toString()}`);
+  await navigator.serviceWorker.register(`/sw.js?${swParams.toString()}`, {
+    scope: '/',
+  });
+
+  // Garante que o Service Worker está ativo antes de subscrever no PushManager
+  const registrationAtivo = await navigator.serviceWorker.ready;
 
   const token = await getToken(messaging, {
     vapidKey: import.meta.env.VITE_FIREBASE_VAPID_KEY,
-    serviceWorkerRegistration: registration,
+    serviceWorkerRegistration: registrationAtivo,
   });
 
   if (!token) {
