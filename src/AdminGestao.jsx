@@ -5433,6 +5433,100 @@ export default function AdminGestao({
               />
             </div>
 
+            {/* IMAGEM / CARTAZ OFICIAL DO EVENTO */}
+            <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+              <label className="block text-[10px] font-bold uppercase text-zinc-600">
+                Card / Cartaz Oficial do Evento (Adicionar, Trocar ou Remover)
+              </label>
+              <label className="flex flex-col items-center justify-center w-full p-2.5 border-2 border-dashed border-zinc-300 rounded-xl cursor-pointer bg-white hover:bg-pink-50/40 hover:border-[#D81B60] transition">
+                <div className="flex items-center gap-2 font-bold text-[#4A041C]">
+                  <ImageIcon size={15} className="text-[#D81B60]" />
+                  <span>
+                    {formEditEvento.cardUrl ? 'Trocar Imagem / Cartaz' : 'Selecionar Arte (JPG/PNG)'}
+                  </span>
+                </div>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) =>
+                    processarImagemCard(e.target.files?.[0], (url) =>
+                      setFormEditEvento((prev) => ({ ...prev, cardUrl: url }))
+                    )
+                  }
+                />
+              </label>
+
+              {formEditEvento.cardUrl && (
+                <div className="relative mt-2 aspect-[16/10] w-full rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] bg-zinc-950">
+                  <img
+                    src={formEditEvento.cardUrl}
+                    alt="Prévia do Cartaz"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setFormEditEvento((prev) => ({ ...prev, cardUrl: '' }))}
+                    className="absolute top-2 right-2 bg-black/75 hover:bg-red-600 text-white p-1.5 rounded-full transition"
+                    title="Remover imagem"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* EVENTO INTERNO & FORMATO DE VENDA */}
+            <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50 border border-amber-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formEditEvento.apenasEquipeBolsistas)}
+                onChange={(e) =>
+                  setFormEditEvento((prev) => ({
+                    ...prev,
+                    apenasEquipeBolsistas: e.target.checked,
+                  }))
+                }
+                className="mt-0.5 accent-[#4A041C]"
+              />
+              <span className="text-xs text-amber-950 leading-snug">
+                <strong>Evento Interno / Sem venda de ingressos</strong>
+                <span className="block text-[11px] text-amber-800">
+                  Mantém o evento apenas para escala GPS e chamada da equipe de bolsistas.
+                </span>
+              </span>
+            </label>
+
+            {!formEditEvento.apenasEquipeBolsistas && (
+              <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                <label className="block text-[10px] font-bold uppercase text-zinc-700">
+                  Formato de Venda / Bilheteria
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'individuais', label: 'Só Individuais' },
+                    { id: 'mesas', label: 'Só Mesas' },
+                    { id: 'misto', label: 'Mesas + Indiv.' },
+                  ].map((op) => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() =>
+                        setFormEditEvento((prev) => ({ ...prev, modalidadeVenda: op.id }))
+                      }
+                      className={`py-2 px-2 rounded-lg text-[11px] font-bold uppercase border transition ${
+                        formEditEvento.modalidadeVenda === op.id
+                          ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                          : 'bg-white text-zinc-700 border-zinc-300 hover:bg-zinc-100'
+                      }`}
+                    >
+                      {op.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
@@ -5459,6 +5553,7 @@ export default function AdminGestao({
               </div>
             </div>
 
+            {/* DIAS / SESSÕES */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <label className="text-[10px] font-bold uppercase text-[#4A041C]">
@@ -5489,7 +5584,10 @@ export default function AdminGestao({
               </div>
 
               {formEditEvento.sessoes.map((s, idx) => (
-                <div key={s.id || idx} className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-2">
+                <div
+                  key={s.id || idx}
+                  className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 grid grid-cols-2 sm:grid-cols-5 gap-2"
+                >
                   <div>
                     <label className="block text-[10px] font-bold uppercase text-zinc-500">Data</label>
                     <input
@@ -5500,7 +5598,9 @@ export default function AdminGestao({
                         const val = e.target.value;
                         setFormEditEvento((prev) => ({
                           ...prev,
-                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, data: val } : item)),
+                          sessoes: prev.sessoes.map((item, i) =>
+                            i === idx ? { ...item, data: val } : item
+                          ),
                         }));
                       }}
                       className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
@@ -5515,7 +5615,9 @@ export default function AdminGestao({
                         const val = e.target.value;
                         setFormEditEvento((prev) => ({
                           ...prev,
-                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, horaInicio: val } : item)),
+                          sessoes: prev.sessoes.map((item, i) =>
+                            i === idx ? { ...item, horaInicio: val } : item
+                          ),
                         }));
                       }}
                       className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
@@ -5530,7 +5632,9 @@ export default function AdminGestao({
                         const val = e.target.value;
                         setFormEditEvento((prev) => ({
                           ...prev,
-                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, horaFim: val } : item)),
+                          sessoes: prev.sessoes.map((item, i) =>
+                            i === idx ? { ...item, horaFim: val } : item
+                          ),
                         }));
                       }}
                       className="w-full rounded-lg border border-zinc-300 bg-white p-1.5"
@@ -5546,7 +5650,9 @@ export default function AdminGestao({
                         const val = e.target.value;
                         setFormEditEvento((prev) => ({
                           ...prev,
-                          sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, capacidadeTotal: val } : item)),
+                          sessoes: prev.sessoes.map((item, i) =>
+                            i === idx ? { ...item, capacidadeTotal: val } : item
+                          ),
                         }));
                       }}
                       className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 font-bold"
@@ -5563,7 +5669,9 @@ export default function AdminGestao({
                           const val = e.target.value;
                           setFormEditEvento((prev) => ({
                             ...prev,
-                            sessoes: prev.sessoes.map((item, i) => (i === idx ? { ...item, capacidadeMesas: val } : item)),
+                            sessoes: prev.sessoes.map((item, i) =>
+                              i === idx ? { ...item, capacidadeMesas: val } : item
+                            ),
                           }));
                         }}
                         className="w-full rounded-lg border border-zinc-300 bg-white p-1.5 font-bold"
@@ -5588,111 +5696,238 @@ export default function AdminGestao({
               ))}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                  Valor Inteira (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={formEditEvento.valorInteira}
-                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorInteira: e.target.value })}
-                  className="w-full rounded-xl border border-zinc-300 p-2"
-                />
-              </div>
-              <div>
-                <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
-                  Valor Mesa (R$)
-                </label>
-                <input
-                  type="number"
-                  step="0.01"
-                  value={formEditEvento.valorMesa}
-                  onChange={(e) => setFormEditEvento({ ...formEditEvento, valorMesa: e.target.value })}
-                  className="w-full rounded-xl border border-zinc-300 p-2"
-                />
-              </div>
-            </div>
-
-            {!formEditEvento.apenasEquipeBolsistas && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
-                  <label className="flex items-center justify-between gap-2 font-bold text-zinc-800 cursor-pointer">
-                    <span>Habilitar Meia-Entrada</span>
+            {/* VALORES INDIVIDUAIS, MEIA E CASAL */}
+            {!formEditEvento.apenasEquipeBolsistas &&
+              (formEditEvento.modalidadeVenda === 'individuais' ||
+                formEditEvento.modalidadeVenda === 'misto') && (
+                <>
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Valor Inteira (R$)
+                    </label>
                     <input
-                      type="checkbox"
-                      checked={Boolean(formEditEvento.habilitarMeia)}
-                      onChange={(e) => {
-                        const ativo = e.target.checked;
-                        setFormEditEvento((prev) => ({
-                          ...prev,
-                          habilitarMeia: ativo,
-                          valorMeia:
-                            ativo && !prev.valorMeia && prev.valorInteira
-                              ? (Number(prev.valorInteira) / 2).toFixed(2)
-                              : prev.valorMeia,
-                        }));
-                      }}
-                      className="accent-[#4A041C] w-4 h-4"
+                      type="number"
+                      step="0.01"
+                      value={formEditEvento.valorInteira}
+                      onChange={(e) =>
+                        setFormEditEvento({ ...formEditEvento, valorInteira: e.target.value })
+                      }
+                      className="w-full rounded-xl border border-zinc-300 p-2"
                     />
-                  </label>
-                  {formEditEvento.habilitarMeia && (
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl bg-zinc-50 border border-zinc-200 space-y-2">
+                      <label className="flex items-center justify-between gap-2 font-bold text-zinc-800 cursor-pointer">
+                        <span>Habilitar Meia-Entrada</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formEditEvento.habilitarMeia)}
+                          onChange={(e) => {
+                            const ativo = e.target.checked;
+                            setFormEditEvento((prev) => ({
+                              ...prev,
+                              habilitarMeia: ativo,
+                              valorMeia:
+                                ativo && !prev.valorMeia && prev.valorInteira
+                                  ? (Number(prev.valorInteira) / 2).toFixed(2)
+                                  : prev.valorMeia,
+                            }));
+                          }}
+                          className="accent-[#4A041C] w-4 h-4"
+                        />
+                      </label>
+                      {formEditEvento.habilitarMeia && (
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
+                            Valor Meia (R$)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            required
+                            value={formEditEvento.valorMeia}
+                            onChange={(e) =>
+                              setFormEditEvento({ ...formEditEvento, valorMeia: e.target.value })
+                            }
+                            className="w-full rounded-lg border border-zinc-300 bg-white p-2"
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
+                      <label className="flex items-center justify-between gap-2 font-bold text-[#4A041C] cursor-pointer">
+                        <span>Desconto Especial Casal</span>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(formEditEvento.permiteCasal)}
+                          onChange={(e) => {
+                            const ativo = e.target.checked;
+                            setFormEditEvento((prev) => ({
+                              ...prev,
+                              permiteCasal: ativo,
+                              valorCasal:
+                                ativo && !prev.valorCasal && prev.valorInteira
+                                  ? (Number(prev.valorInteira) * 2).toFixed(2)
+                                  : prev.valorCasal,
+                            }));
+                          }}
+                          className="accent-[#D81B60] w-4 h-4"
+                        />
+                      </label>
+                      {formEditEvento.permiteCasal && (
+                        <div>
+                          <label className="block text-[10px] font-bold uppercase text-[#4A041C] mb-1">
+                            Valor Combo Casal (R$)
+                          </label>
+                          <input
+                            type="number"
+                            step="0.01"
+                            required
+                            value={formEditEvento.valorCasal}
+                            onChange={(e) =>
+                              setFormEditEvento({ ...formEditEvento, valorCasal: e.target.value })
+                            }
+                            className="w-full rounded-lg border border-[#D81B60]/40 bg-white p-2 font-bold"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </>
+              )}
+
+            {/* CONFIGURAÇÃO DE MESAS E MAPA */}
+            {!formEditEvento.apenasEquipeBolsistas &&
+              (formEditEvento.modalidadeVenda === 'mesas' ||
+                formEditEvento.modalidadeVenda === 'misto') && (
+                <div className="p-3.5 rounded-xl bg-amber-50/70 border border-amber-300 space-y-2.5">
+                  <p className="text-[10px] font-bold uppercase text-amber-950">
+                    Configuração de Mesas
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                        Valor Meia (R$)
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Valor por Mesa (R$)
                       </label>
                       <input
                         type="number"
                         step="0.01"
                         required
-                        value={formEditEvento.valorMeia}
+                        value={formEditEvento.valorMesa}
                         onChange={(e) =>
-                          setFormEditEvento({ ...formEditEvento, valorMeia: e.target.value })
+                          setFormEditEvento({ ...formEditEvento, valorMesa: e.target.value })
                         }
-                        className="w-full rounded-lg border border-zinc-300 bg-white p-2"
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2"
                       />
                     </div>
-                  )}
+                    <div>
+                      <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                        Lugares por Mesa
+                      </label>
+                      <input
+                        type="number"
+                        min="1"
+                        required
+                        value={formEditEvento.lugaresPorMesa}
+                        onChange={(e) =>
+                          setFormEditEvento({ ...formEditEvento, lugaresPorMesa: e.target.value })
+                        }
+                        className="w-full rounded-xl border border-zinc-300 bg-white p-2"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] font-bold uppercase text-zinc-600 mb-1">
+                      Fotos do Mapa de Mesas
+                    </label>
+                    <label className="flex items-center justify-center gap-2 w-full p-2 border border-dashed border-amber-400 rounded-xl cursor-pointer bg-white hover:bg-amber-50 font-bold text-amber-900 transition">
+                      <ImageIcon size={14} />
+                      <span>+ Adicionar Foto do Mapa</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) =>
+                          processarImagemCard(e.target.files?.[0], (url) => {
+                            if (url) {
+                              setFormEditEvento((prev) => ({
+                                ...prev,
+                                fotosMapaMesas: [...(prev.fotosMapaMesas || []), url],
+                              }));
+                            }
+                          })
+                        }
+                      />
+                    </label>
+                    {(formEditEvento.fotosMapaMesas || []).length > 0 && (
+                      <div className="grid grid-cols-3 gap-2 mt-2">
+                        {formEditEvento.fotosMapaMesas.map((url, idx) => (
+                          <div
+                            key={idx}
+                            className="relative rounded-lg overflow-hidden shadow-md bg-zinc-950"
+                          >
+                            <img
+                              src={url}
+                              alt={`Mapa ${idx + 1}`}
+                              className="w-full h-16 object-cover"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setFormEditEvento((prev) => ({
+                                  ...prev,
+                                  fotosMapaMesas: prev.fotosMapaMesas.filter((_, i) => i !== idx),
+                                }))
+                              }
+                              className="absolute top-1 right-1 bg-black/75 text-white p-0.5 rounded-full"
+                            >
+                              <X size={12} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
+              )}
 
-                <div className="p-3 rounded-xl bg-pink-50/70 border border-[#D81B60]/30 space-y-2">
-                  <label className="flex items-center justify-between gap-2 font-bold text-[#4A041C] cursor-pointer">
-                    <span>Desconto Especial Casal</span>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(formEditEvento.permiteCasal)}
-                      onChange={(e) => {
-                        const ativo = e.target.checked;
-                        setFormEditEvento((prev) => ({
-                          ...prev,
-                          permiteCasal: ativo,
-                          valorCasal:
-                            ativo && !prev.valorCasal && prev.valorInteira
-                              ? (Number(prev.valorInteira) * 2).toFixed(2)
-                              : prev.valorCasal,
-                        }));
-                      }}
-                      className="accent-[#D81B60] w-4 h-4"
-                    />
-                  </label>
-                  {formEditEvento.permiteCasal && (
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-[#4A041C] mb-1">
-                        Valor Combo Casal (R$)
-                      </label>
-                      <input
-                        type="number"
-                        step="0.01"
-                        required
-                        value={formEditEvento.valorCasal}
-                        onChange={(e) =>
-                          setFormEditEvento({ ...formEditEvento, valorCasal: e.target.value })
+            {/* ESCALA DE BOLSISTAS */}
+            {listaBolsistasSistema.length > 0 && (
+              <div className="p-3 rounded-xl bg-cyan-50/70 border border-cyan-300 space-y-2">
+                <label className="block text-[10px] font-bold uppercase text-cyan-950 flex items-center gap-1.5">
+                  <Users size={14} /> Bolsistas Escalados ({(formEditEvento.bolsistasIds || []).length})
+                </label>
+                <div className="flex flex-wrap gap-1.5">
+                  {listaBolsistasSistema.map((b) => {
+                    const marcado = (formEditEvento.bolsistasIds || []).includes(b.id);
+                    return (
+                      <button
+                        type="button"
+                        key={b.id}
+                        onClick={() =>
+                          setFormEditEvento((prev) => {
+                            const atuais = prev.bolsistasIds || [];
+                            return {
+                              ...prev,
+                              bolsistasIds: atuais.includes(b.id)
+                                ? atuais.filter((id) => id !== b.id)
+                                : [...atuais, b.id],
+                            };
+                          })
                         }
-                        className="w-full rounded-lg border border-[#D81B60]/40 bg-white p-2 font-bold"
-                      />
-                    </div>
-                  )}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          marcado
+                            ? 'bg-[#4A041C] text-white border-[#4A041C]'
+                            : 'bg-white text-zinc-700 border-cyan-200 hover:bg-cyan-100'
+                        }`}
+                      >
+                        {b.nome}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -5702,7 +5937,7 @@ export default function AdminGestao({
                 Descrição
               </label>
               <textarea
-                rows="2"
+                rows="3"
                 value={formEditEvento.descricao}
                 onChange={(e) => setFormEditEvento({ ...formEditEvento, descricao: e.target.value })}
                 className="w-full rounded-xl border border-zinc-300 p-2.5"
@@ -5725,6 +5960,23 @@ export default function AdminGestao({
                 />
                 Evento Ativo & Visível na Home
               </label>
+
+              {!formEditEvento.apenasEquipeBolsistas && (
+                <label className="inline-flex items-center gap-2 font-bold text-zinc-800 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={formEditEvento.inscricaoAberta}
+                    onChange={(e) =>
+                      setFormEditEvento({
+                        ...formEditEvento,
+                        inscricaoAberta: e.target.checked,
+                      })
+                    }
+                    className="rounded border-zinc-300 text-[#D81B60]"
+                  />
+                  Bilheteria / Vendas Abertas
+                </label>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-zinc-200 sticky bottom-0 bg-white">
@@ -5746,6 +5998,3 @@ export default function AdminGestao({
           </form>
         </div>
       )}
-    </div>
-  );
-}
