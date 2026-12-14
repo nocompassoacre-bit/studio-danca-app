@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { initializeApp, deleteApp } from 'firebase/app';
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail } from 'firebase/auth';
 import { addDoc, collection, deleteDoc, doc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
@@ -453,6 +453,59 @@ export default function AdminGestao({
   const [ementaInicial, setEmentaInicial] = useState('');
   const [cardCursoUrl, setCardCursoUrl] = useState('');
   const [cardPosicao, setCardPosicao] = useState('contain');
+  const [cardPosicaoXY, setCardPosicaoXY] = useState({ x: 50, y: 50 });
+  const [arrastandoCard, setArrastandoCard] = useState(null); // 'criar' | 'editar' | null
+  const dragCardRef = useRef({ clientX: 0, clientY: 0, startX: 50, startY: 50 });
+
+  const iniciarArrasteCard = (e, modo) => {
+    const modoAjuste = modo === 'criar' ? cardPosicao : formEditCurso?.cardPosicao;
+    if (modoAjuste === 'contain') return;
+    e.preventDefault();
+    const ponto = e.touches ? e.touches[0] : e;
+    const posAtual =
+      modo === 'criar'
+        ? cardPosicaoXY
+        : formEditCurso?.cardPosicaoXY || { x: 50, y: 50 };
+
+    dragCardRef.current = {
+      clientX: ponto.clientX,
+      clientY: ponto.clientY,
+      startX: posAtual.x,
+      startY: posAtual.y,
+    };
+    setArrastandoCard(modo);
+  };
+
+  useEffect(() => {
+    if (!arrastandoCard) return;
+    const mover = (e) => {
+      const ponto = e.touches ? e.touches[0] : e;
+      const deltaX = ponto.clientX - dragCardRef.current.clientX;
+      const deltaY = ponto.clientY - dragCardRef.current.clientY;
+      const novoX = Math.max(0, Math.min(100, Math.round(dragCardRef.current.startX - deltaX * 0.4)));
+      const novoY = Math.max(0, Math.min(100, Math.round(dragCardRef.current.startY - deltaY * 0.4)));
+
+      if (arrastandoCard === 'criar') {
+        setCardPosicaoXY({ x: novoX, y: novoY });
+      } else {
+        setFormEditCurso((prev) =>
+          prev ? { ...prev, cardPosicaoXY: { x: novoX, y: novoY } } : prev
+        );
+      }
+    };
+    const finalizar = () => setArrastandoCard(null);
+
+    window.addEventListener('mousemove', mover);
+    window.addEventListener('mouseup', finalizar);
+    window.addEventListener('touchmove', mover, { passive: false });
+    window.addEventListener('touchend', finalizar);
+    return () => {
+      window.removeEventListener('mousemove', mover);
+      window.removeEventListener('mouseup', finalizar);
+      window.removeEventListener('touchmove', mover);
+      window.removeEventListener('touchend', finalizar);
+    };
+  }, [arrastandoCard]);
 
   // Estados para Cadastro de Eventos, Bilheteria Multi-Dias, Mesas e Escala de Bolsistas
   const [tituloEvento, setTituloEvento] = useState('');
@@ -566,7 +619,15 @@ export default function AdminGestao({
       bolsistasIds: Array.isArray(curso.bolsistasIds) ? curso.bolsistasIds : [],
       ementa: curso.ementa || '',
       cardUrl: curso.cardUrl || '',
-      cardPosicao: curso.cardPosicao || 'contain',
+      cardPosicao: curso.cardPosicao === 'contain' ? 'contain' : 'cover',
+      cardPosicaoXY:
+        curso.cardPosicaoXY && typeof curso.cardPosicaoXY.x === 'number'
+          ? curso.cardPosicaoXY
+          : curso.cardPosicao === 'top'
+          ? { x: 50, y: 0 }
+          : curso.cardPosicao === 'bottom'
+          ? { x: 50, y: 100 }
+          : { x: 50, y: 50 },
       ativo: curso.ativo !== false,
       visivelHome: curso.visivelHome !== false,
       inscricaoAberta: curso.inscricaoAberta !== false,
@@ -881,6 +942,7 @@ export default function AdminGestao({
         ementa: (formEditCurso.ementa || '').trim(),
         cardUrl: (formEditCurso.cardUrl || '').trim(),
         cardPosicao: formEditCurso.cardPosicao || 'contain',
+        cardPosicaoXY: formEditCurso.cardPosicaoXY || { x: 50, y: 50 },
         ativo: Boolean(formEditCurso.ativo),
         visivelHome: Boolean(formEditCurso.visivelHome),
         inscricaoAberta: Boolean(formEditCurso.inscricaoAberta),
@@ -1435,6 +1497,7 @@ export default function AdminGestao({
         ementa: ementaInicial,
         cardUrl: cardCursoUrl,
         cardPosicao,
+        cardPosicaoXY,
         inscricaoAberta: true,
         visivelHome: true,
         ativo: true,
@@ -1457,6 +1520,7 @@ export default function AdminGestao({
       setEmentaInicial('');
       setCardCursoUrl('');
       setCardPosicao('contain');
+      setCardPosicaoXY({ x: 50, y: 50 });
       alert('Curso lançado com sucesso!');
       recarregar();
     } catch (err) {
@@ -3282,8 +3346,33 @@ export default function AdminGestao({
 
                 {cardCursoUrl && (
                   <div className="mt-2 space-y-2">
-                    <div className="relative rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)]">
-                      <img src={cardCursoUrl} alt="Prévia do Card" className={estiloPreviewCard} />
+                    <div
+                      onMouseDown={(e) => iniciarArrasteCard(e, 'criar')}
+                      onTouchStart={(e) => iniciarArrasteCard(e, 'criar')}
+                      className={`relative rounded-xl overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] select-none ${
+                        cardPosicao !== 'contain' ? 'h-44 cursor-grab active:cursor-grabbing' : ''
+                      }`}
+                    >
+                      <img
+                        src={cardCursoUrl}
+                        alt="Prévia do Card"
+                        draggable={false}
+                        style={
+                          cardPosicao === 'contain'
+                            ? undefined
+                            : { objectPosition: `${cardPosicaoXY.x}% ${cardPosicaoXY.y}%` }
+                        }
+                        className={`pointer-events-none ${
+                          cardPosicao === 'contain'
+                            ? 'w-full h-auto max-h-60 object-contain'
+                            : 'w-full h-full object-cover'
+                        }`}
+                      />
+                      {cardPosicao !== 'contain' && (
+                        <span className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-md pointer-events-none">
+                          Arraste a imagem ({cardPosicaoXY.x}% · {cardPosicaoXY.y}%)
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setCardCursoUrl('')}
@@ -3296,20 +3385,18 @@ export default function AdminGestao({
 
                     <div className="p-2 rounded-xl bg-zinc-50 border border-zinc-200">
                       <span className="block text-[10px] font-bold uppercase text-zinc-500 mb-1">
-                        Enquadramento do Card na Página:
+                        Enquadramento do Card:
                       </span>
-                      <div className="grid grid-cols-4 gap-1">
+                      <div className="grid grid-cols-2 gap-1.5">
                         {[
                           { id: 'contain', label: 'Inteiro' },
-                          { id: 'top', label: 'Topo' },
-                          { id: 'center', label: 'Centro' },
-                          { id: 'bottom', label: 'Base' },
+                          { id: 'cover', label: 'Encaixado' },
                         ].map((pos) => (
                           <button
                             key={pos.id}
                             type="button"
                             onClick={() => setCardPosicao(pos.id)}
-                            className={`py-1 rounded-lg text-[10px] font-bold uppercase border transition ${
+                            className={`py-1.5 rounded-lg text-[10px] font-bold uppercase border transition ${
                               cardPosicao === pos.id
                                 ? 'bg-[#4A041C] text-white border-[#4A041C]'
                                 : 'bg-white text-zinc-600 border-zinc-300 hover:bg-zinc-100'
@@ -3845,12 +3932,40 @@ export default function AdminGestao({
 
                 {formEditCurso.cardUrl && (
                   <div className="space-y-2 pt-1">
-                    <div className="relative rounded-xl overflow-hidden shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)]">
+                    <div
+                      onMouseDown={(e) => iniciarArrasteCard(e, 'editar')}
+                      onTouchStart={(e) => iniciarArrasteCard(e, 'editar')}
+                      className={`relative rounded-xl overflow-hidden bg-zinc-950 shadow-[0_12px_28px_-8px_rgba(0,0,0,0.35)] select-none ${
+                        formEditCurso.cardPosicao !== 'contain'
+                          ? 'h-44 cursor-grab active:cursor-grabbing'
+                          : ''
+                      }`}
+                    >
                       <img
                         src={formEditCurso.cardUrl}
                         alt="Prévia do Card"
-                        className={estiloPreviewEditCard}
+                        draggable={false}
+                        style={
+                          formEditCurso.cardPosicao === 'contain'
+                            ? undefined
+                            : {
+                                objectPosition: `${formEditCurso.cardPosicaoXY?.x ?? 50}% ${
+                                  formEditCurso.cardPosicaoXY?.y ?? 50
+                                }%`,
+                              }
+                        }
+                        className={`pointer-events-none ${
+                          formEditCurso.cardPosicao === 'contain'
+                            ? 'w-full h-auto max-h-56 object-contain'
+                            : 'w-full h-full object-cover'
+                        }`}
                       />
+                      {formEditCurso.cardPosicao !== 'contain' && (
+                        <span className="absolute bottom-2 left-2 bg-black/75 text-white text-[10px] font-bold px-2 py-0.5 rounded-md pointer-events-none">
+                          Arraste a imagem ({formEditCurso.cardPosicaoXY?.x ?? 50}% ·{' '}
+                          {formEditCurso.cardPosicaoXY?.y ?? 50}%)
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => setFormEditCurso({ ...formEditCurso, cardUrl: '' })}
@@ -3860,18 +3975,18 @@ export default function AdminGestao({
                         <X size={13} />
                       </button>
                     </div>
-                    <div className="grid grid-cols-4 gap-1">
+                    <div className="grid grid-cols-2 gap-1.5">
                       {[
                         { id: 'contain', label: 'Inteiro' },
-                        { id: 'top', label: 'Topo' },
-                        { id: 'center', label: 'Centro' },
-                        { id: 'bottom', label: 'Base' },
+                        { id: 'cover', label: 'Encaixado' },
                       ].map((pos) => (
                         <button
                           key={pos.id}
                           type="button"
-                          onClick={() => setFormEditCurso({ ...formEditCurso, cardPosicao: pos.id })}
-                          className={`py-1 rounded-lg text-[10px] font-bold uppercase border ${
+                          onClick={() =>
+                            setFormEditCurso({ ...formEditCurso, cardPosicao: pos.id })
+                          }
+                          className={`py-1.5 rounded-lg text-[10px] font-bold uppercase border ${
                             formEditCurso.cardPosicao === pos.id
                               ? 'bg-[#4A041C] text-white border-[#4A041C]'
                               : 'bg-white text-zinc-600 border-zinc-300'
