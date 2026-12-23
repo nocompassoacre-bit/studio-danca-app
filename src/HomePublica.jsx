@@ -159,9 +159,9 @@ export default function HomePublica() {
           snapEditais,
           snapEditaisLegado,
         ] = await Promise.all([
-          getDocs(collection(db, 'cursos')),
-          getDocs(collection(db, 'eventos')),
-          buscarProdutosAtivos(),
+          getDocs(collection(db, 'cursos')).catch(() => ({ docs: [] })),
+          getDocs(collection(db, 'eventos')).catch(() => ({ docs: [] })),
+          buscarProdutosAtivos().catch(() => []),
           getDocs(collection(db, 'editais_bolsa')).catch(() => ({ docs: [] })),
           getDocs(collection(db, 'editais_bolsas')).catch(() => ({ docs: [] })),
         ]);
@@ -192,12 +192,14 @@ export default function HomePublica() {
 
         const listaEditais = Array.from(mapaEditais.values())
           .filter((ed) => {
-            const aberto =
-              ed.ativo !== false &&
-              ed.aberto !== false &&
-              ed.status !== 'encerrado';
-            if (!aberto) return false;
-            if (ed.dataEncerramento && ed.dataEncerramento < hojeIso) return false;
+            const status = String(ed.status || '').trim().toLowerCase();
+            const encerrado =
+              ed.ativo === false ||
+              ed.aberto === false ||
+              ['encerrado', 'encerrada', 'fechado', 'fechada', 'inativo', 'inativa'].includes(status);
+            if (encerrado) return false;
+            const encerramento = String(ed.dataEncerramento || '').slice(0, 10);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(encerramento) && encerramento < hojeIso) return false;
             return true;
           })
           .sort((a, b) => (b.criadoEm || '').localeCompare(a.criadoEm || ''));
@@ -913,7 +915,7 @@ export default function HomePublica() {
           </div>
         </div>
 
-        {cursosAtivosHome.length === 0 && cursosArquivadosHome.length === 0 ? (
+        {cursosAtivosHome.length === 0 && (filtro === 'todos' || cursosArquivadosHome.length === 0) ? (
           <div className="rounded-2xl border border-zinc-800 bg-[#16161B] p-12 text-center text-zinc-400">
             <p className="text-lg font-semibold text-zinc-200">
               Novas turmas de Dança de Salão e Ballet sendo preparadas!
@@ -932,7 +934,7 @@ export default function HomePublica() {
               </div>
             )}
 
-            {cursosArquivadosHome.length > 0 && (
+            {filtro !== 'todos' && cursosArquivadosHome.length > 0 && (
               <div className="pt-8 border-t border-zinc-800/80 space-y-5">
                 <div>
                   <span className="text-[11px] font-bold uppercase tracking-[0.2em] text-zinc-500">
